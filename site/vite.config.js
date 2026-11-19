@@ -3,6 +3,9 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	// Let tailnet machine names (office-mac.taila9615a.ts.net) reach the dev and preview servers.
+	server: { allowedHosts: ['.ts.net'] },
+	preview: { allowedHosts: ['.ts.net'] },
 	plugins: [
 		sveltekit({
 			compilerOptions: {

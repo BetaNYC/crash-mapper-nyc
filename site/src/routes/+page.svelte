@@ -10,6 +10,7 @@
 	import Filters from '#lib/Filters.svelte';
 	import Stats from '#lib/Stats.svelte';
 	import StatsBar from '#lib/StatsBar.svelte';
+	import Modal from '#lib/Modal.svelte';
 
 	maplibregl.setWorkerUrl(workerUrl);
 
@@ -22,7 +23,8 @@
 		['compare', 'Compare', false], ['rank', 'Rank', false]
 	];
 	const LOGO = asset('/img/chekpeds-logo.png');
-	let copied = $state(false);
+	let modal = $state(''); // about, help, disclaimer, copyright, share-url, share-fb, share-tw
+	const openModal = (t) => { modal = t; menuOpen = false; };
 
 	let f = $state({
 		startDate: '', endDate: '', geo: 'citywide', identifier: '',
@@ -203,9 +205,7 @@
 		}).map((h) => h.properties).sort((a, b) => b.rank - a.rank);
 	}
 
-	async function copyUrl() {
-		try { await navigator.clipboard.writeText(location.href); copied = true; setTimeout(() => (copied = false), 1500); } catch {}
-	}
+
 
 	async function download() {
 		const rows = await query(S.downloadSQL(params()));
@@ -329,7 +329,8 @@
 				{#each VIEWS as [k, label, built]}
 					<li><button class:active={view === k} disabled={!built} title={built ? '' : 'Not in this prototype yet'} onclick={() => go(k)}>{label}</button></li>
 				{/each}
-				<li><button disabled title="Not in this prototype yet">About</button></li>
+				<li><button onclick={() => openModal('about')}>About</button></li>
+				<li><button onclick={() => openModal('help')}>Help</button></li>
 			</ul>
 		</header>
 		<div class="zoom-controls">
@@ -349,15 +350,15 @@
 			<div class="share">
 				<h2>Share</h2>
 				<div class="share-btns">
-					<button onclick={copyUrl}>{copied ? 'Copied' : 'URL'}</button>
-					<button disabled title="Not in this prototype yet">Facebook</button>
-					<button disabled title="Not in this prototype yet">Twitter</button>
+					<button onclick={() => openModal('share-url')}>URL</button>
+					<button onclick={() => openModal('share-fb')}>Facebook</button>
+					<button onclick={() => openModal('share-tw')}>Twitter</button>
 				</div>
 			</div>
 			<div class="options-footer">
-				<button disabled title="Not in this prototype yet">Disclaimer</button>
-				<button disabled title="Not in this prototype yet">About</button>
-				<button disabled title="Not in this prototype yet">Copyright</button>
+				<button onclick={() => openModal('disclaimer')}>Disclaimer</button>
+				<button onclick={() => openModal('about')}>About</button>
+				<button onclick={() => openModal('copyright')}>Copyright</button>
 			</div>
 		</aside>
 		<section class="ui app-stats-legend" aria-label="Stats">
@@ -434,8 +435,9 @@
 					<li><button class:active={view === k} disabled={!built} onclick={() => go(k)}>{label}{#if !built}<small>not in prototype yet</small>{/if}</button></li>
 				{/each}
 				<li class="sep"></li>
-				<li><button disabled>About<small>not in prototype yet</small></button></li>
-				<li><button disabled>Help<small>not in prototype yet</small></button></li>
+				<li><button onclick={() => openModal('about')}>About</button></li>
+				<li><button onclick={() => openModal('help')}>Help</button></li>
+				<li><button onclick={() => openModal('share-url')}>Share</button></li>
 			</ul>
 		</nav>
 	{/if}
@@ -462,6 +464,7 @@
 			</div>
 		</section>
 	{/if}
+	{#if modal}<Modal type={modal} minDate={minMonth} onclose={() => (modal = '')} />{/if}
 </div>
 
 <style>

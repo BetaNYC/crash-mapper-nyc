@@ -1,12 +1,14 @@
 <script>
 	// The original StatsLegend: date range, total, injury and fatality counters,
 	// contributing factors and the legend. Same labels.
-	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, note: string }} */
-	let { stats, factors, startDate, endDate, note } = $props();
+	import { dayRange } from './sql.js';
+	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, maxDate: string, note: string }} */
+	let { stats, factors, startDate, endDate, maxDate, note } = $props();
+	const days = $derived(dayRange(startDate, endDate, maxDate));
 	const n = (v) => (v ?? 0).toLocaleString();
 </script>
 
-<h6 class="stats-title">From {startDate} – {endDate}</h6>
+<h6 class="stats-title">From {days[0]} – {days[1]}</h6>
 <h6 class="stats-title total">{n(stats.total_crashes)} Total Crashes</h6>
 {#each [['Injuries', 'injured'], ['Fatalities', 'killed']] as [title, h]}
 	<h6 class="stats-title">{title}</h6>

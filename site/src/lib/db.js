@@ -8,6 +8,8 @@ import ehWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url';
 
 /** @type {Promise<import('@duckdb/duckdb-wasm').AsyncDuckDBConnection> | null} */
 let ready = null;
+/** @type {import('@duckdb/duckdb-wasm').AsyncDuckDB} */
+let dbRef;
 
 /** @param {string} parquetPath path of crashes.parquet on this site */
 export function connect(parquetPath = '/data/crashes.parquet') {
@@ -25,6 +27,7 @@ export function connect(parquetPath = '/data/crashes.parquet') {
 		// Address file: queried in place with HTTP range requests, never loaded whole (40 MB).
 		const addr = new URL(parquetPath.replace('crashes.parquet', 'addresses.parquet'), location.href).href;
 		await db.registerFileURL('addresses.parquet', addr, duckdb.DuckDBDataProtocol.HTTP, false);
+		dbRef = db;
 		const conn = await db.connect();
 		// Load once into memory: every filter change is then a local query.
 		await conn.query(`CREATE TABLE crashes_all_prod_v2 AS SELECT * FROM 'crashes.parquet'`);
@@ -45,4 +48,11 @@ export async function query(sql) {
 		for (const k in o) if (typeof o[k] === 'bigint') o[k] = Number(o[k]);
 		return o;
 	});
+}
+
+/** Load another Parquet file from the site into its own table (e.g. chart.parquet for the charts). */
+export async function registerExtra(name, path, table) {
+	const conn = await connect();
+	await dbRef.registerFileURL(name, new URL(path, location.href).href, duckdb.DuckDBDataProtocol.HTTP, false);
+	await conn.query(`CREATE TABLE IF NOT EXISTS ${table} AS SELECT * FROM '${name}'`);
 }

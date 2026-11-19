@@ -284,6 +284,27 @@ def main() -> None:
     )
     print(f"wrote {web} ({web.stat().st_size / 1e6:.1f} MB)")
 
+    # ---- what the chart views need (Trend, Vehicle, Compare, Rank; nyc-crash-mapper-chart-view
+    # common/sqlQueries.js): monthly sums per area, with the vehicle flags kept so the vehicle
+    # filter still works, and the *_by<vehicle> blame columns for the Vehicle view.
+    blame = [c[0] for c in con.execute("DESCRIBE crashes_all_prod_v2").fetchall() if "_by" in c[0]]
+    counts = ["number_of_persons_injured", "number_of_persons_killed",
+              "number_of_pedestrian_injured", "number_of_pedestrian_killed",
+              "number_of_cyclist_injured", "number_of_cyclist_killed",
+              "number_of_motorist_injured", "number_of_motorist_killed"]
+    keys = ["year", "month", "borough", "city_council", "community_board", "neighborhood",
+            "nypd_precinct", "senate", "assembly", "(the_geom IS NOT NULL) AS has_geom",
+            *[f"hasvehicle_{k}" for k in VEHICLES]]
+    chart = SITE / "chart.parquet"
+    con.execute(
+        f"""COPY (SELECT {', '.join(keys)}, COUNT(*) AS crashes,
+              {', '.join(f'SUM({c})::INTEGER AS {c}' for c in counts)},
+              {', '.join(f'SUM({c})::DOUBLE AS {c}' for c in blame)}
+            FROM crashes_all_prod_v2 GROUP BY ALL ORDER BY year, month)
+        TO '{chart}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"""
+    )
+    print(f"wrote {chart} ({chart.stat().st_size / 1e6:.1f} MB)")
+
     # boundary outlines for the Filter by Boundary panel: dissolved by identifier, like filterByAreaSQL
     bdir = SITE / "boundaries"
     bdir.mkdir(exist_ok=True)

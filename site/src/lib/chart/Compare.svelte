@@ -7,8 +7,8 @@
 	import { asset } from '$app/paths';
 	import { byType, fmtMonth } from './data.js';
 
-	/** @type {{ ctx: any, c: any }} */
-	let { ctx, c } = $props();
+	/** @type {{ ctx: any, c: any, slot?: string }} */
+	let { ctx, c, slot = 'main' } = $props();
 	const fmtN = format(',');
 	const COLOR = { pedestrian: '#FFDB65', cyclist: '#FF972A', motorist: '#D96246' };
 	const ICON = { pedestrian: 'pedestrian', cyclist: 'bicycling', motorist: 'motorist' };
@@ -62,6 +62,19 @@
 	</svg>
 {/snippet}
 
+{#if slot === 'legend'}
+	<!-- CompareLegend.jsx -->
+	<svg class="clegend" width="470" height="34" aria-label="Legend: filled circles are deaths, open circles are injuries">
+		{#each ['fatality', 'injury'] as harm, r}
+			{#each ['pedestrian', 'cyclist', 'motorist'] as t, i}
+				<g transform="translate({7 + i * 150},{8 + r * 17})">
+					<circle r="5" fill={harm === 'fatality' ? COLOR[t] : 'none'} stroke={harm === 'injury' ? COLOR[t] : 'none'} stroke-width="2" />
+					<text x="10" y="4">{t} {harm}</text>
+				</g>
+			{/each}
+		{/each}
+	</svg>
+{:else}
 <div class="compare" bind:clientWidth={width}>
 	<div class="row">
 		{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
@@ -101,8 +114,10 @@
 		{/each}
 	{/each}
 </div>
+{/if}
 
 <style>
+	.clegend text { font: 11px var(--roboto); fill: var(--off-white); text-transform: capitalize; }
 	.compare { height: 100%; overflow-y: auto; padding: 10px 20px 30px; }
 	.row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 	.row.sectionbreak { border-bottom: 2px solid #989898; padding-bottom: 14px; margin-bottom: 6px; }

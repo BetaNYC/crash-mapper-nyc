@@ -124,7 +124,11 @@
 					</div>
 				{/each}
 			</div>
-			<p class="credits">Lily Auchincloss Foundation · GreenInfo Network</p>
+			{#if c.view === 'compare' || c.view === 'vehicle'}
+				{@render chart?.({ ...ctx, slot: 'legend' })}
+			{:else}
+				<p class="credits">Lily Auchincloss Foundation · GreenInfo Network</p>
+			{/if}
 		</footer>
 	</div>
 

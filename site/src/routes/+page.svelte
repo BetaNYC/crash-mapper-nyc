@@ -15,6 +15,7 @@
 	import Trend from '#lib/chart/Trend.svelte';
 	import Rank from '#lib/chart/Rank.svelte';
 	import Compare from '#lib/chart/Compare.svelte';
+	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, GEO_LABELS } from '#lib/chart/data.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
@@ -503,10 +504,10 @@
 					<Rank {ctx} {c} slot={ctx.slot} />
 				{:else if ctx.slot === 'main' && c.view === 'trend'}
 					<Trend {ctx} {c} onstate={writeHash} />
-				{:else if ctx.slot === 'main' && c.view === 'compare'}
-					<Compare {ctx} {c} />
-				{:else if ctx.slot === 'main'}
-					<p class="soon">{VIEWS.find(([k]) => k === c.view)?.[1]} is coming next (issues #4–#6).</p>
+				{:else if c.view === 'compare' && ctx.slot !== 'controls'}
+					<Compare {ctx} {c} slot={ctx.slot} />
+				{:else if c.view === 'vehicle' && ctx.slot !== 'controls'}
+					<Vehicle {ctx} {c} slot={ctx.slot} />
 				{/if}
 			{/snippet}
 		</ChartView>
@@ -604,7 +605,6 @@
 	:global(.pop .grp + .grp) { border-top: 1px solid var(--off-white); margin-top: 6px; padding-top: 6px; }
 
 	/* trend: sits over the map, between the header and the panels */
-	.soon { margin: 30px 20px; font-size: 16px; }
 	.trend { position: absolute; z-index: 4; top: 110px; left: 70px; right: 320px; bottom: 140px; background: var(--ui-grey); padding: 14px 16px; overflow: auto; }
 	.trend h5 { font-size: 22px; font-weight: 400; }
 	.trend h6 { font-size: 13px; font-weight: 500; text-transform: uppercase; margin: 4px 0 10px; }

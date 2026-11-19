@@ -1,0 +1,145 @@
+<script>
+	// Vehicle view (nyc-crash-mapper-chart-view components/PieCharts, containers/PieChartSums.jsx,
+	// PieChartWrapper.jsx): for Citywide (when no area is chosen) or each chosen area, injuries then
+	// deaths, Period A beside Period B. A stacked bar splits them by motorist, cyclist and pedestrian
+	// (its height compares the two periods); a pie per person type splits them by the vehicle type
+	// held responsible (the *_by<vehicle> blame columns from the nightly job).
+	import { pie, arc, format } from 'd3';
+	import { asset } from '$app/paths';
+	import { byType, fmtMonth, VEHICLES } from './data.js';
+
+	/** @type {{ ctx: any, c: any, slot?: string }} */
+	let { ctx, c, slot = 'main' } = $props();
+	const fmtN = format(',');
+	const PERSONS = ['motorist', 'cyclist', 'pedestrian'];
+	const PERSON_COLOR = { motorist: '#D96246', cyclist: '#FF972A', pedestrian: '#FFDB65' };
+	// order of VEHICLES: bike, scooter (e-bike), motorcycle, busvan, car, suv, truck, other
+	const VEHICLE_COLOR = ['#A1CA5D', '#69B883', '#89CCBC', '#7CC5DB', '#349093', '#51787C', '#4A94CA', '#898989'];
+	const VEHICLE_NAME = { bike: 'Bike', scooter: 'E-Bike/Scooter', motorcycle: 'Motorcycle', busvan: 'Bus-Van', car: 'Car', suv: 'SUV', truck: 'Truck', other: 'Other' };
+	// VehicleLegend.jsx
+	const LEGEND = [['car', '#349093'], ['suv', '#51787C'], ['truck', '#4A94CA'], ['bus', '#7CC5DB'], ['motor', '#89CCBC'], ['e-bike', '#69B883'], ['bike', '#A1CA5D']];
+	const R = 50, BAR_W = 30, BAR_H = 200;
+
+	const inRange = (rows, a, b) => rows.filter((d) => d.year_month >= a && d.year_month <= b);
+	const monthsDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
+
+	/** Sum one period's columns (only the chosen crash types are present). */
+	function sums(rows, p) {
+		const v = byType(inRange(rows, c[`${p}start`], c[`${p}end`]), ctx.fields);
+		const t = {};
+		for (const d of v) for (const k of ctx.fields) t[k] = (t[k] ?? 0) + (d[k] ?? 0);
+		return t;
+	}
+	const total = (t, dmg) => PERSONS.reduce((s, p) => s + (t[`${p}_${dmg}`] ?? 0), 0);
+
+	let blocks = $derived((!c.primary && !c.secondary
+		? [['Citywide', ctx.citywide]]
+		: [...(c.primary ? [[c.primary, ctx.primary]] : []), ...(c.secondary ? [[c.secondary, ctx.secondary]] : [])]
+	).map(([label, rows]) => ({ label, A: sums(rows, 'p1'), B: sums(rows, 'p2') })));
+
+	const pieGen = pie().sort(null).value((d) => d.value);
+	const arcGen = arc().innerRadius(0).outerRadius(R);
+	let tip = $state('');
+</script>
+
+{#snippet bar(t, dmg, rate)}
+	{@const segs = PERSONS.filter((p) => t[`${p}_${dmg}`] !== undefined).map((p) => [p, t[`${p}_${dmg}`]])}
+	{@const tot = segs.reduce((s, [, v]) => s + v, 0)}
+	{@const h = BAR_H * rate}
+	<svg class="bar" width={BAR_W} height={BAR_H} aria-label="{fmtN(tot)} {dmg}">
+		{#if tot}
+			{#each segs as [p, v], i}
+				{@const y0 = segs.slice(0, i).reduce((s, [, x]) => s + x, 0)}
+				<rect x="0" y={BAR_H - h + (y0 / tot) * h} width={BAR_W} height={(v / tot) * h} fill={PERSON_COLOR[p]}
+					role="img" aria-label="{fmtN(v)} {p} {dmg}"
+					onpointerenter={() => (tip = `${fmtN(v)} ${p} ${dmg} (${Math.round((100 * v) / tot)}%)`)} onpointerleave={() => (tip = '')} />
+			{/each}
+		{:else}
+			<rect x="0" y="0" width={BAR_W} height={BAR_H} fill="#3D3D3D" />
+		{/if}
+	</svg>
+{/snippet}
+
+{#snippet pieFor(t, p, dmg)}
+	{@const data = VEHICLES.map((v) => ({ key: v, value: t[`${p}_${dmg}_by${v}`] ?? 0 }))}
+	{@const tot = data.reduce((s, d) => s + d.value, 0)}
+	<div class="pie">
+		<div class="total" style:background={PERSON_COLOR[p]}>{Math.round(tot)}</div>
+		<svg width={R * 2} height={R * 2} aria-label="{p} {dmg} by vehicle type">
+			<g transform="translate({R},{R})">
+				{#if tot}
+					{#each pieGen(data) as a, i}
+						<path d={arcGen(a)} fill={VEHICLE_COLOR[i]} role="img" aria-label="{VEHICLE_NAME[a.data.key]}: {Math.round(a.data.value)}"
+							onpointerenter={() => (tip = `${Math.round(a.data.value)} ${p} ${dmg} by ${VEHICLE_NAME[a.data.key]} (${Math.round((100 * a.data.value) / tot)}%)`)}
+							onpointerleave={() => (tip = '')} />
+					{/each}
+				{:else}
+					<circle r={R} fill="#3D3D3D" stroke="#666" />
+				{/if}
+			</g>
+		</svg>
+		<div class="person-icon" style:background={PERSON_COLOR[p]}><img src={asset(`/img/icons/${p}.png`)} alt={p} /></div>
+	</div>
+{/snippet}
+
+{#if slot === 'legend'}
+	<div class="vlegend">
+		{#each LEGEND as [v, col]}
+			<div class="vicon" style:background={col}><img src={asset(`/img/icons/${v}.svg`)} alt={v} /></div>
+		{/each}
+		<div class="vicon other">Other</div>
+	</div>
+{:else}
+	<div class="vehicle">
+		<div class="row">
+			{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
+				<div class="head">
+					<h5>{fmtMonth(c[`${p}start`])} – {fmtMonth(c[`${p}end`])}</h5>
+					<h6>{label} &nbsp;<span>({monthsDiff(c[`${p}start`], c[`${p}end`])} {monthsDiff(c[`${p}start`], c[`${p}end`]) > 1 ? 'months' : 'month'})</span></h6>
+				</div>
+			{/each}
+		</div>
+		{#each blocks as b}
+			<h6 class="title">{b.label}</h6>
+			{#each [['injured', 'Injuries'], ['killed', 'Deaths']] as [dmg, word]}
+				{@const max = Math.max(total(b.A, dmg), total(b.B, dmg)) || 1}
+				<div class="row">
+					{#each ['A', 'B'] as P}<div class="sums"><h6>{word}</h6><h5>( {fmtN(total(b[P], dmg))} )</h5></div>{/each}
+				</div>
+				<div class="row">
+					{#each ['A', 'B'] as P}
+						<div class="wrapper">
+							{@render bar(b[P], dmg, total(b[P], dmg) / max)}
+							{#each ['motorist', 'cyclist', 'pedestrian'] as person}{@render pieFor(b[P], person, dmg)}{/each}
+						</div>
+					{/each}
+				</div>
+			{/each}
+		{/each}
+		{#if tip}<div class="tip" role="status">{tip}</div>{/if}
+	</div>
+{/if}
+
+<style>
+	.vehicle { height: 100%; overflow-y: auto; padding: 10px 20px 30px; position: relative; }
+	.row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+	.head h5 { margin: 0; font-size: 20px; font-weight: 400; }
+	.head h6 { margin: 2px 0 6px; font-size: 14px; font-weight: 500; text-transform: uppercase; }
+	.head span { text-transform: none; font-weight: 400; }
+	.title { margin: 26px 0 6px; font-size: 16px; font-weight: 500; text-transform: uppercase; }
+	.sums { display: flex; align-items: baseline; gap: 10px; text-transform: uppercase; margin-top: 6px; }
+	.sums h6 { margin: 0; font-size: 11px; font-weight: 500; }
+	.sums h5 { margin: 0; font-size: 16px; font-weight: 400; color: var(--off-white); }
+	.wrapper { display: flex; align-items: flex-end; gap: 30px; margin: 12px 0 26px; min-width: 0; }
+	.bar { flex: 0 0 auto; }
+	.pie { display: flex; flex-direction: column-reverse; align-items: center; width: 110px; flex: 0 1 110px; min-width: 0; }
+	.total { width: 100%; text-align: center; color: #3d3d3d; font-size: 13px; margin-top: 5px; border-radius: 2px; }
+	.person-icon { width: 35px; height: 35px; padding: 5px; border-radius: 50%; margin-bottom: 6px; display: flex; justify-content: center; align-items: center; }
+	.person-icon img { height: 100%; }
+	path { stroke: #3d3d3d; stroke-width: .5; }
+	.tip { position: sticky; bottom: 0; display: inline-block; background: #5E5E5E; color: var(--off-white); padding: 4px 8px; font-size: 12px; border-radius: 3px; }
+	.vlegend { display: flex; gap: 10px; align-items: center; }
+	.vicon { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #9e9e9e; display: flex; align-items: center; justify-content: center; }
+	.vicon img { width: 23px; }
+	.vicon.other { background: #898989; color: #3d3d3d; font-size: 10px; }
+</style>

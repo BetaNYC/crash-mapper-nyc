@@ -10,6 +10,8 @@
 	import Filters from '#lib/Filters.svelte';
 	import Stats from '#lib/Stats.svelte';
 	import StatsBar from '#lib/StatsBar.svelte';
+	import NavExtras from '#lib/NavExtras.svelte';
+	import { areaLabel } from '#lib/areas.js';
 	import Modal from '#lib/Modal.svelte';
 	import ChartView from '#lib/chart/ChartView.svelte';
 	import Trend from '#lib/chart/Trend.svelte';
@@ -134,7 +136,7 @@
 	}
 	let status = $state('Loading three years of crashes…');
 	let minMonth = $state(''), maxMonth = $state(''), maxDate = $state('');
-	let identifiers = $state(/** @type {string[]} */ ([]));
+	let identifiers = $state(/** @type {{ id: string, label: string }[]} */ ([]));
 	let stats = $state(/** @type {any} */ (null));
 	let factors = $state(/** @type {any[]} */ ([]));
 	let trend = $state(/** @type {any[]} */ ([]));
@@ -204,8 +206,8 @@
 				src.setData({ type: 'FeatureCollection', features: [] });
 			} else {
 				const fc = await (await fetch(asset(`/data/boundaries/${geo}.geojson`))).json();
-				identifiers = fc.features.map((x) => x.properties.identifier)
-					.sort((a, b) => (isNaN(a) || isNaN(b) ? a.localeCompare(b) : a - b));
+				identifiers = fc.features.map((x) => ({ id: x.properties.identifier, label: areaLabel(geo, x.properties) }))
+					.sort((a, b) => (isNaN(a.id) || isNaN(b.id) ? a.label.localeCompare(b.label) : a.id - b.id));
 				src.setData(fc);
 				areaFC = fc;
 			}
@@ -450,8 +452,7 @@
 				{#each VIEWS as [k, label, built]}
 					<li><button class:active={view === k} disabled={!built} title={built ? '' : 'Not in this prototype yet'} onclick={() => go(k)}>{label}</button></li>
 				{/each}
-				<li><button onclick={() => openModal('about')}>About</button></li>
-				<li><button onclick={() => openModal('help')}>Help</button></li>
+				<NavExtras {openModal} />
 			</ul>
 		</header>
 		<div class="zoom-controls">
@@ -468,19 +469,6 @@
 						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} />
 				</div>
 			</details>
-			<div class="share">
-				<h2>Share</h2>
-				<div class="share-btns">
-					<button onclick={() => openModal('share-url')}>URL</button>
-					<button onclick={() => openModal('share-fb')}>Facebook</button>
-					<button onclick={() => openModal('share-tw')}>Twitter</button>
-				</div>
-			</div>
-			<div class="options-footer">
-				<button onclick={() => openModal('disclaimer')}>Disclaimer</button>
-				<button onclick={() => openModal('about')}>About</button>
-				<button onclick={() => openModal('copyright')}>Copyright</button>
-			</div>
 		</aside>
 		<section class="ui app-stats-legend" aria-label="Stats">
 			{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} />{:else}<p class="loading">{status}</p>{/if}
@@ -557,6 +545,8 @@
 				{/each}
 				<li class="sep"></li>
 				<li><button onclick={() => openModal('about')}>About</button></li>
+				<li><button onclick={() => openModal('disclaimer')}>Disclaimer</button></li>
+				<li><button onclick={() => openModal('copyright')}>Copyright</button></li>
 				<li><button onclick={() => openModal('help')}>Help</button></li>
 				<li><button onclick={() => openModal('share-url')}>Share</button></li>
 			</ul>
@@ -620,12 +610,12 @@
 
 	/* ===== desktop: the original layout and sizes (scss/_variables.scss, components/*.scss) ===== */
 	.app-header { position: absolute; top: 8px; left: 10px; height: 48px; z-index: 4; display: flex; align-items: center; gap: 10px;
-		padding: 0 14px 0 10px; background: rgba(255, 255, 255, .92); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+		padding: 0 14px 0 10px; max-width: calc(100vw - 320px); background: rgba(255, 255, 255, .92); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 	.logo { width: 33px; height: 33px; flex: 0 0 33px; display: block; }
 	.logo-link { display: block; line-height: 0; }
-	.header-title { font-size: 26px; font-weight: 400; color: var(--marine-light); text-transform: uppercase; white-space: nowrap; }
-	.menu { display: flex; list-style: none; margin: 0 0 0 10px; padding: 0; gap: 10px; }
-	.menu button { border: 0; background: none; padding: 0 10px; font: 400 14px var(--roboto); color: var(--marine-light); cursor: pointer; }
+	.header-title { font-size: clamp(16px, 1.9vw, 26px); font-weight: 400; color: var(--marine-light); text-transform: uppercase; white-space: nowrap; }
+	.menu { --menu-pad: clamp(4px, .7vw, 10px); display: flex; list-style: none; margin: 0 0 0 6px; padding: 0; gap: clamp(0px, .5vw, 10px); }
+	.menu button { border: 0; background: none; padding: 0 var(--menu-pad); font: 400 14px var(--roboto); color: var(--marine-light); cursor: pointer; }
 	.menu button:hover:not(:disabled) { color: var(--marine); }
 	.menu button.active { font-weight: 700; }
 	.menu button:disabled { cursor: not-allowed; opacity: .55; }
@@ -644,17 +634,6 @@
 	.map-options > summary::after { content: '+'; font-size: 18px; line-height: 14px; }
 	.map-options[open] > summary::after { content: '–'; }
 	.map-options .scroll { overflow-y: auto; overflow-x: hidden; height: calc(100% - 30px); }
-	.share { padding: 10px 0 12px; border-bottom: 1px solid var(--off-white); }
-	.share h2 { font-size: 14px; font-weight: 500; text-transform: uppercase; margin-bottom: 10px; }
-	.share-btns { display: flex; gap: 10px; padding-left: 10px; }
-	.share-btns button { height: 25px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light);
-		font: 500 12px var(--roboto); padding: 0 10px; cursor: pointer; }
-	.share-btns button:hover:not(:disabled) { background: var(--btn-hover); color: var(--marine); }
-	.share-btns button:disabled, .options-footer button:disabled { opacity: .5; cursor: not-allowed; }
-	.options-footer { display: flex; height: 27px; margin-left: -10px; }
-	.options-footer button { flex: 1; border: 0; border-right: 1px solid var(--off-white); background: none; color: var(--off-white);
-		font: 500 10px var(--roboto); letter-spacing: .5px; text-transform: uppercase; }
-	.options-footer button:last-child { border-right: 0; }
 	.app-stats-legend { left: 0; bottom: 0; width: calc(100vw - 300px); height: 120px; }
 	.loading { margin: 12px; }
 	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 121px; left: 200px; right: 310px; margin: 0; font-size: 11px; color: var(--marine-light); }

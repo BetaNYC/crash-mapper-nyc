@@ -1,4 +1,5 @@
 <script>
+	import NavExtras from '../NavExtras.svelte';
 	// The chart views' frame (nyc-crash-mapper-chart-view src/containers/App.jsx and
 	// components/Sidebar): header, timeline, chart area and legend on the left; Chart Options on
 	// the right. Trend, Vehicle, Compare and Rank render inside it.
@@ -96,8 +97,7 @@
 				{#each views as [k, label]}
 					<li><button class:active={c.view === k} onclick={() => go(k)}>{label}</button></li>
 				{/each}
-				<li><button onclick={() => openModal('about')}>About</button></li>
-				<li><button onclick={() => openModal('help')}>Help</button></li>
+				<NavExtras {openModal} />
 			</ul>
 		</header>
 		<div class="timeline-row">

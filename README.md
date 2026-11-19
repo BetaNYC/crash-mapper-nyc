@@ -53,6 +53,11 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   range, so adding history shows up in every view with no code change.
 - Intersection uses CHEKPEDS's `nyc_highcrash_intersections` (500 circles), copied from CARTO.
 - The original's funder logos are shown as text only.
+- Changed from the original after Noel's review (2026-11-19, #19): Share, Disclaimer and
+  Copyright moved from the foot of Map Options into the top menu (About ▾, Help, Share), and
+  every share link carries the current filters. Community boards list as "Manhattan 1 (MN01)";
+  neighborhoods carry their borough ("Bay Terrace (Queens)"), set in `build.py` by a point
+  inside each NTA.
 
 ## Phone layout and address search (added 2026-11-18)
 
@@ -122,6 +127,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
+  - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
   - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`).
   - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
     frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.

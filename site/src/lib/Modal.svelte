@@ -7,7 +7,7 @@
 
 	const TITLE = {
 		about: 'About NYC Crash Mapper', help: 'How to Use Crash Mapper', copyright: 'Copyright',
-		disclaimer: 'Disclaimer', 'share-fb': 'Share on Facebook', 'share-tw': 'Share on Twitter', 'share-url': 'Share URL'
+		disclaimer: 'Disclaimer', 'share-fb': 'Share on Facebook', 'share-tw': 'Share on Twitter', 'share-url': 'Share this view'
 	};
 	const VIDEOS = [
 		['254240475', 'Crashmapper Navigation', 'Analyze crash data like a pro. With a few clicks, master the information contained in the NYC Open Data Collision dataset, collected by NYPD. Choose a data view, filter by dates, geographies and crash type and get maps, charts and information summaries. Share with others.'],
@@ -24,8 +24,8 @@
 	const href = typeof location === 'undefined' ? '' : location.href;
 	const fb = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(href)}`;
 	// The original used twitter.com/home?status=, which no longer works; intent/tweet is the current form.
-	// Like the original, it shares the site address without the filters (keeps the post short).
-	const tw = `https://twitter.com/intent/tweet?url=${encodeURIComponent(href.split('#')[0])}`;
+	// All three share the full address, so the view and every filter the reader picked come along.
+	const tw = `https://twitter.com/intent/tweet?url=${encodeURIComponent(href)}`;
 
 	async function copy() {
 		try { await navigator.clipboard.writeText(href); copied = true; } catch {}
@@ -91,6 +91,7 @@
 		<p>The current map view and any active filters may be shared using this URL:</p>
 		<div class="url"><input type="text" value={href} readonly onfocus={(e) => e.currentTarget.select()} /><button onclick={copy}>Copy</button></div>
 		<span class="copied">{copied ? 'Copied!' : ''}</span>
+		<p class="also">Or share it on <a rel="noopener noreferrer" target="_blank" href={fb}>Facebook</a> or <a rel="noopener noreferrer" target="_blank" href={tw}>Twitter</a>.</p>
 	{:else if type === 'share-fb'}
 		<p><a rel="noopener noreferrer" target="_blank" href={fb}>Share NYC Crash Mapper on Facebook</a></p>
 	{:else if type === 'share-tw'}

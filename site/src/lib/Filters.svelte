@@ -19,7 +19,7 @@
 	const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
 		'September', 'October', 'November', 'December'];
 
-	/** @type {{ f: any, identifiers: string[], minMonth: string, maxMonth: string, maxDate: string,
+	/** @type {{ f: any, identifiers: { id: string, label: string }[], minMonth: string, maxMonth: string, maxDate: string,
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
 	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
@@ -116,7 +116,7 @@
 				<label class="pick">Or choose from the list
 					<select bind:value={f.identifier} onchange={() => onarea(f.geo, f.identifier)}>
 						<option value="">All</option>
-						{#each identifiers as id}<option value={id}>{f.geo === 'intersection' ? id.split('|')[0] : id}</option>{/each}
+						{#each identifiers as a}<option value={a.id}>{a.label}</option>{/each}
 					</select>
 				</label>
 			{/if}
@@ -182,7 +182,10 @@
 	.msg.small { font-weight: 400; margin-top: 8px; opacity: .9; }
 	.msg a { color: var(--yellow-orange); }
 	.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-	.list.one .fbtn { width: auto; min-width: 135px; }
+	/* every boundary button the same width, Draw again and Cancel too (Noel's review, 2026-11-19) */
+	.list.one .fbtn, .draw-btns .fbtn { width: 190px; }
+	.draw-btns { flex-direction: column; }
+	.cols .fbtn { letter-spacing: 0; padding: 0 8px; }
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 	.fbtn { height: 25px; line-height: 25px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light);
 		font: 500 12px var(--roboto); letter-spacing: .5px; text-transform: capitalize; text-align: left; padding: 0 10px; cursor: pointer;
@@ -196,13 +199,13 @@
 		color: var(--marine-light); font: 500 12px var(--roboto); padding: 0 6px; min-width: 0; max-width: 100%; }
 	.pick { margin-top: 10px; margin-right: 10px; }
 	.msg.custom { margin: 12px 10px 8px 0; color: var(--yellow-orange); }
-	.draw-btns { display: flex; gap: 10px; }
+	.draw-btns { display: flex; gap: 8px; }
 
 	/* phone: bigger touch targets */
 	:global(.phone) .fbtn, :global(.phone) select { height: 44px; line-height: 44px; font-size: 14px; }
 	:global(.phone) .fbtn { width: 100%; }
 	:global(.phone) .list.one { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-	:global(.phone) .list.one .fbtn { width: 100%; }
+	:global(.phone) .list.one .fbtn, :global(.phone) .draw-btns .fbtn { width: 100%; }
 	:global(.phone) summary { min-height: 48px; font-size: 14px; }
 	:global(.phone) details.acc { margin-right: 0; }
 	:global(.phone) .body { padding-left: 0; }

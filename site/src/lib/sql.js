@@ -5,6 +5,17 @@ const T = 'crashes_all_prod_v2';
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 /** filterByDateWhereClause: inclusive by year-month. dates are "YYYY-MM". */
+/**
+ * The month filter as whole days, for labels: YYYY-MM-01 to the end month's last day,
+ * or to the newest crash in the data when that comes first.
+ * @param {string} start YYYY-MM  @param {string} end YYYY-MM  @param {string} [maxDate] YYYY-MM-DD
+ */
+export function dayRange(start, end, maxDate = '') {
+	if (!start || !end) return ['', ''];
+	const last = new Date(Date.UTC(+end.slice(0, 4), +end.slice(5, 7), 0)).toISOString().slice(0, 10);
+	return [`${start}-01`, maxDate && maxDate < last ? maxDate : last];
+}
+
 export function dateWhere(start, end) {
 	const s = start.replace('-', '');
 	const e = end.replace('-', '');

@@ -474,7 +474,7 @@
 			</details>
 		</aside>
 		<section class="ui app-stats-legend" aria-label="Stats">
-			{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} />{:else}<p class="loading">{status}</p>{/if}
+			{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else}<p class="loading">{status}</p>{/if}
 		</section>
 		<p class="speed">{note}</p>
 	{/if}
@@ -503,7 +503,7 @@
 			<button class="statsbar" aria-expanded={statsOpen} onclick={() => (statsOpen = true)}>
 				{#if stats}
 					<span class="txt">
-						<span class="t1">From {f.startDate} – {f.endDate}</span>
+						<span class="t1">From {S.dayRange(f.startDate, f.endDate, maxDate).join(' – ')}</span>
 						<span class="t2">{n(stats.total_crashes)} Total Crashes</span>
 						<span class="t3">Fatalities {n(stats.persons_killed)} · Injuries {n(stats.persons_injured)}</span>
 					</span>
@@ -532,7 +532,7 @@
 		<section class="sheet" aria-label="Stats">
 			<div class="grab"></div>
 			<div class="sheet-head"><h2>Stats</h2><button class="iconbtn light" aria-label="Close" onclick={() => (statsOpen = false)}>✕</button></div>
-			<div class="sheet-body"><Stats {stats} {factors} startDate={f.startDate} endDate={f.endDate} {note} /></div>
+			<div class="sheet-body"><Stats {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} {note} /></div>
 		</section>
 	{/if}
 

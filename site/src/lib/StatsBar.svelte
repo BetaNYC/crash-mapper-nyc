@@ -2,17 +2,17 @@
 	// The original StatsLegend bar along the bottom of the map (nyc-crash-mapper
 	// src/components/StatsLegend): date range and total, Fatalities and Injuries counters,
 	// Contributing Factors list, and the Legend with crash-count circles. Desktop only.
-	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string }} */
-	let { stats, factors, startDate, endDate } = $props();
+	import { dayRange } from './sql.js';
+	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, maxDate: string }} */
+	let { stats, factors, startDate, endDate, maxDate } = $props();
+	const days = $derived(dayRange(startDate, endDate, maxDate));
 	const n = (v) => (v ?? 0).toLocaleString();
-	const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-	const fmt = (s) => (s ? `${MON[+s.slice(5, 7) - 1]}, ${s.slice(0, 4)}` : '');
 </script>
 
 <div class="bar">
 	<div class="c7">
 		<div class="head">
-			<h6>From {fmt(startDate)} – {fmt(endDate)}</h6>
+			<h6>From {days[0]} – {days[1]}</h6>
 			<h6 class="bold">{n(stats.total_crashes)} Total Crashes</h6>
 		</div>
 		<div class="counters">

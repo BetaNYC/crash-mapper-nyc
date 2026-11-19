@@ -136,3 +136,10 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 
 NYC Open Data, Motor Vehicle Collisions - Crashes (h9gi-nx95), published by NYPD:
 https://data.cityofnewyork.us/d/h9gi-nx95
+
+## License
+
+MIT, the same license as the originals: GreenInfo Network's
+[nyc-crash-mapper](https://github.com/GreenInfo-Network/nyc-crash-mapper) (© 2017 Chris Henrick) and
+[nyc-crash-mapper-chart-view](https://github.com/GreenInfo-Network/nyc-crash-mapper-chart-view)
+(© 2017 CHEKPEDS). Their notices are kept in [LICENSE](LICENSE).

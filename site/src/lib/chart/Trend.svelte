@@ -69,7 +69,7 @@
 				</label>
 				<label>Benchmark or custom area
 					<select value={c.reference} onchange={(e) => { c.reference = e.currentTarget.value; onstate(); }}>
-						{#each Object.entries(REFERENCE_NAMES).filter(([k]) => k !== 'custom') as [k, label]}<option value={k}>{label}</option>{/each}
+						{#each Object.entries(REFERENCE_NAMES).filter(([k]) => k !== 'custom' || ctx.hasCustom) as [k, name]}<option value={k}>{name}</option>{/each}
 					</select>
 				</label>
 			</span>

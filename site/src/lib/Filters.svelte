@@ -21,8 +21,9 @@
 
 	/** @type {{ f: any, identifiers: string[], minMonth: string, maxMonth: string, maxDate: string,
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
-	 *   onpick: (r: any) => void, ondownload: () => void }} */
-	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload } = $props();
+	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void }} */
+	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
+		drawing = false, oncancel = () => {} } = $props();
 
 	let years = $derived.by(() => {
 		if (!minMonth || !maxMonth) return [];
@@ -103,9 +104,15 @@
 				{#each AREAS as [k, label]}
 					<li><button class="fbtn" class:active={f.geo === k} onclick={() => onarea(k)}>{label}</button></li>
 				{/each}
-				<li><button class="fbtn" disabled title="Not in this prototype yet">Custom</button></li>
+				<li><button class="fbtn" class:active={f.geo === 'custom'} onclick={() => onarea('custom')}>Custom</button></li>
 			</ul>
-			{#if f.geo !== 'citywide'}
+			{#if f.geo === 'custom'}
+				<p class="msg custom">{drawing ? 'Click the map to add points. Click the first point, or double-click, to finish.' : f.lngLats?.length ? 'Showing crashes inside your area.' : ''}</p>
+				<div class="draw-btns">
+					<button class="fbtn" onclick={() => onarea('custom')}>Draw again</button>
+					{#if drawing}<button class="fbtn" onclick={oncancel}>Cancel drawing</button>{/if}
+				</div>
+			{:else if f.geo !== 'citywide'}
 				<label class="pick">Or choose from the list
 					<select bind:value={f.identifier} onchange={() => onarea(f.geo, f.identifier)}>
 						<option value="">All</option>
@@ -188,6 +195,8 @@
 	select { display: block; width: 100%; height: 25px; margin-top: 4px; border: 0; border-radius: 4px; background: var(--off-white);
 		color: var(--marine-light); font: 500 12px var(--roboto); padding: 0 6px; min-width: 0; max-width: 100%; }
 	.pick { margin-top: 10px; margin-right: 10px; }
+	.msg.custom { margin: 12px 10px 8px 0; color: var(--yellow-orange); }
+	.draw-btns { display: flex; gap: 10px; }
 
 	/* phone: bigger touch targets */
 	:global(.phone) .fbtn, :global(.phone) select { height: 44px; line-height: 44px; font-size: 14px; }

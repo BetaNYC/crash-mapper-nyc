@@ -39,6 +39,7 @@
 
 	let blocks = $derived([
 		['Citywide', ctx.citywide, false],
+		...(ctx.hasCustom ? [['Custom Geography', ctx.custom, true]] : []),
 		...(c.primary ? [[label(c.geo, c.primary), ctx.primary, true]] : []),
 		...(c.secondary ? [[label(c.geo, c.secondary), ctx.secondary, true]] : [])
 	].map(([label, rows, dots]) => ({ label, dots, A: totals(rows, 'p1'), B: totals(rows, 'p2') })));

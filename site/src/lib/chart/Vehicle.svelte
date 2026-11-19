@@ -32,9 +32,10 @@
 	}
 	const total = (t, dmg) => PERSONS.reduce((s, p) => s + (t[`${p}_${dmg}`] ?? 0), 0);
 
-	let blocks = $derived((!c.primary && !c.secondary
+	// PieChartsContainer: Citywide only when nothing else is chosen; the custom area comes last
+	let blocks = $derived((!c.primary && !c.secondary && !ctx.hasCustom
 		? [['Citywide', ctx.citywide]]
-		: [...(c.primary ? [[label(c.geo, c.primary), ctx.primary]] : []), ...(c.secondary ? [[label(c.geo, c.secondary), ctx.secondary]] : [])]
+		: [...(c.primary ? [[label(c.geo, c.primary), ctx.primary]] : []), ...(c.secondary ? [[label(c.geo, c.secondary), ctx.secondary]] : []), ...(ctx.hasCustom ? [['Custom Geography', ctx.custom]] : [])]
 	).map(([label, rows]) => ({ label, A: sums(rows, 'p1'), B: sums(rows, 'p2') })));
 
 	const pieGen = pie().sort(null).value((d) => d.value);

@@ -12,6 +12,7 @@
 	import StatsBar from '#lib/StatsBar.svelte';
 	import Modal from '#lib/Modal.svelte';
 	import ChartView from '#lib/chart/ChartView.svelte';
+	import Trend from '#lib/chart/Trend.svelte';
 	import { addMonths, GEO_LABELS } from '#lib/chart/data.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
@@ -496,8 +497,10 @@
 	{#if !phone && CHART_VIEWS.includes(view)}
 		<ChartView {c} {minMonth} {maxMonth} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}>
 			{#snippet chart(ctx)}
-				{#if ctx.slot === 'main'}
-					<p class="soon">{VIEWS.find(([k]) => k === c.view)?.[1]} is coming next (issues #3–#6).</p>
+				{#if ctx.slot === 'main' && c.view === 'trend'}
+					<Trend {ctx} {c} onstate={writeHash} />
+				{:else if ctx.slot === 'main'}
+					<p class="soon">{VIEWS.find(([k]) => k === c.view)?.[1]} is coming next (issues #4–#6).</p>
 				{/if}
 			{/snippet}
 		</ChartView>

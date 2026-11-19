@@ -11,6 +11,8 @@
 	import Stats from '#lib/Stats.svelte';
 	import StatsBar from '#lib/StatsBar.svelte';
 	import Modal from '#lib/Modal.svelte';
+	import ChartView from '#lib/chart/ChartView.svelte';
+	import { addMonths, GEO_LABELS } from '#lib/chart/data.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
 
@@ -19,9 +21,47 @@
 	const INJURY = '#fd8d3c';
 	const NONE = '#fecc5c';
 	const VIEWS = [
-		['map', 'Map', true], ['trend', 'Trend', true], ['vehicle', 'Vehicle', false],
-		['compare', 'Compare', false], ['rank', 'Rank', false]
+		['map', 'Map', true], ['trend', 'Trend', true], ['vehicle', 'Vehicle', true],
+		['compare', 'Compare', true], ['rank', 'Rank', true]
 	];
+	const CHART_VIEWS = ['trend', 'vehicle', 'compare', 'rank'];
+
+	// Chart views' own state (nyc-crash-mapper-chart-view src/common/reduxHydrateState.js defaults):
+	// City Council, Citywide reference, injuries on and fatalities off, every vehicle on,
+	// Period A = the past year, Period B = the year before. Same URL keys as vis.crashmapper.org.
+	const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
+	let c = $state({
+		view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide',
+		p1start: addMonths(thisMonth, -12), p1end: thisMonth, p2start: addMonths(thisMonth, -24), p2end: addMonths(thisMonth, -12),
+		trendAggMonths: 1,
+		filterType: { injury: { cyclist: true, motorist: true, pedestrian: true }, fatality: { cyclist: false, motorist: false, pedestrian: false }, noInjuryFatality: false },
+		filterVehicle: { car: true, truck: true, motorcycle: true, bicycle: true, suv: true, busvan: true, scooter: true, other: true }
+	});
+	const CHART_GEOS = GEO_LABELS.map(([k]) => k);
+	const REFS = ['citywide', 'custom', 'manhattan', 'bronx', 'queens', 'brooklyn', 'staten island'];
+
+	/** Read vis.crashmapper.org's keys (query string or our hash) into the chart state. */
+	function readChart(q) {
+		const bool = (k) => (q.get(k) === 'true' ? true : q.get(k) === 'false' ? false : undefined);
+		const ym = (k) => (/^\d{4}-\d{2}$/.test(q.get(k) ?? '') ? q.get(k) : '');
+		if (CHART_VIEWS.includes(q.get('view') ?? '')) c.view = q.get('view');
+		if (CHART_GEOS.includes(q.get('geo') ?? '')) c.geo = q.get('geo');
+		if (REFS.includes(q.get('reference') ?? '')) c.reference = q.get('reference');
+		for (const k of ['primary', 'secondary']) if (q.get(k)) c[k] = q.get(k);
+		for (const k of ['p1start', 'p1end', 'p2start', 'p2end']) if (ym(k)) c[k] = ym(k);
+		if (+q.get('trendAggMonths')) c.trendAggMonths = +q.get('trendAggMonths');
+		if (TYPE_KEYS.every(([k]) => bool(k) !== undefined)) for (const [k, g, t] of TYPE_KEYS) c.filterType[g][t] = bool(k);
+		for (const v of VEH_KEYS) if (bool(`v${v}`) !== undefined) c.filterVehicle[v] = bool(`v${v}`);
+	}
+	function writeChart() {
+		const q = new URLSearchParams({ view: c.view, geo: c.geo, reference: c.reference, p1start: c.p1start, p1end: c.p1end,
+			p2start: c.p2start, p2end: c.p2end, trendAggMonths: String(c.trendAggMonths) });
+		if (c.primary) q.set('primary', c.primary);
+		if (c.secondary) q.set('secondary', c.secondary);
+		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(c.filterType[g][t]));
+		for (const v of VEH_KEYS) q.set(`v${v}`, String(c.filterVehicle[v]));
+		history.replaceState(null, '', `${location.pathname}#/?${q}`);
+	}
 	const LOGO = asset('/img/chekpeds-logo.png');
 	let modal = $state(''); // about, help, disclaimer, copyright, share-url, share-fb, share-tw
 	const openModal = (t) => { modal = t; menuOpen = false; };
@@ -52,8 +92,12 @@
 		if (bool('noInjFat') !== undefined) f.filterType.noInjuryFatality = bool('noInjFat');
 		for (const v of VEH_KEYS) if (bool(`v${v}`) !== undefined) f.filterVehicle[v] = bool(`v${v}`);
 		const m = (k) => (/^\d{4}-\d{2}$/.test(q.get(k) ?? '') ? q.get(k) : '');
-		const view0 = q.get('view');
-		if (view0 && VIEWS.some(([k, , built]) => k === view0 && built)) view = view0;
+		const view0 = q.get('view') ?? new URLSearchParams(location.search).get('view');
+		if (view0 && CHART_VIEWS.includes(view0)) {
+			// a chart view link (ours, or vis.crashmapper.org's ?view=...)
+			readChart(new URLSearchParams(location.search.length > 1 ? location.search : location.hash.replace(/^#\/?\??/, '')));
+			view = view0;
+		}
 		let id = q.get('identifier') ?? '';
 		if (id.includes(',')) id = id.split(',')[1].trim(); // chart view links: "Manhattan, 101"
 		const num = id.match(/(\d+)$/);
@@ -65,6 +109,7 @@
 
 	function writeHash() {
 		if (!ready) return;
+		if (view !== 'map') return writeChart();
 		const c = map.getCenter();
 		const q = new URLSearchParams({ lat: c.lat.toFixed(5), lng: c.lng.toFixed(5), zoom: String(Math.round(map.getZoom())),
 			startDate: f.startDate, endDate: f.endDate, geo: f.geo, identifier: f.identifier ?? '',
@@ -220,6 +265,12 @@
 	}
 
 	function go(v) {
+		// Map -> chart: carry the map's boundary and area over, as the original Menu link did (issue 97).
+		if (view === 'map' && CHART_VIEWS.includes(v)) {
+			if (CHART_GEOS.includes(f.geo) && f.geo !== c.geo) { c.geo = f.geo; c.primary = ''; c.secondary = ''; }
+			if (f.identifier) c.pendingId = String(f.identifier);
+		}
+		if (CHART_VIEWS.includes(v)) c.view = v;
 		view = v;
 		writeHash();
 		menuOpen = false;
@@ -442,7 +493,16 @@
 		</nav>
 	{/if}
 
-	{#if view === 'trend'}
+	{#if !phone && CHART_VIEWS.includes(view)}
+		<ChartView {c} {minMonth} {maxMonth} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}>
+			{#snippet chart(ctx)}
+				{#if ctx.slot === 'main'}
+					<p class="soon">{VIEWS.find(([k]) => k === c.view)?.[1]} is coming next (issues #3–#6).</p>
+				{/if}
+			{/snippet}
+		</ChartView>
+	{/if}
+	{#if phone && view === 'trend'}
 		<section class="trend">
 			<h5>Trend</h5>
 			<h6>Crashes per month · same filters as the map</h6>
@@ -535,6 +595,7 @@
 	:global(.pop .grp + .grp) { border-top: 1px solid var(--off-white); margin-top: 6px; padding-top: 6px; }
 
 	/* trend: sits over the map, between the header and the panels */
+	.soon { margin: 30px 20px; font-size: 16px; }
 	.trend { position: absolute; z-index: 4; top: 110px; left: 70px; right: 320px; bottom: 140px; background: var(--ui-grey); padding: 14px 16px; overflow: auto; }
 	.trend h5 { font-size: 22px; font-weight: 400; }
 	.trend h6 { font-size: 13px; font-weight: 500; text-transform: uppercase; margin: 4px 0 10px; }

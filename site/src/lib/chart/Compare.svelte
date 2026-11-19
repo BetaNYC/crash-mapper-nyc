@@ -1,0 +1,122 @@
+<script>
+	// Compare view (nyc-crash-mapper-chart-view components/DotGridCharts, containers/DotGridSums.jsx,
+	// DotGridWrapper.jsx): Period A beside Period B for Citywide and each selected area. Totals with
+	// the % change from B to A, then a row per person type. One circle per person hurt; filled
+	// circles are deaths. Citywide shows totals only (issue 58 in the original: too many dots).
+	import { format } from 'd3';
+	import { asset } from '$app/paths';
+	import { byType, fmtMonth } from './data.js';
+
+	/** @type {{ ctx: any, c: any }} */
+	let { ctx, c } = $props();
+	const fmtN = format(',');
+	const COLOR = { pedestrian: '#FFDB65', cyclist: '#FF972A', motorist: '#D96246' };
+	const ICON = { pedestrian: 'pedestrian', cyclist: 'bicycling', motorist: 'motorist' };
+	const R = 5, SW = 2;
+
+	const inRange = (rows, a, b) => rows.filter((d) => d.year_month >= a && d.year_month <= b);
+	const monthsDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
+
+	/** DotGridSums + DotGridWrapper totals for one entity and period. Only chosen crash types count. */
+	function totals(rows, p) {
+		const v = byType(inRange(rows, c[`${p}start`], c[`${p}end`]), ctx.fields);
+		const sum = (k) => v.reduce((s, d) => s + (d[k] ?? 0), 0);
+		const has = (k) => ctx.fields.includes(k);
+		const out = { injured: 0, killed: 0 };
+		for (const t of ['pedestrian', 'cyclist', 'motorist']) {
+			out[t] = { injured: has(`${t}_injured`) ? sum(`${t}_injured`) : -1, killed: has(`${t}_killed`) ? sum(`${t}_killed`) : -1 };
+			out.injured += Math.max(0, out[t].injured);
+			out.killed += Math.max(0, out[t].killed);
+		}
+		return out;
+	}
+	function change(a, b) {
+		if (a === b) return 'No change';
+		const pct = (100 * (a - b)) / b;
+		if (!isFinite(pct) || Math.abs(pct) < 1) return '<1% change';
+		return `${pct > 0 ? '+' : '-'}${Math.round(Math.abs(pct))}% change`;
+	}
+
+	let blocks = $derived([
+		['Citywide', ctx.citywide, false],
+		...(c.primary ? [[c.primary, ctx.primary, true]] : []),
+		...(c.secondary ? [[c.secondary, ctx.secondary, true]] : [])
+	].map(([label, rows, dots]) => ({ label, dots, A: totals(rows, 'p1'), B: totals(rows, 'p2') })));
+
+	let width = $state(900);
+	let colW = $derived(Math.max(200, (width - 60) / 2 - 10));
+	let mismatch = $derived(monthsDiff(c.p1start, c.p1end) !== monthsDiff(c.p2start, c.p2end) || c.p1start.slice(5) !== c.p2start.slice(5));
+</script>
+
+{#snippet grid(t, n)}
+	{@const harmed = Math.max(0, n.injured) + Math.max(0, n.killed)}
+	{@const cols = Math.max(1, Math.floor(colW / (R * 3)))}
+	{@const rows = Math.ceil(harmed / cols)}
+	<svg width={colW} height={rows * R * 3 + (R + SW) * 2} aria-label="{harmed} {t}s hurt, {Math.max(0, n.killed)} killed">
+		<g transform="translate({R + SW},{R + SW})">
+			{#each { length: harmed } as _, i}
+				<circle cx={(i % cols) * R * 3} cy={Math.floor(i / cols) * R * 3} r={R} stroke={COLOR[t]} stroke-width={SW}
+					fill={i + 1 <= Math.max(0, n.killed) ? COLOR[t] : 'none'} />
+			{/each}
+		</g>
+	</svg>
+{/snippet}
+
+<div class="compare" bind:clientWidth={width}>
+	<div class="row">
+		{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
+			<div class="head">
+				<h5>{fmtMonth(c[`${p}start`])} – {fmtMonth(c[`${p}end`])}</h5>
+				<h6>{label} &nbsp;<span>({monthsDiff(c[`${p}start`], c[`${p}end`])} {monthsDiff(c[`${p}start`], c[`${p}end`]) > 1 ? 'months' : 'month'})</span></h6>
+				{#if mismatch}<h6 class="warn">Select two periods with same start month and duration.</h6>{/if}
+			</div>
+		{/each}
+	</div>
+	{#each blocks as b}
+		<h5 class="title">{b.label}</h5>
+		<div class="row">
+			{#each [['A', 'B'], ['B', 'A']] as [p, other]}
+				<div class="sums">
+					<h6>{fmtN(b[p].killed)} killed<br /><span class="pct">{p === 'A' ? change(b.A.killed, b.B.killed) : ''}</span></h6>
+					<h6>{fmtN(b[p].injured)} injured<br /><span class="pct">{p === 'A' ? change(b.A.injured, b.B.injured) : ''}</span></h6>
+				</div>
+			{/each}
+		</div>
+		{#each ['pedestrian', 'cyclist', 'motorist'] as t, ti}
+			<div class="row" class:sectionbreak={ti === 2}>
+				{#each ['A', 'B'] as p}
+					{@const n = b[p][t]}
+					<div class="chart">
+						<div class="top">
+							<img class="icon" src={asset(`/img/icons/${ICON[t]}.svg`)} alt="" width="35" height="35" />
+							<div>
+								<h6 style:visibility={n.killed >= 0 ? 'visible' : 'hidden'}>{t} killed: <strong>{fmtN(Math.max(0, n.killed))}</strong></h6>
+								<h6 style:visibility={n.injured >= 0 ? 'visible' : 'hidden'}>{t} injured: <strong>{fmtN(Math.max(0, n.injured))}</strong></h6>
+							</div>
+						</div>
+						{#if b.dots}{@render grid(t, n)}{/if}
+					</div>
+				{/each}
+			</div>
+		{/each}
+	{/each}
+</div>
+
+<style>
+	.compare { height: 100%; overflow-y: auto; padding: 10px 20px 30px; }
+	.row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+	.row.sectionbreak { border-bottom: 2px solid #989898; padding-bottom: 14px; margin-bottom: 6px; }
+	.head h5 { margin: 0; font-size: 20px; font-weight: 400; }
+	.head h6 { margin: 2px 0 10px; font-size: 14px; font-weight: 500; text-transform: uppercase; }
+	.head span { text-transform: none; font-weight: 400; }
+	.warn { color: var(--yellow-orange); text-transform: none !important; }
+	.title { margin: 14px 0 6px; font-size: 20px; font-weight: 400; }
+	.sums { display: flex; gap: 30px; }
+	.sums h6 { margin: 0 0 8px; font-size: 16px; font-weight: 500; }
+	.pct { font-size: 12px; font-weight: 400; opacity: .9; }
+	.chart { min-width: 0; padding: 4px 0; }
+	.top { display: flex; align-items: center; gap: 10px; }
+	.icon { width: 35px; height: 35px; flex: 0 0 35px; }
+	.top h6 { margin: 0; font-size: 13px; font-weight: 400; text-transform: capitalize; }
+	svg { display: block; margin-top: 6px; }
+</style>

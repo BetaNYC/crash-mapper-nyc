@@ -94,7 +94,7 @@ def main() -> None:
     print(f"raw rows {n_raw[0]:,} (distinct collision_id {n_raw[1]:,})")
 
     # ---- boundary tables, exactly as CARTO holds them
-    for t in ["nyc_borough", *[v[0] for v in BOUNDARIES.values()]]:
+    for t in ["nyc_borough", "nyc_highcrash_intersections", *[v[0] for v in BOUNDARIES.values()]]:
         # Full-precision WKB from CARTO's SQL API (its GeoJSON export rounds to 6 decimals,
         # which moved points onto district lines and changed ~0.5% of senate assignments).
         con.execute(f"""CREATE TABLE {t} AS
@@ -263,6 +263,19 @@ def main() -> None:
     con.execute(f"COPY crashes_all_prod_v2 TO '{full}' (FORMAT parquet, COMPRESSION zstd)")
     print(f"wrote {full} ({full.stat().st_size / 1e6:.1f} MB)")
 
+    # ---- Intersection boundary (Filter by Boundary > Intersection). Not a column of the CARTO
+    # table: the original joins crashes to CHEKPEDS's nyc_highcrash_intersections (500 busiest,
+    # small circles) on every query. We do the join once here and keep the result for the web
+    # files only, so crashes_all_prod_v2.parquet keeps exactly the CARTO columns.
+    # Key as the original's: "BOROUGH, NAME|cartodb_id" (map filterByAreaSQL, chart sqlIntersection).
+    con.execute("""
+      CREATE TABLE crash_ix AS
+      SELECT c.cartodb_id,
+             arg_min(CONCAT(UPPER(i.borough), ', ', i.name, '|', i.cartodb_id), i.cartodb_id) AS intersection
+      FROM crashes_all_prod_v2 c JOIN nyc_highcrash_intersections i ON ST_Within(c.the_geom, i.geom)
+      GROUP BY c.cartodb_id""")
+    print(f"crashes inside a high-crash intersection: {con.execute('SELECT count(*) FROM crash_ix').fetchone()[0]:,}")
+
     # ---- what the browser needs: same names, no geometry blobs (lat/lng are enough)
     SITE.mkdir(parents=True, exist_ok=True)
     web_cols = [
@@ -279,7 +292,8 @@ def main() -> None:
     ]
     web = SITE / "crashes.parquet"
     con.execute(
-        f"COPY (SELECT {', '.join(web_cols)} FROM crashes_all_prod_v2 ORDER BY year, month) TO '{web}' "
+        f"COPY (SELECT {', '.join(web_cols)}, ix.intersection FROM crashes_all_prod_v2 "
+        f"LEFT JOIN crash_ix ix USING (cartodb_id) ORDER BY year, month) TO '{web}' "
         "(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"
     )
     print(f"wrote {web} ({web.stat().st_size / 1e6:.1f} MB)")
@@ -293,14 +307,14 @@ def main() -> None:
               "number_of_cyclist_injured", "number_of_cyclist_killed",
               "number_of_motorist_injured", "number_of_motorist_killed"]
     keys = ["year", "month", "borough", "city_council", "community_board", "neighborhood",
-            "nypd_precinct", "senate", "assembly", "(the_geom IS NOT NULL) AS has_geom",
+            "nypd_precinct", "senate", "assembly", "ix.intersection", "(the_geom IS NOT NULL) AS has_geom",
             *[f"hasvehicle_{k}" for k in VEHICLES]]
     chart = SITE / "chart.parquet"
     con.execute(
         f"""COPY (SELECT {', '.join(keys)}, COUNT(*) AS crashes,
               {', '.join(f'SUM({c})::INTEGER AS {c}' for c in counts)},
               {', '.join(f'SUM({c})::DOUBLE AS {c}' for c in blame)}
-            FROM crashes_all_prod_v2 GROUP BY ALL ORDER BY year, month)
+            FROM crashes_all_prod_v2 LEFT JOIN crash_ix ix USING (cartodb_id) GROUP BY ALL ORDER BY year, month)
         TO '{chart}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"""
     )
     print(f"wrote {chart} ({chart.stat().st_size / 1e6:.1f} MB)")
@@ -317,6 +331,12 @@ def main() -> None:
         fc = {"type": "FeatureCollection", "features": [
             {"type": "Feature", "properties": {"identifier": i}, "geometry": json.loads(g)} for i, g in rows]}
         (bdir / f"{key}.geojson").write_text(json.dumps(fc, separators=(",", ":")))
+    rows = con.execute("""
+      SELECT CONCAT(UPPER(borough), ', ', name, '|', cartodb_id), ST_AsGeoJSON(geom)
+      FROM nyc_highcrash_intersections ORDER BY CAST(crashcount AS INTEGER) DESC""").fetchall()
+    fc = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"identifier": i}, "geometry": json.loads(g)} for i, g in rows]}
+    (bdir / "intersection.geojson").write_text(json.dumps(fc, separators=(",", ":")))
     print(f"wrote boundaries to {bdir}")
 
     meta = {

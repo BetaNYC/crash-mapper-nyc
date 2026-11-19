@@ -14,8 +14,7 @@ export const BLAME = VEHICLES.flatMap((v) => PERSONS.flatMap((p) => HARMS.map((h
 export const GEO_LABELS = [
 	['borough', 'Borough'], ['community_board', 'Community Board'], ['city_council', 'City Council'],
 	['assembly', 'Assembly District'], ['senate', 'Senate District'], ['neighborhood', 'Neighborhood (NTA)'],
-	['nypd_precinct', 'NYPD Precinct']
-	// 'intersection' comes with #8
+	['nypd_precinct', 'NYPD Precinct'], ['intersection', 'Intersection']
 ];
 export const REFERENCE_NAMES = {
 	citywide: 'Citywide', custom: 'Custom Geography', manhattan: 'Manhattan', bronx: 'The Bronx',
@@ -47,6 +46,7 @@ function nameField(geo) {
 	if (geo === 'community_board' || geo === 'nypd_precinct')
 		return `CASE WHEN borough != '' THEN CONCAT(borough, ', ', '${prefix}', ' ', ${id}) ELSE CONCAT(' No Borough, ', '${prefix}', ' ', ${id}) END`;
 	if (geo === 'borough') return 'borough'; // already 'Manhattan', 'Staten Island'
+	if (geo === 'intersection') return 'intersection'; // already "BOROUGH, NAME|id" (sqlIntersection)
 	if (prefix) return `CONCAT('${prefix}', ' ', ${id})`;
 	return geo;
 }
@@ -99,6 +99,9 @@ export function byType(values, fields) {
 		return o;
 	});
 }
+
+/** entityNameDisplay: intersections keep a unique "name|id" key; show the name only. */
+export const label = (geo, key) => (geo === 'intersection' && key ? String(key).split('|')[0] : key);
 
 /** entityTypeDisplay */
 export const typeDisplay = (geo) => (geo === 'nypd_precinct' ? 'NYPD Precinct' : geo.replace(/_/g, ' '));

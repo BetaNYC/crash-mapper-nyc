@@ -8,7 +8,8 @@
 	const AREAS = [
 		['citywide', 'Citywide'], ['borough', 'Borough'], ['community_board', 'Community Board'],
 		['city_council', 'City Council District'], ['neighborhood', 'Neighborhood (NTA)'],
-		['nypd_precinct', 'NYPD Precinct'], ['assembly', 'Assembly District'], ['senate', 'Senate District']
+		['nypd_precinct', 'NYPD Precinct'], ['assembly', 'Assembly District'], ['senate', 'Senate District'],
+		['intersection', 'Intersection']
 	];
 	// FilterByVehicle.js: two lists
 	const VEHICLES = [
@@ -102,14 +103,13 @@
 				{#each AREAS as [k, label]}
 					<li><button class="fbtn" class:active={f.geo === k} onclick={() => onarea(k)}>{label}</button></li>
 				{/each}
-				<li><button class="fbtn" disabled title="Not in this prototype yet">Intersection</button></li>
 				<li><button class="fbtn" disabled title="Not in this prototype yet">Custom</button></li>
 			</ul>
 			{#if f.geo !== 'citywide'}
 				<label class="pick">Or choose from the list
 					<select bind:value={f.identifier} onchange={() => onarea(f.geo, f.identifier)}>
 						<option value="">All</option>
-						{#each identifiers as id}<option value={id}>{id}</option>{/each}
+						{#each identifiers as id}<option value={id}>{f.geo === 'intersection' ? id.split('|')[0] : id}</option>{/each}
 					</select>
 				</label>
 			{/if}

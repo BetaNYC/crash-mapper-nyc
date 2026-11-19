@@ -3,7 +3,7 @@
 	// and Period B. The selected areas use the left axis, the reference (Citywide or a borough) the
 	// right axis. Both charts share the same y ranges so they can be compared by eye.
 	import { scaleLinear, scalePoint, line, curveMonotoneX, max, format } from 'd3';
-	import { byType, fmtMonth, monthsBetween, typeDisplay, REFERENCE_NAMES } from './data.js';
+	import { byType, fmtMonth, monthsBetween, typeDisplay, REFERENCE_NAMES, label } from './data.js';
 
 	/** @type {{ ctx: any, c: any, onstate: () => void }} */
 	let { ctx, c, onstate } = $props();
@@ -96,8 +96,8 @@
 					<rect class="tip" width="205" height={30 + (S.primary.length ? 16 : 0) + (S.secondary.length ? 16 : 0)} rx="3" />
 					<text class="tip-t" x="8" y="15">{d.len > 1 ? `${fmtMonth(d.start)} – ${fmtMonth(d.end)}` : fmtMonth(d.year_month)}</text>
 					<text class="tip-t" x="8" y="29">{ctx.referenceName} total: {fmtN(d.count)}</text>
-					{#if S.primary.length}<text class="tip-t" x="8" y="45">{c.primary} total: {fmtN(S.primary[hover.i]?.count ?? 0)}</text>{/if}
-					{#if S.secondary.length}<text class="tip-t" x="8" y={S.primary.length ? 61 : 45}>{c.secondary} total: {fmtN(S.secondary[hover.i]?.count ?? 0)}</text>{/if}
+					{#if S.primary.length}<text class="tip-t" x="8" y="45">{label(c.geo, c.primary)} total: {fmtN(S.primary[hover.i]?.count ?? 0)}</text>{/if}
+					{#if S.secondary.length}<text class="tip-t" x="8" y={S.primary.length ? 61 : 45}>{label(c.geo, c.secondary)} total: {fmtN(S.secondary[hover.i]?.count ?? 0)}</text>{/if}
 				</g>
 			{/if}
 			<rect class="overlay" width={iw} height={ih} role="presentation"

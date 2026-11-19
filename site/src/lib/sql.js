@@ -149,3 +149,6 @@ export const monthRangeSQL = `SELECT
   min(CAST(year AS VARCHAR) || '-' || LPAD(CAST(month AS VARCHAR), 2, '0')) AS min,
   max(CAST(year AS VARCHAR) || '-' || LPAD(CAST(month AS VARCHAR), 2, '0')) AS max,
   max(date_val) AS max_date FROM ${T}`;
+
+/** Boundary types, as constants/api.js `geos` (minus intersection and custom, not built yet). */
+export const GEOS = ['citywide', 'borough', 'community_board', 'city_council', 'neighborhood', 'nypd_precinct', 'assembly', 'senate'];

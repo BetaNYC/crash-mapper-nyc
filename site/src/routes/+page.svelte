@@ -26,13 +26,52 @@
 
 	let f = $state({
 		startDate: '', endDate: '', geo: 'citywide', identifier: '',
+		// Defaults as crashmapper.org (src/constants/api.js makeDefaultState): every injury and
+		// fatality type on, every vehicle on. Clicking a button turns that type off.
 		filterType: {
-			injury: { cyclist: false, motorist: false, pedestrian: false },
-			fatality: { cyclist: false, motorist: false, pedestrian: false },
+			injury: { cyclist: true, motorist: true, pedestrian: true },
+			fatality: { cyclist: true, motorist: true, pedestrian: true },
 			noInjuryFatality: false
 		},
-		filterVehicle: { car: false, truck: false, motorcycle: false, bicycle: false, suv: false, busvan: false, scooter: false, other: false }
+		filterVehicle: { car: true, truck: true, motorcycle: true, bicycle: true, suv: true, busvan: true, scooter: true, other: true }
 	});
+
+	// Stateful URLs, same keys as crashmapper.org (App.js updateQueryParams), in the hash:
+	// #/?lat=&lng=&zoom=&startDate=YYYY-MM&endDate=&geo=&identifier=&cinj=true&...
+	// So a link copied from the old site opens the same view here.
+	const TYPE_KEYS = [['cinj', 'injury', 'cyclist'], ['minj', 'injury', 'motorist'], ['pinj', 'injury', 'pedestrian'],
+		['cfat', 'fatality', 'cyclist'], ['mfat', 'fatality', 'motorist'], ['pfat', 'fatality', 'pedestrian']];
+	const VEH_KEYS = ['car', 'truck', 'motorcycle', 'bicycle', 'suv', 'busvan', 'scooter', 'other'];
+
+	function readHash() {
+		const q = new URLSearchParams(location.hash.replace(/^#\/?\??/, ''));
+		const bool = (k) => (q.get(k) === 'true' ? true : q.get(k) === 'false' ? false : undefined);
+		for (const [k, g, t] of TYPE_KEYS) if (bool(k) !== undefined) f.filterType[g][t] = bool(k);
+		if (bool('noInjFat') !== undefined) f.filterType.noInjuryFatality = bool('noInjFat');
+		for (const v of VEH_KEYS) if (bool(`v${v}`) !== undefined) f.filterVehicle[v] = bool(`v${v}`);
+		const m = (k) => (/^\d{4}-\d{2}$/.test(q.get(k) ?? '') ? q.get(k) : '');
+		const view0 = q.get('view');
+		if (view0 && VIEWS.some(([k, , built]) => k === view0 && built)) view = view0;
+		let id = q.get('identifier') ?? '';
+		if (id.includes(',')) id = id.split(',')[1].trim(); // chart view links: "Manhattan, 101"
+		const num = id.match(/(\d+)$/);
+		if (num) id = num[1];
+		const lat = +q.get('lat'), lng = +q.get('lng'), zoom = +q.get('zoom');
+		return { start: m('startDate'), end: m('endDate'), geo: q.get('geo') ?? 'citywide', id,
+			center: lat && lng ? [lng, lat] : null, zoom: zoom || null };
+	}
+
+	function writeHash() {
+		if (!ready) return;
+		const c = map.getCenter();
+		const q = new URLSearchParams({ lat: c.lat.toFixed(5), lng: c.lng.toFixed(5), zoom: String(Math.round(map.getZoom())),
+			startDate: f.startDate, endDate: f.endDate, geo: f.geo, identifier: f.identifier ?? '',
+			noInjFat: String(f.filterType.noInjuryFatality) });
+		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(f.filterType[g][t]));
+		for (const v of VEH_KEYS) q.set(`v${v}`, String(f.filterVehicle[v]));
+		if (view !== 'map') q.set('view', view);
+		history.replaceState(null, '', `#/?${q}`);
+	}
 	let status = $state('Loading three years of crashes…');
 	let minMonth = $state(''), maxMonth = $state(''), maxDate = $state('');
 	let identifiers = $state(/** @type {string[]} */ ([]));
@@ -85,6 +124,7 @@
 		});
 		ms = Math.round(performance.now() - t0);
 		status = `${rows.length.toLocaleString()} locations`;
+		writeHash();
 	}
 
 	/** Set the boundary type, and optionally one area of it. */
@@ -181,6 +221,7 @@
 
 	function go(v) {
 		view = v;
+		writeHash();
 		menuOpen = false;
 		crash = null;
 	}
@@ -203,8 +244,6 @@
 		map.on('load', async () => {
 			map.addSource('area', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 			map.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#000', 'fill-opacity': 0.02 } });
-			map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#666', 'line-width': 1 } });
-			map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
 			map.addSource('crashes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 			map.addLayer({
 				id: 'crashes', type: 'circle', source: 'crashes',
@@ -219,6 +258,9 @@
 					'circle-stroke-width': 0.7
 				}
 			});
+			// Boundary lines draw ABOVE the dots, so areas stay readable where crashes are dense.
+			map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#333', 'line-width': 1.2, 'line-opacity': 0.8 } });
+			map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
 			// Taps get a bigger target on phones: look 12px around the finger.
 			map.on('click', (e) => {
 				const groups = groupsAt(e.point, phone ? 12 : 3);
@@ -243,13 +285,22 @@
 			await connect(asset('/data/crashes.parquet'));
 			const [r] = await query(S.monthRangeSQL);
 			minMonth = r.min; maxMonth = r.max; maxDate = new Date(Number(r.max_date)).toISOString().slice(0, 10);
-			// Default like the original: the latest 12 months
-			const [y, m] = maxMonth.split('-').map(Number);
-			const s = new Date(Date.UTC(y, m - 12, 1));
-			f.startDate = `${s.getUTCFullYear()}-${String(s.getUTCMonth() + 1).padStart(2, '0')}`;
-			f.endDate = maxMonth;
+			// Default like crashmapper.org: one month, last month (the current month is still filling in).
+			const now = new Date();
+			const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+			let def = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}`;
+			if (def > maxMonth) def = maxMonth;
+			if (def < minMonth) def = minMonth;
+			const h = readHash();
+			const clamp = (v) => (v < minMonth ? minMonth : v > maxMonth ? maxMonth : v);
+			f.startDate = h.start ? clamp(h.start) : def;
+			f.endDate = h.end ? clamp(h.end) : def;
+			if (f.startDate > f.endDate) f.endDate = f.startDate;
+			if (h.center) map.jumpTo({ center: h.center, zoom: h.zoom ?? map.getZoom() });
 			ready = true;
-			refresh();
+			map.on('moveend', writeHash);
+			if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
+			else refresh();
 		});
 	});
 
@@ -428,16 +479,17 @@
 	h1, h2, h5, h6 { margin: 0; }
 
 	/* ===== desktop: the original layout and sizes (scss/_variables.scss, components/*.scss) ===== */
-	.app-header { position: absolute; top: -5px; left: 25px; height: 60px; z-index: 4; display: flex; align-items: center; gap: 10px; }
+	.app-header { position: absolute; top: 8px; left: 10px; height: 48px; z-index: 4; display: flex; align-items: center; gap: 10px;
+		padding: 0 14px 0 10px; background: rgba(255, 255, 255, .92); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 	.logo { width: 33px; height: 33px; flex: 0 0 33px; display: block; }
 	.logo-link { display: block; line-height: 0; }
-	.header-title { font-size: 26px; font-weight: 400; color: rgba(24, 134, 143, .7); text-transform: uppercase; white-space: nowrap; }
+	.header-title { font-size: 26px; font-weight: 400; color: var(--marine-light); text-transform: uppercase; white-space: nowrap; }
 	.menu { display: flex; list-style: none; margin: 0 0 0 10px; padding: 0; gap: 10px; }
-	.menu button { border: 0; background: none; padding: 0 10px; font: 400 14px var(--roboto); color: rgba(24, 134, 143, .7); cursor: pointer; }
+	.menu button { border: 0; background: none; padding: 0 10px; font: 400 14px var(--roboto); color: var(--marine-light); cursor: pointer; }
 	.menu button:hover:not(:disabled) { color: var(--marine); }
 	.menu button.active { font-weight: 700; }
 	.menu button:disabled { cursor: not-allowed; opacity: .55; }
-	.zoom-controls { position: absolute; z-index: 4; left: 25px; top: 65px; width: 30px; display: flex; flex-direction: column; }
+	.zoom-controls { position: absolute; z-index: 4; left: 10px; top: 66px; width: 30px; display: flex; flex-direction: column; }
 	.zoom-controls button { width: 30px; height: 35px; padding: 0; border: 1px solid var(--marine-light); background: var(--off-white);
 		color: var(--marine-light); font-size: 20px; line-height: 25px; cursor: pointer; }
 	.zoom-controls button:first-child { border-bottom: none; }

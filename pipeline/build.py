@@ -11,7 +11,9 @@ the nightly job that fills it (GreenInfo-Network/nyc-crash-mapper-etl-script,
 main.py). Each step below names the main.py function it ports.
 
 Inputs
-  data/raw/crashes/part-*.csv        Motor Vehicle Collisions - Crashes (h9gi-nx95)
+  data/raw/crashes/part-*.csv        Motor Vehicle Collisions - Crashes (h9gi-nx95), recent (nightly)
+  data/raw/history/crashes-history.parquet   the same dataset, 2012-07-01 to the history cutoff
+                                     (pipeline/pack_history.py; optional, a GitHub Release in CI)
   data/reference/boundaries_wkb/*.csv boundary tables, exported from the CARTO account
   data/reference/vehicletype_crosswalk_prod.csv   vehicle alias table, same source
 
@@ -27,6 +29,7 @@ import duckdb
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data/raw/crashes"
+HISTORY = ROOT / "data/raw/history/crashes-history.parquet"
 REF = ROOT / "data/reference"
 OUT = ROOT / "data"
 SITE = ROOT / "site/static/data"
@@ -86,10 +89,17 @@ def main() -> None:
     con.execute("INSTALL spatial; LOAD spatial;")
 
     # ---- raw SODA rows, all text, like the JSON the nightly job reads
-    con.execute(
-        "CREATE TABLE raw AS SELECT * FROM read_csv(?, all_varchar=true, header=true)",
-        [[str(f) for f in files]],
-    )
+    # The full history (2012 on) plus the nightly pull. A crash in both keeps the nightly copy,
+    # since NYPD sometimes revises a crash after the fact.
+    src = "SELECT *, 1 AS _src FROM read_csv(?, all_varchar=true, header=true)"
+    args = [[str(f) for f in files]]
+    if HISTORY.exists():
+        src = f"SELECT *, 0 AS _src FROM read_parquet('{HISTORY}') UNION ALL BY NAME " + src
+        print(f"history: {HISTORY.name}")
+    else:
+        print("history: none (recent years only)")
+    con.execute(f"""CREATE TABLE raw AS SELECT * EXCLUDE (_src) FROM ({src})
+        QUALIFY row_number() OVER (PARTITION BY collision_id ORDER BY _src DESC) = 1""", args)
     n_raw = con.execute("SELECT count(*), count(DISTINCT collision_id) FROM raw").fetchone()
     print(f"raw rows {n_raw[0]:,} (distinct collision_id {n_raw[1]:,})")
 
@@ -290,13 +300,20 @@ def main() -> None:
         *[f"hasvehicle_{k}" for k in VEHICLES], "hasvehicle_other_unspecified",
         "(the_geom IS NOT NULL) AS has_geom",
     ]
-    web = SITE / "crashes.parquet"
-    con.execute(
-        f"COPY (SELECT {', '.join(web_cols)}, ix.intersection FROM crashes_all_prod_v2 "
-        f"LEFT JOIN crash_ix ix USING (cartodb_id) ORDER BY year, month) TO '{web}' "
-        "(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"
-    )
-    print(f"wrote {web} ({web.stat().st_size / 1e6:.1f} MB)")
+    # One file per year (crashes/2012.parquet ...). With the full history the single file passed
+    # 90 MB; the browser now loads only the years the date filter covers (src/lib/db.js loadYears).
+    web = SITE / "crashes"
+    web.mkdir(exist_ok=True)  # years only grow, so each run overwrites every file it lists
+    years = [r[0] for r in con.execute("SELECT DISTINCT year FROM crashes_all_prod_v2 ORDER BY 1").fetchall()]
+    for y in years:
+        con.execute(
+            f"COPY (SELECT {', '.join(web_cols)}, ix.intersection FROM crashes_all_prod_v2 "
+            f"LEFT JOIN crash_ix ix USING (cartodb_id) WHERE year = {y} ORDER BY month) TO '{web / f'{y}.parquet'}' "
+            "(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"
+        )
+    sizes = {y: (web / f"{y}.parquet").stat().st_size / 1e6 for y in years}
+    print(f"wrote {web}/<year>.parquet, {len(years)} files, {sum(sizes.values()):.1f} MB "
+          f"(largest {max(sizes.values()):.1f} MB)")
 
     # ---- what the chart views need (Trend, Vehicle, Compare, Rank; nyc-crash-mapper-chart-view
     # common/sqlQueries.js): monthly sums per area, with the vehicle flags kept so the vehicle
@@ -360,6 +377,7 @@ def main() -> None:
         "source": "NYC Open Data, Motor Vehicle Collisions - Crashes (h9gi-nx95), NYPD",
         "source_url": "https://data.cityofnewyork.us/d/h9gi-nx95",
         "min_date": str(stats[1]), "max_date": str(stats[2]), "rows": stats[0],
+        "min_month": str(stats[1])[:7], "max_month": str(stats[2])[:7], "years": years,
     }
     (SITE / "meta.json").write_text(json.dumps(meta, indent=2))
 

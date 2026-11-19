@@ -11,8 +11,8 @@ let ready = null;
 /** @type {import('@duckdb/duckdb-wasm').AsyncDuckDB} */
 let dbRef;
 
-/** @param {string} parquetPath path of crashes.parquet on this site */
-export function connect(parquetPath = '/data/crashes.parquet') {
+/** @param {string} dataDir the site's data folder (asset('/data/')), for addresses.parquet */
+export function connect(dataDir = '/data/') {
 	if (ready) return ready;
 	ready = (async () => {
 		const bundle = await duckdb.selectBundle({
@@ -22,19 +22,51 @@ export function connect(parquetPath = '/data/crashes.parquet') {
 		const worker = new Worker(/** @type {string} */ (bundle.mainWorker));
 		const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
 		await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-		const url = new URL(parquetPath, location.href).href;
-		await db.registerFileURL('crashes.parquet', url, duckdb.DuckDBDataProtocol.HTTP, false);
 		// Address file: queried in place with HTTP range requests, never loaded whole (40 MB).
-		const addr = new URL(parquetPath.replace('crashes.parquet', 'addresses.parquet'), location.href).href;
+		const addr = new URL(`${dataDir}addresses.parquet`, location.href).href;
 		await db.registerFileURL('addresses.parquet', addr, duckdb.DuckDBDataProtocol.HTTP, false);
 		dbRef = db;
-		const conn = await db.connect();
-		// Load once into memory: every filter change is then a local query.
-		await conn.query(`CREATE TABLE crashes_all_prod_v2 AS SELECT * FROM 'crashes.parquet'`);
-		return conn;
+		return db.connect();
 	})();
 	return ready;
 }
+
+// The crashes come one file per year (data/crashes/2012.parquet ...), about 4-10 MB each. Each
+// year is loaded into memory the first time the date filter reaches it; after that every filter
+// change is a local query. The full history (2012 on) is ~100 MB, too much to load up front.
+const loaded = new Set();
+let chain = Promise.resolve();
+let version = 0;
+
+/** Make sure crashes_all_prod_v2 holds these years. Calls queue up, so a year loads once. */
+export function loadYears(dataDir, years) {
+	chain = chain.then(async () => {
+		const todo = years.filter((y) => !loaded.has(y));
+		if (!todo.length) return;
+		const conn = await connect(dataDir);
+		const names = [];
+		for (const y of todo) {
+			const name = `crashes-${y}.parquet`;
+			await dbRef.registerFileURL(name, new URL(`${dataDir}crashes/${y}.parquet`, location.href).href, duckdb.DuckDBDataProtocol.HTTP, false);
+			names.push(`'${name}'`);
+		}
+		const src = `SELECT * FROM read_parquet([${names.join(',')}])`;
+		await conn.query(loaded.size ? `INSERT INTO crashes_all_prod_v2 ${src}` : `CREATE TABLE crashes_all_prod_v2 AS ${src}`);
+		for (const y of todo) loaded.add(y);
+		version++;
+	});
+	return chain;
+}
+
+/** Changes each time more years load (custom.js uses it to redo a drawn area). */
+export const loadedVersion = () => version;
+
+/** Years from "YYYY-MM" to "YYYY-MM", inclusive. */
+export const yearsBetween = (s, e) => {
+	const out = [];
+	for (let y = +s.slice(0, 4); y <= +e.slice(0, 4); y++) out.push(y);
+	return out;
+};
 
 /** Run SQL, return plain objects (BigInt turned into Number). */
 export async function query(sql) {

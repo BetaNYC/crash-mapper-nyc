@@ -9,7 +9,7 @@ tags: [crash-mapper, chekpeds, prototype]
 # Crash Mapper: open source prototype
 
 A working prototype of NYC Crash Mapper (crashmapper.org, run by CHEKPEDS) with no CARTO and
-no paid services. Three years of crashes (2023-11-01 to the latest City data).
+no paid services. Every crash the City has published, 2012-07-01 to the latest City data (#33).
 
 **Report generated:** 2026-11-18
 **Data current as of:** 2026-11-18 (NYC Open Data pull; latest crash 2026-11-15)
@@ -43,8 +43,14 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   (permission denied). Needs an export from CHEKPEDS.
 - `cartodb_id` is our own row number, not CARTO's.
 - `city_council_2015` and `assembly_2015` are empty (legacy columns, also empty in recent CARTO rows).
-- Boundaries and the vehicle crosswalk were copied from CHEKPEDS's CARTO account
-  (`data/reference/`) so district numbers match exactly. Swapping in City sources comes later.
+  The old 2015 council lines cannot be rebuilt from the City's data.
+- City Council districts use the current lines (redrawn after the 2020 Census, in use since the
+  2023 elections), from NYC Planning's `nycc_26c`, the same file BetaNYC's Boundaries Map uses
+  (`pipeline/fetch_boundaries.py`; the only change is the projection, to WGS 84). Every crash,
+  2012 on, is placed in today's districts. CHEKPEDS's CARTO copy had the older lines, so council
+  numbers no longer match crashmapper.org; the old table is in git history.
+- The other boundaries and the vehicle crosswalk are still CHEKPEDS's CARTO copies
+  (`data/reference/`). Swapping in City sources comes later.
 - Basemap is OpenFreeMap "positron" (free, open). A self-hosted Protomaps basemap comes later.
 - All of crashmapper.org's pages are built (epic #1): Map, Trend, Vehicle, Compare, Rank, About,
   Help, Disclaimer, Copyright, Share, Intersection and Custom Area. The chart pages are
@@ -79,8 +85,9 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 ## Run it
 
 ```bash
+gh release download history -D data/raw/history       # 2012-07 to 2023-10, 89 MB (or pack_history.py)
 ./pipeline/fetch_soda.sh 2023-11-01 data/raw/crashes   # about 2 minutes, NYC Open Data
-uv run pipeline/build.py                                # about 10 seconds
+uv run pipeline/build.py                                # about 1 minute with the history
 uv run pipeline/fetch_pad.py                            # City address file; 709 MB download, skipped if unchanged
 uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
@@ -106,11 +113,15 @@ Ported from [GreenInfo-Network/nyc-crash-mapper-chart-view](https://github.com/G
 (vis.crashmapper.org). Its links (`?view=trend&geo=...&primary=...&p1start=...`) open here, and so do
 crashmapper.org map links. Checked against the live site on 2026-11-18: Rank, City Council, injuries,
 top four areas 2,894 / 2,830 / 2,609 / 2,531 here against 2,893 / 2,830 / 2,609 / 2,530 there.
+That check used CHEKPEDS's council lines; since #33 we use the current lines, so council numbers differ.
 
 Data files the pipeline writes for them (`site/static/data/`):
-- `chart.parquet` (1.5 MB): monthly sums per area, with the vehicle flags and the `*_by<vehicle>`
+- `crashes/<year>.parquet` (4-10 MB each, ~100 MB in all): one file per year; the browser loads
+  only the years the date filter covers (`src/lib/db.js` `loadYears`). A drawn area on the chart
+  pages loads every year.
+- `chart.parquet` (9 MB): monthly sums per area, with the vehicle flags and the `*_by<vehicle>`
   blame columns.
-- `blame.parquet` (1.2 MB): the blame columns per crash, for a drawn Custom Area.
+- `blame.parquet` (10 MB): the blame columns per crash, for a drawn Custom Area.
 - Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only;
   `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
 
@@ -119,6 +130,9 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 ## Layout
 
 - `pipeline/fetch_soda.sh`: downloads crashes (h9gi-nx95) in pages.
+- `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
+  the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
+- `pipeline/fetch_boundaries.py`: current City Council lines from NYC Planning.
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/validate.py`: compares with the live CARTO table.
 - `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.

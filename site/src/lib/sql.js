@@ -75,10 +75,13 @@ export function areaWhere(geo, identifier) {
 }
 
 function where(p) {
+	// Custom Area: lib/custom.js has put the ids of the crashes inside the drawn polygon in custom_ids.
+	const area = p.geo === 'custom' ? (p.lngLats?.length ? 'AND cartodb_id IN (SELECT cartodb_id FROM custom_ids)' : '')
+		: areaWhere(p.geo, p.identifier);
 	return `${dateWhere(p.startDate, p.endDate)}
     ${typeWhere(p.filterType)}
     ${vehicleWhere(p.filterVehicle)}
-    ${areaWhere(p.geo, p.identifier)}`;
+    ${area}`;
 }
 
 /** configureMapSQL. CHANGED: groups on lat/lng (same point as the_geom); has_geom = the_geom IS NOT NULL. */

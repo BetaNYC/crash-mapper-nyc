@@ -319,6 +319,16 @@ def main() -> None:
     )
     print(f"wrote {chart} ({chart.stat().st_size / 1e6:.1f} MB)")
 
+    # ---- blame columns per crash, for a drawn Custom Area in the Vehicle view. The browser never
+    # loads this whole; it reads only the rows of the crashes inside the drawn area.
+    blame_f = SITE / "blame.parquet"
+    con.execute(
+        f"""COPY (SELECT cartodb_id, {', '.join(f'CAST({c} AS FLOAT) AS {c}' for c in blame)}
+            FROM crashes_all_prod_v2 ORDER BY cartodb_id)
+        TO '{blame_f}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 50000)"""
+    )
+    print(f"wrote {blame_f} ({blame_f.stat().st_size / 1e6:.1f} MB)")
+
     # boundary outlines for the Filter by Boundary panel: dissolved by identifier, like filterByAreaSQL
     bdir = SITE / "boundaries"
     bdir.mkdir(exist_ok=True)

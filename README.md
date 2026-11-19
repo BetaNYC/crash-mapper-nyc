@@ -46,9 +46,13 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - Boundaries and the vehicle crosswalk were copied from CHEKPEDS's CARTO account
   (`data/reference/`) so district numbers match exactly. Swapping in City sources comes later.
 - Basemap is OpenFreeMap "positron" (free, open). A self-hosted Protomaps basemap comes later.
-- Views built: Map (filters, stats, contributing factors, popups, CSV download) and a simple
-  Trend chart and table. Not yet: Vehicle, Compare, Rank, custom drawn areas, intersections,
-  About, Help.
+- All of crashmapper.org's pages are built (epic #1): Map, Trend, Vehicle, Compare, Rank, About,
+  Help, Disclaimer, Copyright, Share, Intersection and Custom Area. The chart pages are
+  desktop-only, as in the original; phones keep the map and a simple Trend.
+- The charts hold only the months we hold (now from November 2023). They read the data's own
+  range, so adding history shows up in every view with no code change.
+- Intersection uses CHEKPEDS's `nyc_highcrash_intersections` (500 circles), copied from CARTO.
+- The original's funder logos are shown as text only.
 
 ## Phone layout and address search (added 2026-11-18)
 
@@ -91,6 +95,22 @@ site; it is never committed.
 (a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
 day: remove the tag in `site/src/app.html` and add the domain.
 
+## Chart pages (Trend, Vehicle, Compare, Rank)
+
+Ported from [GreenInfo-Network/nyc-crash-mapper-chart-view](https://github.com/GreenInfo-Network/nyc-crash-mapper-chart-view)
+(vis.crashmapper.org). Its links (`?view=trend&geo=...&primary=...&p1start=...`) open here, and so do
+crashmapper.org map links. Checked against the live site on 2026-11-18: Rank, City Council, injuries,
+top four areas 2,894 / 2,830 / 2,609 / 2,531 here against 2,893 / 2,830 / 2,609 / 2,530 there.
+
+Data files the pipeline writes for them (`site/static/data/`):
+- `chart.parquet` (1.5 MB): monthly sums per area, with the vehicle flags and the `*_by<vehicle>`
+  blame columns.
+- `blame.parquet` (1.2 MB): the blame columns per crash, for a drawn Custom Area.
+- Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only;
+  `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
+
+Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS).
+
 ## Layout
 
 - `pipeline/fetch_soda.sh`: downloads crashes (h9gi-nx95) in pages.
@@ -100,8 +120,11 @@ day: remove the tag in `site/src/app.html` and add the domain.
   - `src/lib/sql.js`: the original queries, ported. Changes are marked `CHANGED`.
   - `src/lib/db.js`: DuckDB in the browser.
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
-  - `src/lib/Filters.svelte`, `Stats.svelte`: the Map Options and stats panels, shared by
-    desktop and phone.
+  - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
+  - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
+  - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`).
+  - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
+    frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.
 
 ## Data source
 

@@ -17,6 +17,7 @@
 	import Compare from '#lib/chart/Compare.svelte';
 	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, GEO_LABELS } from '#lib/chart/data.js';
+	import { setCustomArea } from '#lib/custom.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
 
@@ -35,7 +36,7 @@
 	// Period A = the past year, Period B = the year before. Same URL keys as vis.crashmapper.org.
 	const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
 	let c = $state({
-		view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide',
+		view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide', lngLats: /** @type {number[][]} */ ([]),
 		p1start: addMonths(thisMonth, -12), p1end: thisMonth, p2start: addMonths(thisMonth, -24), p2end: addMonths(thisMonth, -12),
 		trendAggMonths: 1,
 		filterType: { injury: { cyclist: true, motorist: true, pedestrian: true }, fatality: { cyclist: false, motorist: false, pedestrian: false }, noInjuryFatality: false },
@@ -54,6 +55,7 @@
 		for (const k of ['primary', 'secondary']) if (q.get(k)) c[k] = q.get(k);
 		for (const k of ['p1start', 'p1end', 'p2start', 'p2end']) if (ym(k)) c[k] = ym(k);
 		if (+q.get('trendAggMonths')) c.trendAggMonths = +q.get('trendAggMonths');
+		try { const ll = JSON.parse(decodeURIComponent(q.get('lngLats') ?? '[]')); if (Array.isArray(ll) && ll.length > 2) c.lngLats = ll; } catch {}
 		if (TYPE_KEYS.every(([k]) => bool(k) !== undefined)) for (const [k, g, t] of TYPE_KEYS) c.filterType[g][t] = bool(k);
 		for (const v of VEH_KEYS) if (bool(`v${v}`) !== undefined) c.filterVehicle[v] = bool(`v${v}`);
 	}
@@ -62,6 +64,7 @@
 			p2start: c.p2start, p2end: c.p2end, trendAggMonths: String(c.trendAggMonths) });
 		if (c.primary) q.set('primary', c.primary);
 		if (c.secondary) q.set('secondary', c.secondary);
+		if (c.lngLats.length) q.set('lngLats', encodeURIComponent(JSON.stringify(c.lngLats)));
 		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(c.filterType[g][t]));
 		for (const v of VEH_KEYS) q.set(`v${v}`, String(c.filterVehicle[v]));
 		history.replaceState(null, '', `${location.pathname}#/?${q}`);
@@ -71,7 +74,7 @@
 	const openModal = (t) => { modal = t; menuOpen = false; };
 
 	let f = $state({
-		startDate: '', endDate: '', geo: 'citywide', identifier: '',
+		startDate: '', endDate: '', geo: 'citywide', identifier: '', lngLats: /** @type {number[][]} */ ([]),
 		// Defaults as crashmapper.org (src/constants/api.js makeDefaultState): every injury and
 		// fatality type on, every vehicle on. Clicking a button turns that type off.
 		filterType: {
@@ -108,6 +111,9 @@
 			const num = id.match(/(\d+)$/);
 			if (num) id = num[1];
 		}
+		let lngLats = [];
+		try { lngLats = JSON.parse(decodeURIComponent(q.get('lngLats') ?? '[]')); } catch {}
+		if (Array.isArray(lngLats) && lngLats.length > 2) f.lngLats = lngLats;
 		const lat = +q.get('lat'), lng = +q.get('lng'), zoom = +q.get('zoom');
 		return { start: m('startDate'), end: m('endDate'), geo: q.get('geo') ?? 'citywide', id,
 			center: lat && lng ? [lng, lat] : null, zoom: zoom || null };
@@ -120,6 +126,7 @@
 		const q = new URLSearchParams({ lat: c.lat.toFixed(5), lng: c.lng.toFixed(5), zoom: String(Math.round(map.getZoom())),
 			startDate: f.startDate, endDate: f.endDate, geo: f.geo, identifier: f.identifier ?? '',
 			noInjFat: String(f.filterType.noInjuryFatality) });
+		if (f.geo === 'custom' && f.lngLats.length) q.set('lngLats', encodeURIComponent(JSON.stringify(f.lngLats)));
 		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(f.filterType[g][t]));
 		for (const v of VEH_KEYS) q.set(`v${v}`, String(f.filterVehicle[v]));
 		if (view !== 'map') q.set('view', view);
@@ -134,6 +141,8 @@
 	let picked = $state(/** @type {any} */ (null));
 	let crash = $state(/** @type {any[] | null} */ (null)); // tapped spot: every crash group there, phone card
 	let view = $state('map');
+	let drawing = $state(false);
+	let draft = /** @type {number[][]} */ ([]);
 	let ms = $state(0);
 	// phone UI
 	let phone = $state(false);
@@ -158,6 +167,7 @@
 		if (!ready) return;
 		const t0 = performance.now();
 		const p = params();
+		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
 		const [rows, st, fx, tr] = await Promise.all([
 			query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p)), query(S.trendSQL(p))
 		]);
@@ -183,6 +193,10 @@
 	/** Set the boundary type, and optionally one area of it. */
 	async function setArea(geo, id = '') {
 		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('area'));
+		if (geo === 'custom') return startDrawing();
+		drawing = false;
+		f.lngLats = [];
+		showDraw([]);
 		if (geo !== f.geo || !identifiers.length) {
 			f.geo = geo;
 			if (geo === 'citywide') {
@@ -202,6 +216,41 @@
 		// keep the area clear of the right panel and the bottom stats bar
 		if (feat) map.fitBounds(bbox(feat.geometry), { padding: phone ? 30 : { top: 80, left: 80, right: 330, bottom: 150 }, maxZoom: 17, duration: 600 });
 		refresh();
+	}
+
+	// ---- Custom Area drawing (the original used Leaflet.Draw): click to add points, click the first
+	// point or double-click to finish. Stored as lngLats, the original's URL key.
+	function startDrawing() {
+		f.geo = 'custom'; f.identifier = ''; identifiers = [];
+		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('area')).setData({ type: 'FeatureCollection', features: [] });
+		map.setFilter('area-selected', ['==', ['get', 'identifier'], '__none__']);
+		draft = []; drawing = true; f.lngLats = [];
+		map.doubleClickZoom.disable();
+		map.getCanvas().style.cursor = 'crosshair';
+		showDraw([]);
+		if (phone) sheetOpen = false;
+	}
+	function cancelDrawing() {
+		drawing = false; draft = [];
+		map.doubleClickZoom.enable();
+		map.getCanvas().style.cursor = '';
+		showDraw(f.lngLats);
+	}
+	function finishDrawing() {
+		if (draft.length < 3) return;
+		f.lngLats = draft.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
+		cancelDrawing();
+		refresh();
+	}
+	function showDraw(pts, closed = !drawing) {
+		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('draw'));
+		if (!src) return;
+		const ring = pts.length ? [...pts, ...(closed ? [pts[0]] : [])] : [];
+		src.setData({ type: 'FeatureCollection', features: [
+			...(closed && pts.length > 2 ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : []),
+			...(ring.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ring } }] : []),
+			...pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }))
+		] });
 	}
 
 	/** [[w,s],[e,n]] of a (Multi)Polygon */
@@ -275,6 +324,8 @@
 		if (view === 'map' && CHART_VIEWS.includes(v)) {
 			if (CHART_GEOS.includes(f.geo) && f.geo !== c.geo) { c.geo = f.geo; c.primary = ''; c.secondary = ''; }
 			if (f.identifier) c.pendingId = String(f.identifier);
+			// a drawn Custom Area goes with you, as the original's lngLats link key did
+			c.lngLats = f.geo === 'custom' ? $state.snapshot(f.lngLats) : c.lngLats;
 		}
 		if (CHART_VIEWS.includes(v)) c.view = v;
 		view = v;
@@ -320,6 +371,13 @@
 			map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
 			// Taps get a bigger target on phones: look 12px around the finger.
 			map.on('click', (e) => {
+				if (drawing) {
+					const first = draft[0] && map.project(/** @type {[number, number]} */ (draft[0]));
+					if (first && draft.length > 2 && Math.hypot(first.x - e.point.x, first.y - e.point.y) < 12) return finishDrawing();
+					draft = [...draft, [e.lngLat.lng, e.lngLat.lat]];
+					showDraw(draft, false);
+					return;
+				}
 				const groups = groupsAt(e.point, phone ? 12 : 3);
 				if (groups) {
 					if (phone) crash = groups;
@@ -334,6 +392,11 @@
 					setArea(f.geo, f.identifier === id ? '' : id);
 				}
 			});
+			map.on('dblclick', (e) => { if (drawing) { e.preventDefault(); finishDrawing(); } });
+			map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+			map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#105b63', 'fill-opacity': 0.08 } });
+			map.addLayer({ id: 'draw-line', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#105b63', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+			map.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
 			for (const l of ['crashes', 'area-fill']) {
 				map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
 				map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
@@ -356,7 +419,8 @@
 			if (h.center) map.jumpTo({ center: h.center, zoom: h.zoom ?? map.getZoom() });
 			ready = true;
 			map.on('moveend', writeHash);
-			if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
+			if (h.geo === 'custom' && f.lngLats.length) { f.geo = 'custom'; showDraw(f.lngLats); refresh(); }
+			else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
 			else refresh();
 		});
 	});
@@ -400,7 +464,7 @@
 			<details class="map-options" open>
 				<summary>Map Options</summary>
 				<div class="scroll">
-					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked}
+					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
 						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} />
 				</div>
 			</details>
@@ -467,7 +531,7 @@
 			<div class="grab"></div>
 			<div class="sheet-head"><h2>Map Options</h2><button class="iconbtn light" aria-label="Close" onclick={() => (sheetOpen = false)}>✕</button></div>
 			<div class="sheet-body">
-				<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded
+				<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
 					onchange={refresh} onarea={pickArea} {onpick} ondownload={download} />
 			</div>
 		</section>
@@ -500,7 +564,8 @@
 	{/if}
 
 	{#if !phone && CHART_VIEWS.includes(view)}
-		<ChartView {c} {minMonth} {maxMonth} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}>
+		<ChartView {c} {minMonth} {maxMonth} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}
+			ondraw={() => { go('map'); startDrawing(); }}>
 			{#snippet chart(ctx)}
 				{#if c.view === 'rank'}
 					<Rank {ctx} {c} slot={ctx.slot} />

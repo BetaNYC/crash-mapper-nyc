@@ -4,12 +4,13 @@
 	// the right. Trend, Vehicle, Compare and Rank render inside it.
 	import { asset } from '$app/paths';
 	import Timeline from './Timeline.svelte';
-	import { loadChart, run, citywideSQL, byGeoSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { setCustomArea } from '../custom.js';
 
 	/** @type {{ c: any, minMonth: string, maxMonth: string, logo: string, views: any[],
 	 *   go: (v: string) => void, openModal: (t: string) => void, onstate: () => void, children?: any,
 	 *   chart?: import('svelte').Snippet<[any]> }} */
-	let { c, minMonth, maxMonth, logo, views, go, openModal, onstate, chart } = $props();
+	let { c, minMonth, maxMonth, logo, views, go, openModal, onstate, chart, ondraw } = $props();
 
 	const VEH = [
 		[['car', 'Car'], ['truck', 'Truck'], ['motorcycle', 'Motorcycle-Moped'], ['bicycle', 'Bicycle']],
@@ -21,6 +22,7 @@
 	let entities = $state(/** @type {any[]} */ ([]));
 	let citywide = $state(/** @type {any[]} */ ([]));
 	let borough = $state(/** @type {any[]} */ ([]));
+	let custom = $state(/** @type {any[]} */ ([]));
 	let term = $state('');
 	let seq = 0;
 
@@ -29,14 +31,16 @@
 		loading = true;
 		await loadChart(asset('/data/chart.parquet'));
 		const v = $state.snapshot(c.filterVehicle);
-		const [e, cw, b] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v))]);
+		const lngLats = $state.snapshot(c.lngLats);
+		const [e, cw, b, cu] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v)),
+			lngLats.length ? Promise.all([loadBlame(asset('/data/blame.parquet')), setCustomArea(lngLats)]).then(() => run(customSQL(v))) : []]);
 		if (mine !== seq) return;
-		entities = e; citywide = cw; borough = b;
+		entities = e; citywide = cw; borough = b; custom = cu;
 		loading = false;
 	}
 	// refetch when the boundary type or the vehicle filter changes (App.jsx componentWillReceiveProps)
 	$effect(() => {
-		c.geo; JSON.stringify(c.filterVehicle);
+		c.geo; JSON.stringify(c.filterVehicle); JSON.stringify(c.lngLats);
 		fetchData();
 	});
 
@@ -57,9 +61,10 @@
 	let shown = $derived(term ? names.filter((n) => String(label(c.geo, n)).toLowerCase().includes(term.toLowerCase())) : names);
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
-	let refValues = $derived(c.reference === 'citywide' ? citywide : borough.filter((d) => d.borough.toLowerCase() === c.reference));
+	let refValues = $derived(c.reference === 'citywide' ? citywide : c.reference === 'custom' ? custom
+		: borough.filter((d) => d.borough.toLowerCase() === c.reference));
 	let ctx = $derived({
-		loading, entities, citywide, borough, fields, colors: COLORS, names,
+		loading, entities, citywide, borough, custom, hasCustom: c.lngLats.length > 2, fields, colors: COLORS, names,
 		primary: c.primary ? entities.filter((d) => d[c.geo] === c.primary) : [],
 		secondary: c.secondary ? entities.filter((d) => d[c.geo] === c.secondary) : [],
 		reference: refValues, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle
@@ -149,7 +154,10 @@
 		</details>
 		<details open>
 			<summary>Custom Area</summary>
-			<button disabled title="Not in this prototype yet">Draw Area</button>
+			<div class="custom-btns">
+				<button class:active={c.lngLats.length > 2} onclick={ondraw}>{c.lngLats.length > 2 ? 'Draw Again' : 'Draw Area'}</button>
+				{#if c.lngLats.length > 2}<button onclick={() => { c.lngLats = []; if (c.reference === 'custom') c.reference = 'citywide'; onstate(); }}>Remove Area</button>{/if}
+			</div>
 		</details>
 		<details open>
 			<summary>Filter By Boundary</summary>
@@ -212,6 +220,8 @@
 	button:hover:not(:disabled) { background: var(--btn-hover); color: var(--marine); }
 	button.active { background: var(--yellow-orange); color: var(--marine); }
 	button:disabled { opacity: .5; cursor: not-allowed; width: 125px; }
+	.custom-btns { display: flex; gap: 10px; }
+	.custom-btns button { width: 125px; }
 	select { height: 25px; background: var(--off-white); color: var(--marine-light); border: 0; font: 500 12px var(--roboto); padding: 0 4px; width: 135px; }
 	.areas { display: flex; flex-direction: column; min-height: 220px; flex: 1; }
 	.sec { text-transform: uppercase; font-weight: 500; font-size: 14px; margin: 14px 0 10px; }

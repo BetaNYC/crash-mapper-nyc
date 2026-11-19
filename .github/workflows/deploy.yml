@@ -1,0 +1,85 @@
+# Crash Mapper prototype: rebuild the data from NYC Open Data and publish the site to GitHub Pages.
+# Runs on every push to main, by hand (Actions tab > Run workflow), and nightly.
+# Same pattern as SLAM v2: the data is built here and published with the site, never committed.
+# Prototype: published at the plain github.io address (no custom domain) with a noindex tag
+# (site/src/app.html). Anyone with the link can open it.
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "37 10 * * *" # 10:37 UTC, about 5-6am in New York
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      # The City's address file as Parquet, refreshed only when its ETag changes.
+      # Saves a 709 MB download on most runs.
+      - name: Restore City address file cache
+        uses: actions/cache@v4
+        with:
+          path: data/cache/pad
+          key: pad-${{ github.run_id }}
+          restore-keys: pad-
+
+      - name: Download crashes (last three years, from the first of the month)
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: |
+          SINCE=$(date -u -d "$(date -u +%Y-%m-01) -36 months" +%F)
+          echo "since $SINCE"
+          ./pipeline/fetch_soda.sh "$SINCE" data/raw/crashes
+
+      - name: Build crash data
+        run: uv run pipeline/build.py
+
+      - name: Build address file
+        run: |
+          uv run pipeline/fetch_pad.py
+          uv run pipeline/build_addresses.py data/cache/pad/pad.parquet
+
+      - name: Build site
+        working-directory: site
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}
+        run: |
+          npm ci
+          npm run build
+          touch build/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

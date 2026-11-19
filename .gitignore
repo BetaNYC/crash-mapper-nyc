@@ -1,0 +1,12 @@
+data/raw/
+data/validation/carto_*.csv
+data/reference/superseded/
+site/node_modules/
+site/build/
+site/.svelte-kit/
+.DS_Store
+
+# Built data: made by the pipeline, published with the site, never committed
+data/cache/
+data/crashes_all_prod_v2.parquet
+site/static/data/

@@ -1,0 +1,109 @@
+---
+title: Crash Mapper open source prototype
+created: 2026-11-18
+type: readme
+status: prototype
+tags: [crash-mapper, chekpeds, prototype]
+---
+
+# Crash Mapper: open source prototype
+
+A working prototype of NYC Crash Mapper (crashmapper.org, run by CHEKPEDS) with no CARTO and
+no paid services. Three years of crashes (2023-11-01 to the latest City data).
+
+**Report generated:** 2026-11-18
+**Data current as of:** 2026-11-18 (NYC Open Data pull; latest crash 2026-11-15)
+
+## What it proves
+
+1. **Same data model.** `data/crashes_all_prod_v2.parquet` has the same 117 columns, names and
+   order as CHEKPEDS's CARTO table `crashes_all_prod_v2`, rebuilt from NYC Open Data by porting
+   the nightly job (`GreenInfo-Network/nyc-crash-mapper-etl-script`, `main.py`).
+2. **Same answers.** The app runs the original app's SQL (`sql_queries.js`), ported to DuckDB,
+   in the browser. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
+   73 crashes, 74 pedestrians injured, 80 people injured: the same as the live site's query.
+3. **No server.** Each filter change is a local query, about 0.1 to 0.3 seconds.
+
+## How it matches (checked row by row against the live CARTO table)
+
+See `data/validation/report-2026-10.md` and `report-2024-03.md`.
+
+- 2024-03: 7,861 of 7,861 rows match on 110 of 114 columns. 13 rows differ only on community
+  board or precinct.
+- 2026-10: 7,810 of 7,810 rows match. 72 rows (0.9%) differ because the City edited the record
+  after CARTO loaded it. We read today's data. Example: the City now counts **25** deaths in
+  October 2026; the live site shows **21**.
+- Where every City field is the same, only 7 rows (2026-10) and 13 rows (2024-03) differ. All
+  are places where two polygons in CHEKPEDS's own district tables overlap, and the database
+  picked the other one. We pick the lowest `cartodb_id`, which matches most of the time.
+
+## Known gaps
+
+- `businessdistrict` is empty: CARTO refuses to share the `nyc_businessdistrict` table
+  (permission denied). Needs an export from CHEKPEDS.
+- `cartodb_id` is our own row number, not CARTO's.
+- `city_council_2015` and `assembly_2015` are empty (legacy columns, also empty in recent CARTO rows).
+- Boundaries and the vehicle crosswalk were copied from CHEKPEDS's CARTO account
+  (`data/reference/`) so district numbers match exactly. Swapping in City sources comes later.
+- Basemap is OpenFreeMap "positron" (free, open). A self-hosted Protomaps basemap comes later.
+- Views built: Map (filters, stats, contributing factors, popups, CSV download) and a simple
+  Trend chart and table. Not yet: Vehicle, Compare, Rank, custom drawn areas, intersections,
+  About, Help.
+
+## Phone layout and address search (added 2026-11-18)
+
+- **Phone layout** (under 768px), built from the approved mockups
+  (`people/noel/work/2026-11-18-crash-mapper-mobile-templates.html` in the BetaNYC workspace):
+  full-screen map, menu behind a button, Map Options in a bottom sheet with folded sections,
+  a stats bar that opens the full stats, a card when you tap a dot (taps look 12px around the
+  finger), and Trend in one column. Checked at 320, 375 and 1400px: no sideways scroll at 320.
+- **Colors** now come from the original app's `scss/_variables.scss` on desktop and phone.
+- **Address search** (desktop panel and phone sheet): type "250 Broadway". It reads the City's
+  address file (PAD 26c, normalized by NYC Planning) in the browser; no geocoding service is
+  called. Pick a result and the map zooms there. Chips for its borough, community board and
+  council district filter the crashes. Those districts come from the same boundary tables as
+  the crash data. Built by `pipeline/build_addresses.py` from SLAM v2's cached PAD Parquet
+  (4.4 million addresses, 40 MB; the browser reads only the parts it needs).
+- Check: 250 Broadway → Manhattan, CB 101, Council District 1. CB 101, Dec 2025 to Nov 2026:
+  724 crashes here, 721 on the live site (3 newer November crashes).
+
+## Run it
+
+```bash
+./pipeline/fetch_soda.sh 2023-11-01 data/raw/crashes   # about 2 minutes, NYC Open Data
+uv run pipeline/build.py                                # about 10 seconds
+uv run pipeline/fetch_pad.py                            # City address file; 709 MB download, skipped if unchanged
+uv run pipeline/build_addresses.py                      # about 15 seconds
+uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
+cd site && npm install && npm run build && npx vite preview --port 4317
+```
+
+Open http://localhost:4317/.
+
+## Where it runs
+
+GitHub Actions (`.github/workflows/deploy.yml`) rebuilds the data every night and on every
+push to `main`, then publishes the site to GitHub Pages:
+https://betanyc.github.io/crash-mapper-nyc/. The data is built there and published with the
+site; it is never committed.
+
+**Prototype, not launched.** The page carries a `noindex` tag and there is no custom domain
+(a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
+day: remove the tag in `site/src/app.html` and add the domain.
+
+## Layout
+
+- `pipeline/fetch_soda.sh`: downloads crashes (h9gi-nx95) in pages.
+- `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
+- `pipeline/validate.py`: compares with the live CARTO table.
+- `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.
+  - `src/lib/sql.js`: the original queries, ported. Changes are marked `CHANGED`.
+  - `src/lib/db.js`: DuckDB in the browser.
+  - `src/lib/address.js`, `AddressSearch.svelte`: address search.
+  - `src/lib/Filters.svelte`, `Stats.svelte`: the Map Options and stats panels, shared by
+    desktop and phone.
+
+## Data source
+
+NYC Open Data, Motor Vehicle Collisions - Crashes (h9gi-nx95), published by NYPD:
+https://data.cityofnewyork.us/d/h9gi-nx95

@@ -45,11 +45,18 @@ jobs:
           key: pad-${{ github.run_id }}
           restore-keys: pad-
 
-      - name: Download crashes (last three years, from the first of the month)
+      # The full history (2012-07 on) is a one-time download kept as a release file, so the
+      # nightly job asks the City only for crashes after it (pipeline/pack_history.py).
+      - name: Download crash history (release "history")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download history -p crashes-history.parquet -p history.json -D data/raw/history
+
+      - name: Download recent crashes (after the history)
         env:
           SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
         run: |
-          SINCE=$(date -u -d "$(date -u +%Y-%m-01) -36 months" +%F)
+          SINCE=$(date -u -d "$(jq -r .through data/raw/history/history.json) +1 day" +%F)
           echo "since $SINCE"
           ./pipeline/fetch_soda.sh "$SINCE" data/raw/crashes
 

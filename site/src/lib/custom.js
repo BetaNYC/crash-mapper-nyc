@@ -4,7 +4,7 @@
 // CHANGED: no spatial extension in the browser. We pick the crashes inside the polygon once
 // (bounding box in DuckDB, then a point-in-polygon test here) and keep their ids in the table
 // custom_ids, which every query then filters on.
-import { query } from './db.js';
+import { query, loadedVersion } from './db.js';
 
 /** Ray casting; ring is [[lng, lat], ...]. */
 export function inside([x, y], ring) {
@@ -19,7 +19,7 @@ export function inside([x, y], ring) {
 let current = '';
 /** Fill custom_ids with the crashes inside lngLats. Returns how many. */
 export async function setCustomArea(lngLats) {
-	const key = JSON.stringify(lngLats);
+	const key = JSON.stringify(lngLats) + '@' + loadedVersion(); // redo when more years load
 	if (key === current) return null;
 	const xs = lngLats.map((p) => p[0]), ys = lngLats.map((p) => p[1]);
 	const rows = await query(`SELECT cartodb_id, longitude, latitude FROM crashes_all_prod_v2

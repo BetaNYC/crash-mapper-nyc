@@ -7,6 +7,8 @@
 	import Timeline from './Timeline.svelte';
 	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 	import { setCustomArea } from '../custom.js';
+	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
+	import { loadYears, yearsBetween } from '../db.js';
 
 	/** @type {{ c: any, minMonth: string, maxMonth: string, logo: string, views: any[],
 	 *   go: (v: string) => void, openModal: (t: string) => void, onstate: () => void, children?: any,
@@ -34,7 +36,7 @@
 		const v = $state.snapshot(c.filterVehicle);
 		const lngLats = $state.snapshot(c.lngLats);
 		const [e, cw, b, cu] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v)),
-			lngLats.length ? Promise.all([loadBlame(asset('/data/blame.parquet')), setCustomArea(lngLats)]).then(() => run(customSQL(v))) : []]);
+			lngLats.length ? Promise.all([loadBlame(asset('/data/blame.parquet')), loadYears(asset('/data/'), yearsBetween(minMonth, maxMonth)).then(() => setCustomArea(lngLats))]).then(() => run(customSQL(v))) : []]);
 		if (mine !== seq) return;
 		entities = e; citywide = cw; borough = b; custom = cu;
 		loading = false;

@@ -5,7 +5,7 @@
 	// MapLibre 6 runs its worker as a separate module; same fix as SLAM-v2's map page.
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import { asset } from '$app/paths';
-	import { connect, query } from '#lib/db.js';
+	import { connect, query, loadYears, yearsBetween } from '#lib/db.js';
 	import * as S from '#lib/sql.js';
 	import Filters from '#lib/Filters.svelte';
 	import Stats from '#lib/Stats.svelte';
@@ -72,6 +72,7 @@
 		history.replaceState(null, '', `${location.pathname}#/?${q}`);
 	}
 	const LOGO = asset('/img/chekpeds-logo.png');
+	const DATA = asset('/data/');
 	let modal = $state(''); // about, help, disclaimer, copyright, share-url, share-fb, share-tw
 	const openModal = (t) => { modal = t; menuOpen = false; };
 
@@ -169,6 +170,7 @@
 		if (!ready) return;
 		const t0 = performance.now();
 		const p = params();
+		await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
 		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
 		const [rows, st, fx, tr] = await Promise.all([
 			query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p)), query(S.trendSQL(p))
@@ -404,9 +406,10 @@
 				map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
 			}
 
-			await connect(asset('/data/crashes.parquet'));
-			const [r] = await query(S.monthRangeSQL);
-			minMonth = r.min; maxMonth = r.max; maxDate = new Date(Number(r.max_date)).toISOString().slice(0, 10);
+			connect(DATA);
+			// The date range comes from meta.json, so no crash file has to load before the page can start.
+			const meta = await (await fetch(`${DATA}meta.json`)).json();
+			minMonth = meta.min_month; maxMonth = meta.max_month; maxDate = meta.max_date.slice(0, 10);
 			// Default like crashmapper.org: one month, last month (the current month is still filling in).
 			const now = new Date();
 			const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));

@@ -167,9 +167,9 @@
 
 <style>
 	/* nyc-crash-mapper-chart-view scss/_variables.scss, components/_app.scss */
-	.chart-app { position: fixed; inset: 0; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 2px;
+	.chart-app { position: fixed; inset: 0; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: 2px;
 		background: #989898; color: var(--off-white); font-family: var(--roboto); }
-	.grid-left { display: grid; grid-template-rows: 55px 100px minmax(0, 1fr) 65px; background: #3d3d3d; min-width: 0; }
+	.grid-left { display: grid; grid-template-rows: 55px 100px minmax(0, 1fr) 65px; background: #3d3d3d; min-width: 0; min-height: 0; }
 	.header { display: flex; align-items: center; gap: 10px; padding: 0 20px; background: #f6f5f6; border-bottom: 2px solid #989898; }
 	.logo { width: 33px; height: 33px; display: block; }
 	.title { font-size: 26px; font-weight: 400; color: rgba(23, 131, 143, .8); text-transform: uppercase; white-space: nowrap; margin: 0; }

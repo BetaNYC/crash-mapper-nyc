@@ -1,0 +1,111 @@
+<script>
+	// Rank view (nyc-crash-mapper-chart-view components/RankCards, common/reduxSelectorsRankedList.js):
+	// every area of the chosen boundary type, ranked by injuries then fatalities over the 24 months
+	// before the newest month in the data, with a sparkline. Click a card to select it for
+	// Trend and Compare.
+	import { scaleLinear, line, max, format } from 'd3';
+	import { fmtMonth, addMonths } from './data.js';
+
+	/** @type {{ ctx: any, c: any, slot: 'controls' | 'main' }} */
+	let { ctx, c, slot } = $props();
+	const fmtN = format(',');
+	let sortBy = $state('rank'); // rank | name
+
+	// lastThreeYearsSelector: end = newest month in the data (left out, it is still filling in),
+	// start = two years before it.
+	let end = $derived(ctx.entities.length ? ctx.entities[ctx.entities.length - 1].year_month : '');
+	let start = $derived(end ? addMonths(end, -24) : '');
+
+	/** rankedListSelector */
+	let ranked = $derived.by(() => {
+		if (!end) return [];
+		const by = new Map();
+		for (const d of ctx.entities) {
+			if (d.year_month < start || d.year_month >= end) continue;
+			let total = 0, inj = 0, kil = 0;
+			for (const k of ctx.fields) {
+				const v = d[k] ?? 0;
+				total += v;
+				if (!k.includes('_by')) { if (k.includes('injured')) inj += v; if (k.includes('killed')) kil += v; }
+			}
+			const key = d[c.geo];
+			if (!by.has(key)) by.set(key, { key, values: [], totalInjured: 0, totalKilled: 0 });
+			const e = by.get(key);
+			e.values.push({ year_month: d.year_month, total });
+			e.totalInjured += inj;
+			e.totalKilled += kil;
+		}
+		const list = [...by.values()];
+		for (const e of list) { e.maxTotal = max(e.values, (v) => v.total) ?? 0; e.sortTotal = e.totalInjured + e.totalKilled / 1000; }
+		list.sort((a, b) => b.totalInjured - a.totalInjured || b.totalKilled - a.totalKilled);
+		list.forEach((e, i) => { e.rank = i && list[i - 1].sortTotal === e.sortTotal ? list[i - 1].rank : i + 1; });
+		return list;
+	});
+	const num = (k) => +(String(k).match(/(\d+)$/)?.[1] ?? NaN);
+	let shown = $derived(sortBy === 'rank' ? ranked : [...ranked].sort((a, b) => {
+		const pa = String(a.key).replace(/\d+$/, ''), pb = String(b.key).replace(/\d+$/, '');
+		return pa === pb && !isNaN(num(a.key)) ? num(a.key) - num(b.key) : String(a.key).localeCompare(String(b.key));
+	}));
+
+	const SW = 230, SH = 30, STROKE = 2;
+	function spark(e) {
+		const x = scaleLinear().domain([0, Math.max(1, e.values.length - 1)]).range([0, SW]);
+		const y = scaleLinear().domain([0, e.maxTotal || 1]).range([SH - STROKE, STROKE]);
+		return line().x((_, i) => x(i)).y((d) => y(d.total))(e.values) ?? '';
+	}
+</script>
+
+{#if slot === 'controls'}
+	<div class="controls">
+		<div class="copy">
+			<p>We calculate rank by adding up the crashes based on the settings in the "Filter by Type" menu at right. Then we sort on the
+				number of injuries, then the number of fatalities, for each geographic area over the past 24 months, ending with the most
+				recently completed month. To see two areas on other chart views, select them and then click Trend or Compare.</p>
+		</div>
+		<div class="dates-sort">
+			<h6>{start ? `${fmtMonth(start)} — ${fmtMonth(end)}` : ''}</h6>
+			<div class="btns"><h6>Sort by:</h6>
+				<button class:active={sortBy === 'name'} onclick={() => (sortBy = 'name')}>Name</button>
+				<button class:active={sortBy === 'rank'} onclick={() => (sortBy = 'rank')}>Rank</button>
+			</div>
+		</div>
+	</div>
+{:else}
+	<div class="cards">
+		{#each shown as e (e.key)}
+			<button class="card" class:primary={e.key === c.primary} class:secondary={e.key === c.secondary} onclick={() => ctx.toggle(e.key)}>
+				<h6><span class="pos">{e.rank}</span> / {ranked.length}</h6>
+				<h6 class="name">{e.key}</h6>
+				<p>{fmtN(e.totalInjured)} injuries, {fmtN(e.totalKilled)} fatalities</p>
+				<svg viewBox="0 0 {SW} {SH}" preserveAspectRatio="none" aria-hidden="true">
+					<path d={spark(e)} />
+				</svg>
+			</button>
+		{/each}
+	</div>
+{/if}
+
+<style>
+	.controls { height: 100%; display: flex; flex-direction: column; }
+	.copy { flex: 1; overflow-y: auto; padding: 6px 20px 0; }
+	.copy p { margin: 0; font-size: 13.5px; line-height: 1.35; color: #ddd; }
+	.dates-sort { height: 34px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; }
+	h6 { margin: 0; font-size: 14px; font-weight: 500; color: #ddd; text-transform: uppercase; }
+	.btns { display: flex; gap: 10px; align-items: center; }
+	.btns h6 { text-transform: none; }
+	.btns button { height: 20px; line-height: 20px; width: 75px; text-align: center; border: 0; border-radius: 4px; background: var(--off-white);
+		color: var(--marine-light); font: 500 11px var(--roboto); cursor: pointer; }
+	.btns button.active { background: var(--yellow-orange); color: var(--marine); }
+	.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 15px 20px 20px; }
+	.card { display: block; text-align: left; background: none; border: 2px solid #989898; padding: 10px 10px 5px; cursor: pointer;
+		font-family: var(--roboto); color: #ddd; height: auto; line-height: 1.3; min-width: 0; }
+	.card:hover { background: #2d2d2d; }
+	.card.primary { border-color: #FDB462; }
+	.card.secondary { border-color: #F08273; }
+	.card h6 { text-transform: capitalize; font-weight: 400; }
+	.pos { font-size: 22px; font-weight: 700; color: var(--off-white); }
+	.name { font-size: 18px !important; line-height: 1.15; margin: 4px 0 2px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.card p { margin: 0 0 6px; font-size: 12px; }
+	svg { width: 100%; height: 30px; display: block; }
+	path { fill: none; stroke: #bae4bc; stroke-width: 2; vector-effect: non-scaling-stroke; }
+</style>

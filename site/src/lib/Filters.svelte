@@ -1,6 +1,7 @@
 <script>
-	// The original "Map Options" panel: same sections, labels and order. Desktop shows it as a
-	// side panel; phones show it in a bottom sheet with each section folded (details).
+	// The original "Map Options" panel (nyc-crash-mapper src/components/OptionsFilters): same
+	// sections, labels, order and two-column lists. Desktop shows it in the right-hand panel;
+	// phones show it in a bottom sheet with each section folded (details).
 	import AddressSearch from './AddressSearch.svelte';
 	import { BORO_NAME } from './address.js';
 
@@ -9,15 +10,39 @@
 		['city_council', 'City Council District'], ['neighborhood', 'Neighborhood (NTA)'],
 		['nypd_precinct', 'NYPD Precinct'], ['assembly', 'Assembly District'], ['senate', 'Senate District']
 	];
+	// FilterByVehicle.js: two lists
 	const VEHICLES = [
-		['car', 'Car'], ['truck', 'Truck'], ['motorcycle', 'Motorcycle/Moped'], ['bicycle', 'Bicycle'],
-		['suv', 'SUV'], ['busvan', 'Bus-Van'], ['scooter', 'E-Bike-Scoot'], ['other', 'Other / Unspecified']
+		[['car', 'Car'], ['truck', 'Truck'], ['motorcycle', 'Motorcycle/Moped'], ['bicycle', 'Bicycle']],
+		[['suv', 'SUV'], ['busvan', 'Bus-Van'], ['scooter', 'E-Bike-Scoot'], ['other', 'Other / Unspecified']]
 	];
+	const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+		'September', 'October', 'November', 'December'];
 
 	/** @type {{ f: any, identifiers: string[], minMonth: string, maxMonth: string, maxDate: string,
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
 	 *   onpick: (r: any) => void, ondownload: () => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload } = $props();
+
+	let years = $derived.by(() => {
+		if (!minMonth || !maxMonth) return [];
+		const out = [];
+		for (let y = +maxMonth.slice(0, 4); y >= +minMonth.slice(0, 4); y--) out.push(y);
+		return out;
+	});
+	const ym = (s) => (s ? [+s.slice(0, 4), +s.slice(5, 7)] : [0, 0]);
+	const pad = (m) => String(m).padStart(2, '0');
+
+	/** MonthYearSelector: change the year or month of the start or end date, kept inside the data. */
+	function setDate(which, part, value) {
+		let [y, m] = ym(f[which]);
+		if (part === 'year') y = +value; else m = +value;
+		let v = `${y}-${pad(m)}`;
+		if (v < minMonth) v = minMonth;
+		if (v > maxMonth) v = maxMonth;
+		f[which] = v;
+		if (f.startDate > f.endDate) f[which === 'startDate' ? 'endDate' : 'startDate'] = v;
+		onchange();
+	}
 
 	function toggleType(group, t) {
 		f.filterType[group][t] = !f.filterType[group][t];
@@ -32,108 +57,146 @@
 	}
 </script>
 
-<AddressSearch {onpick} />
-{#if picked}
-	<div class="result">
-		<div class="addr">{picked.label}</div>
-		<div class="meta">{BORO_NAME[picked.boro]}, NY {picked.zip} · Tap one to filter crashes to that area.</div>
-		<div class="chips">
-			<button class="chip" onclick={() => onarea('borough', picked.borough)}><small>Borough</small>{picked.borough}</button>
-			{#if picked.community_board}
-				<button class="chip" onclick={() => onarea('community_board', String(picked.community_board))}><small>Community Board</small>{picked.community_board}</button>
-			{/if}
-			{#if picked.city_council}
-				<button class="chip" onclick={() => onarea('city_council', String(picked.city_council))}><small>City Council District</small>{picked.city_council}</button>
-			{/if}
+<div class="filters">
+	<AddressSearch {onpick} />
+	{#if picked}
+		<div class="result">
+			<div class="addr">{picked.label}</div>
+			<div class="meta">{BORO_NAME[picked.boro]}, NY {picked.zip} · Tap one to filter crashes to that area.</div>
+			<div class="chips">
+				<button class="chip" onclick={() => onarea('borough', picked.borough)}><small>Borough</small>{picked.borough}</button>
+				{#if picked.community_board}
+					<button class="chip" onclick={() => onarea('community_board', String(picked.community_board))}><small>Community Board</small>{picked.community_board}</button>
+				{/if}
+				{#if picked.city_council}
+					<button class="chip" onclick={() => onarea('city_council', String(picked.city_council))}><small>City Council District</small>{picked.city_council}</button>
+				{/if}
+			</div>
 		</div>
-	</div>
-{/if}
+	{/if}
 
-<details class="acc" open={!folded}>
-	<summary>Filter by Date Range</summary>
-	<div class="body sel-grid">
-		<label>Start <input type="month" min={minMonth} max={maxMonth} bind:value={f.startDate} onchange={onchange} /></label>
-		<label>End <input type="month" min={minMonth} max={maxMonth} bind:value={f.endDate} onchange={onchange} /></label>
-	</div>
-</details>
-
-<details class="acc" open={!folded}>
-	<summary>Filter by Boundary</summary>
-	<div class="body">
-		<p class="msg">Choose a boundary type, then click an area on the map to filter crashes within that area.</p>
-		<div class="btn-grid">
-			{#each AREAS as [k, label]}
-				<button class="fbtn" class:active={f.geo === k} onclick={() => onarea(k)}>{label}</button>
+	<details class="acc" open={!folded}>
+		<summary>Filter by Date Range</summary>
+		<div class="body dates">
+			{#each [['startDate', 'Start'], ['endDate', 'End']] as [which, prefix]}
+				{@const [y, m] = ym(f[which])}
+				<label>{prefix} Year
+					<select value={y} onchange={(e) => setDate(which, 'year', e.currentTarget.value)}>
+						{#each years as yr}<option value={yr}>{yr}</option>{/each}
+					</select>
+				</label>
+				<label>{prefix} Month
+					<select value={m} onchange={(e) => setDate(which, 'month', e.currentTarget.value)}>
+						{#each MONTHS as name, i}<option value={i + 1}>{name}</option>{/each}
+					</select>
+				</label>
 			{/each}
 		</div>
-		{#if f.geo !== 'citywide'}
-			<label class="pick">Or choose from the list
-				<select bind:value={f.identifier} onchange={() => onarea(f.geo, f.identifier)}>
-					<option value="">All</option>
-					{#each identifiers as id}<option value={id}>{id}</option>{/each}
-				</select>
-			</label>
-		{/if}
-	</div>
-</details>
+	</details>
 
-<details class="acc" open={!folded}>
-	<summary>Filter by Crash Type</summary>
-	<div class="body btn-grid">
-		{#each ['cyclist', 'motorist', 'pedestrian'] as t}
-			<button class="fbtn" class:active={f.filterType.fatality[t]} onclick={() => toggleType('fatality', t)}>{t} fatality</button>
-		{/each}
-		<button class="fbtn" class:active={f.filterType.noInjuryFatality} onclick={toggleNone}>No Injury / Fatality</button>
-		{#each ['cyclist', 'motorist', 'pedestrian'] as t}
-			<button class="fbtn" class:active={f.filterType.injury[t]} onclick={() => toggleType('injury', t)}>{t} injury</button>
-		{/each}
-	</div>
-</details>
+	<details class="acc" open={!folded}>
+		<summary>Filter by Boundary</summary>
+		<div class="body">
+			<p class="msg">Choose a boundary type, then click an area on the map to filter crashes within that area.</p>
+			<ul class="list one">
+				{#each AREAS as [k, label]}
+					<li><button class="fbtn" class:active={f.geo === k} onclick={() => onarea(k)}>{label}</button></li>
+				{/each}
+				<li><button class="fbtn" disabled title="Not in this prototype yet">Intersection</button></li>
+				<li><button class="fbtn" disabled title="Not in this prototype yet">Custom</button></li>
+			</ul>
+			{#if f.geo !== 'citywide'}
+				<label class="pick">Or choose from the list
+					<select bind:value={f.identifier} onchange={() => onarea(f.geo, f.identifier)}>
+						<option value="">All</option>
+						{#each identifiers as id}<option value={id}>{id}</option>{/each}
+					</select>
+				</label>
+			{/if}
+		</div>
+	</details>
 
-<details class="acc" open={!folded}>
-	<summary>Filter by Vehicle Type Involved</summary>
-	<div class="body btn-grid">
-		{#each VEHICLES as [k, label]}
-			<button class="fbtn" class:active={f.filterVehicle[k]} onclick={() => { f.filterVehicle[k] = !f.filterVehicle[k]; onchange(); }}>{label}</button>
-		{/each}
-	</div>
-</details>
+	<details class="acc" open={!folded}>
+		<summary>Filter by Crash Type</summary>
+		<div class="body cols">
+			<ul class="list">
+				{#each ['cyclist', 'motorist', 'pedestrian'] as t}
+					<li><button class="fbtn" class:active={f.filterType.fatality[t]} onclick={() => toggleType('fatality', t)}>{t} fatality</button></li>
+				{/each}
+				<li><button class="fbtn" class:active={f.filterType.noInjuryFatality} onclick={toggleNone}>No Injury / Fatality</button></li>
+			</ul>
+			<ul class="list">
+				{#each ['cyclist', 'motorist', 'pedestrian'] as t}
+					<li><button class="fbtn" class:active={f.filterType.injury[t]} onclick={() => toggleType('injury', t)}>{t} injury</button></li>
+				{/each}
+			</ul>
+		</div>
+	</details>
 
-<details class="acc" open={!folded}>
-	<summary>Data</summary>
-	<div class="body">
-		<button class="fbtn full" onclick={ondownload}>Download Data (CSV)</button>
-		<p class="msg small">Data through {maxDate}. Source: <a href="https://data.cityofnewyork.us/d/h9gi-nx95">NYC Open Data, Motor Vehicle Collisions – Crashes</a> (NYPD).</p>
-	</div>
-</details>
+	<details class="acc" open={!folded}>
+		<summary>Filter by Vehicle Type Involved</summary>
+		<div class="body cols">
+			{#each VEHICLES as col}
+				<ul class="list">
+					{#each col as [k, label]}
+						<li><button class="fbtn" class:active={f.filterVehicle[k]} onclick={() => { f.filterVehicle[k] = !f.filterVehicle[k]; onchange(); }}>{label}</button></li>
+					{/each}
+				</ul>
+			{/each}
+		</div>
+	</details>
+
+	<details class="acc">
+		<summary>Data</summary>
+		<div class="body">
+			<button class="fbtn" onclick={ondownload}>Download Data (CSV)</button>
+			<p class="msg small">Data through {maxDate}. Source: <a href="https://data.cityofnewyork.us/d/h9gi-nx95">NYC Open Data, Motor Vehicle Collisions – Crashes</a> (NYPD).</p>
+		</div>
+	</details>
+</div>
 
 <style>
-	.result { margin-top: 10px; background: #4a4a4a; border-radius: 6px; padding: 10px 12px; }
-	.addr { font-weight: 700; font-size: 15px; }
+	/* Desktop sizes follow the original scss (25px buttons, 1.2-1.4rem text). Phones get 44px targets. */
+	.result { margin: 8px 10px 0 0; background: #4a4a4a; border-radius: 6px; padding: 8px 10px; }
+	.addr { font-weight: 700; font-size: 14px; }
 	.meta { font-size: 12px; opacity: .85; margin: 2px 0 8px; }
-	.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-	.chip { min-height: 44px; padding: 4px 12px; border-radius: 22px; border: 0; background: var(--off-white); color: var(--marine);
-		font: 500 13.5px var(--roboto); text-align: left; line-height: 1.2; cursor: pointer; }
-	.chip small { display: block; font-size: 11px; color: #556; font-weight: 400; }
-	details.acc { border-bottom: 1px solid var(--off-white); }
-	summary { list-style: none; min-height: 48px; display: flex; align-items: center; justify-content: space-between; cursor: pointer;
-		text-transform: uppercase; font-weight: 500; font-size: 14px; gap: 8px; }
+	.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+	.chip { min-height: 32px; padding: 3px 10px; border-radius: 16px; border: 0; background: var(--off-white); color: var(--marine);
+		font: 500 12.5px var(--roboto); text-align: left; line-height: 1.2; cursor: pointer; }
+	.chip small { display: block; font-size: 10.5px; color: #556; font-weight: 400; }
+	details.acc { border-bottom: 1px solid var(--off-white); margin-right: 10px; }
+	summary { list-style: none; min-height: 34px; display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+		text-transform: uppercase; font-weight: 500; font-size: 14px; gap: 8px; padding-top: 4px; }
 	summary::-webkit-details-marker { display: none; }
-	summary::after { content: '+'; font-size: 20px; width: 24px; text-align: center; }
+	summary::after { content: '+'; font-size: 18px; width: 20px; text-align: center; }
 	details[open] summary::after { content: '–'; }
-	.body { padding: 0 0 14px; }
-	.msg { font-size: 13px; line-height: 1.4; margin: 0 0 10px; }
-	.msg.small { font-size: 11.5px; margin-top: 8px; opacity: .9; }
+	.body { padding: 4px 0 12px 10px; }
+	.msg { font-size: 12px; font-weight: 500; line-height: 1.4; margin: 0 0 10px; }
+	.msg.small { font-weight: 400; margin-top: 8px; opacity: .9; }
 	.msg a { color: var(--yellow-orange); }
-	.btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-	.fbtn { min-height: 44px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light);
-		font: 500 13.5px var(--roboto); text-transform: capitalize; text-align: left; padding: 6px 10px; cursor: pointer; min-width: 0; }
-	.fbtn:hover { background: var(--btn-hover); }
+	.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+	.list.one .fbtn { width: auto; min-width: 135px; }
+	.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+	.fbtn { height: 25px; line-height: 25px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light);
+		font: 500 12px var(--roboto); letter-spacing: .5px; text-transform: capitalize; text-align: left; padding: 0 10px; cursor: pointer;
+		white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+	.fbtn:hover { background: var(--btn-hover); color: var(--marine); }
 	.fbtn.active { background: var(--yellow-orange); color: var(--marine); }
-	.fbtn.full { width: 100%; text-align: center; }
-	.sel-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-	label { display: block; font-size: 12.5px; }
-	input, select { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 0; border-radius: 4px;
-		background: var(--off-white); color: #222; font: 15px var(--roboto); padding: 0 6px; box-sizing: border-box; min-width: 0; max-width: 100%; }
-	.pick { margin-top: 10px; }
+	.fbtn:disabled { opacity: .45; cursor: not-allowed; background: var(--off-white); color: var(--marine-light); }
+	.dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 10px; }
+	label { display: block; font-size: 12px; font-weight: 500; }
+	select { display: block; width: 100%; height: 25px; margin-top: 4px; border: 0; border-radius: 4px; background: var(--off-white);
+		color: var(--marine-light); font: 500 12px var(--roboto); padding: 0 6px; min-width: 0; max-width: 100%; }
+	.pick { margin-top: 10px; margin-right: 10px; }
+
+	/* phone: bigger touch targets */
+	:global(.phone) .fbtn, :global(.phone) select { height: 44px; line-height: 44px; font-size: 14px; }
+	:global(.phone) .fbtn { width: 100%; }
+	:global(.phone) .list.one { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+	:global(.phone) .list.one .fbtn { width: 100%; }
+	:global(.phone) summary { min-height: 48px; font-size: 14px; }
+	:global(.phone) details.acc { margin-right: 0; }
+	:global(.phone) .body { padding-left: 0; }
+	:global(.phone) .chip { min-height: 44px; }
+	:global(.phone) .result { margin-right: 0; }
 </style>

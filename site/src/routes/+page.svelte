@@ -9,6 +9,7 @@
 	import * as S from '#lib/sql.js';
 	import Filters from '#lib/Filters.svelte';
 	import Stats from '#lib/Stats.svelte';
+	import StatsBar from '#lib/StatsBar.svelte';
 
 	maplibregl.setWorkerUrl(workerUrl);
 
@@ -20,6 +21,8 @@
 		['map', 'Map', true], ['trend', 'Trend', true], ['vehicle', 'Vehicle', false],
 		['compare', 'Compare', false], ['rank', 'Rank', false]
 	];
+	const LOGO = asset('/img/chekpeds-logo.png');
+	let copied = $state(false);
 
 	let f = $state({
 		startDate: '', endDate: '', geo: 'citywide', identifier: '',
@@ -37,7 +40,7 @@
 	let factors = $state(/** @type {any[]} */ ([]));
 	let trend = $state(/** @type {any[]} */ ([]));
 	let picked = $state(/** @type {any} */ (null));
-	let crash = $state(/** @type {any} */ (null)); // tapped dot, phone card
+	let crash = $state(/** @type {any[] | null} */ (null)); // tapped spot: every crash group there, phone card
 	let view = $state('map');
 	let ms = $state(0);
 	// phone UI
@@ -56,6 +59,9 @@
 	const params = () => $state.snapshot(f);
 	const n = (v) => (v ?? 0).toLocaleString();
 
+	const killed = (r) => r.persons_killed > 0 || r.cyclist_killed > 0 || r.pedestrian_killed > 0 || r.motorist_killed > 0;
+	const injured = (r) => r.persons_injured > 0 || r.cyclist_injured > 0 || r.pedestrian_injured > 0 || r.motorist_injured > 0;
+
 	async function refresh() {
 		if (!ready) return;
 		const t0 = performance.now();
@@ -71,8 +77,9 @@
 				geometry: { type: 'Point', coordinates: [r.longitude, r.latitude] },
 				properties: {
 					...r,
-					color: (r.persons_killed > 0 || r.cyclist_killed > 0 || r.pedestrian_killed > 0 || r.motorist_killed > 0) ? FATALITY
-						: (r.persons_injured > 0 || r.cyclist_injured > 0 || r.pedestrian_injured > 0 || r.motorist_injured > 0) ? INJURY : NONE
+					color: killed(r) ? FATALITY : injured(r) ? INJURY : NONE,
+					// draw order: fatalities on top, then injuries; smaller circles above bigger ones
+					rank: (killed(r) ? 3 : injured(r) ? 2 : 1) * 1000 - Math.min(r.total_crashes, 999)
 				}
 			}))
 		});
@@ -99,7 +106,8 @@
 		f.identifier = id;
 		map.setFilter('area-selected', ['==', ['get', 'identifier'], id || '__none__']);
 		const feat = id && areaFC?.features.find((x) => String(x.properties.identifier) === id);
-		if (feat) map.fitBounds(bbox(feat.geometry), { padding: phone ? 30 : 80, duration: 600 });
+		// keep the area clear of the right panel and the bottom stats bar
+		if (feat) map.fitBounds(bbox(feat.geometry), { padding: phone ? 30 : { top: 80, left: 80, right: 330, bottom: 150 }, duration: 600 });
 		refresh();
 	}
 
@@ -125,14 +133,38 @@
 		if (phone && id) sheetOpen = false;
 	}
 
-	function crashHTML(p) {
-		const loc = [p.on_street_name, p.cross_street_name].filter(Boolean).join(' & ') || 'Unknown street';
-		return `<div class="pop"><strong>${loc}</strong><p>${p.total_crashes} crash${p.total_crashes === 1 ? '' : 'es'}</p>
-		<table><tr><th></th><th>Injured</th><th>Killed</th></tr>
-		<tr><td>Cyclist</td><td>${p.cyclist_injured}</td><td>${p.cyclist_killed}</td></tr>
-		<tr><td>Pedestrian</td><td>${p.pedestrian_injured}</td><td>${p.pedestrian_killed}</td></tr>
-		<tr><td>Motorist</td><td>${p.motorist_injured}</td><td>${p.motorist_killed}</td></tr>
-		<tr><td>Unknown</td><td>${p.other_injured}</td><td>${p.other_killed}</td></tr></table></div>`;
+	const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+	/** The original infowindow (nyc-crash-mapper src/index.html), one block per crash group at
+	 * the spot. The same corner can be two groups when the NYPD wrote the streets in a different
+	 * order (CHAMBERS ST & CENTRE ST, CENTRE ST & CHAMBERS ST); the original groups the same way. */
+	function crashHTML(groups) {
+		const rows = (p) => [['Total Crashes', p.total_crashes], ['On Street Name', p.on_street_name], ['Cross Street Name', p.cross_street_name],
+			['Cyclists Injured', p.cyclist_injured], ['Cyclists Killed', p.cyclist_killed], ['Motorists Injured', p.motorist_injured],
+			['Motorists Killed', p.motorist_killed], ['Pedestrians Injured', p.pedestrian_injured], ['Pedestrians Killed', p.pedestrian_killed],
+			...(p.other_injured || p.other_killed ? [['Unknown Injured', p.other_injured], ['Unknown Killed', p.other_killed]] : [])]
+			.map(([k, v]) => `<h4>${k}</h4><p>${esc(v)}</p>`).join('');
+		return `<div class="pop">${groups.map((g) => `<div class="grp">${rows(g)}</div>`).join('')}</div>`;
+	}
+
+	/** Every crash group drawn at the tapped point, fatalities first. */
+	function groupsAt(point, pad) {
+		const hits = map.queryRenderedFeatures([[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]], { layers: ['crashes'] });
+		if (!hits.length) return null;
+		const top = hits.reduce((a, b) => (b.properties.rank > a.properties.rank ? b : a));
+		const [x, y] = /** @type {any} */ (top.geometry).coordinates;
+		const seen = new Set();
+		return hits.filter((h) => {
+			const [hx, hy] = /** @type {any} */ (h.geometry).coordinates;
+			const k = `${h.properties.on_street_name}|${h.properties.cross_street_name}`;
+			if (hx !== x || hy !== y || seen.has(k)) return false;
+			seen.add(k);
+			return true;
+		}).map((h) => h.properties).sort((a, b) => b.rank - a.rank);
+	}
+
+	async function copyUrl() {
+		try { await navigator.clipboard.writeText(location.href); copied = true; setTimeout(() => (copied = false), 1500); } catch {}
 	}
 
 	async function download() {
@@ -166,7 +198,8 @@
 			zoom: phone ? 10 : 10.5,
 			attributionControl: { compact: true }
 		});
-		map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+		// Desktop uses the original's own zoom buttons (markup below); phones get MapLibre's.
+		if (phone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 		map.on('load', async () => {
 			map.addSource('area', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 			map.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#000', 'fill-opacity': 0.02 } });
@@ -175,6 +208,7 @@
 			map.addSource('crashes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 			map.addLayer({
 				id: 'crashes', type: 'circle', source: 'crashes',
+				layout: { 'circle-sort-key': ['get', 'rank'] },
 				paint: {
 					'circle-color': ['get', 'color'],
 					'circle-opacity': 0.9,
@@ -187,12 +221,11 @@
 			});
 			// Taps get a bigger target on phones: look 12px around the finger.
 			map.on('click', (e) => {
-				const pad = phone ? 12 : 3;
-				const hits = map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: ['crashes'] });
-				if (hits.length) {
-					const p = hits[hits.length - 1].properties;
-					if (phone) crash = p;
-					else new maplibregl.Popup({ maxWidth: '280px' }).setLngLat(e.lngLat).setHTML(crashHTML(p)).addTo(map);
+				const groups = groupsAt(e.point, phone ? 12 : 3);
+				if (groups) {
+					if (phone) crash = groups;
+					else new maplibregl.Popup({ maxWidth: '190px', className: 'crash-pop' })
+						.setLngLat([groups[0].longitude, groups[0].latitude]).setHTML(crashHTML(groups)).addTo(map);
 					return;
 				}
 				crash = null;
@@ -227,46 +260,79 @@
 <svelte:head><title>NYC Crash Mapper (open source prototype)</title></svelte:head>
 
 <div class="app" class:phone>
-	<header class="appbar">
-		<button class="iconbtn menu-btn" aria-label="Menu" aria-expanded={menuOpen} onclick={() => (menuOpen = true)}>☰</button>
-		<span class="logo" aria-hidden="true"><i></i></span>
-		<h1 class="apptitle">NYC Crash Mapper</h1>
-		<nav class="desk-nav" aria-label="Views">
-			{#each VIEWS as [k, label, built]}
-				<button class:active={view === k} disabled={!built} title={built ? '' : 'Not in this prototype yet'} onclick={() => go(k)}>{label}</button>
-			{/each}
-		</nav>
-	</header>
-
 	<div class="map" bind:this={mapEl}></div>
 
-	<!-- Desktop: Map Options on the left, stats on the right -->
-	{#if !phone}
-		<aside class="panel options" aria-label="Map Options">
-			<h2 class="panel-title">Map Options</h2>
-			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked}
-				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} />
+	{#if phone}
+		<header class="appbar">
+			<button class="iconbtn menu-btn" aria-label="Menu" aria-expanded={menuOpen} onclick={() => (menuOpen = true)}>☰</button>
+			<img class="logo" src={LOGO} alt="CHEKPEDS logo" />
+			<h1 class="apptitle">NYC Crash Mapper</h1>
+		</header>
+	{:else}
+		<!-- Desktop: the original layout (nyc-crash-mapper scss/_variables.scss): header over the map,
+		     Map Options down the right (300px), stats along the bottom (120px). -->
+		<header class="app-header">
+			<a class="logo-link" href="https://chekpeds.com" target="_blank" rel="noopener noreferrer"><img class="logo" src={LOGO} alt="CHEKPEDS logo" /></a>
+			<h1 class="header-title">NYC Crash Mapper</h1>
+			<ul class="menu" aria-label="Views">
+				{#each VIEWS as [k, label, built]}
+					<li><button class:active={view === k} disabled={!built} title={built ? '' : 'Not in this prototype yet'} onclick={() => go(k)}>{label}</button></li>
+				{/each}
+				<li><button disabled title="Not in this prototype yet">About</button></li>
+			</ul>
+		</header>
+		<div class="zoom-controls">
+			<button aria-label="Zoom in" onclick={() => map.zoomIn()}>+</button>
+			<button aria-label="Zoom out" onclick={() => map.zoomOut()}>−</button>
+		</div>
+		<p class="map-stats-disclaimer"><strong>Note:</strong> Map data may differ from stats below due to lack of location information provided by the NYPD.</p>
+
+		<aside class="ui app-options-filters" aria-label="Map Options">
+			<details class="map-options" open>
+				<summary>Map Options</summary>
+				<div class="scroll">
+					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked}
+						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} />
+				</div>
+			</details>
+			<div class="share">
+				<h2>Share</h2>
+				<div class="share-btns">
+					<button onclick={copyUrl}>{copied ? 'Copied' : 'URL'}</button>
+					<button disabled title="Not in this prototype yet">Facebook</button>
+					<button disabled title="Not in this prototype yet">Twitter</button>
+				</div>
+			</div>
+			<div class="options-footer">
+				<button disabled title="Not in this prototype yet">Disclaimer</button>
+				<button disabled title="Not in this prototype yet">About</button>
+				<button disabled title="Not in this prototype yet">Copyright</button>
+			</div>
 		</aside>
-		<aside class="panel stats" aria-label="Stats">
-			{#if stats}<Stats {stats} {factors} startDate={f.startDate} endDate={f.endDate} {note} />{:else}<p>{status}</p>{/if}
-		</aside>
+		<section class="ui app-stats-legend" aria-label="Stats">
+			{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} />{:else}<p class="loading">{status}</p>{/if}
+		</section>
+		<p class="speed">{note}</p>
 	{/if}
 
 	<!-- Phone: stats bar, Map Options button, sheets -->
 	{#if phone && view === 'map'}
 		{#if crash}
 			<section class="crash-card" aria-label="Crash details">
-				<div class="ph">
-					<h6>{[crash.on_street_name, crash.cross_street_name].filter(Boolean).join(' & ') || 'Unknown street'}</h6>
-					<button class="iconbtn light" aria-label="Close" onclick={() => (crash = null)}>✕</button>
-				</div>
-				<p class="sub">{crash.total_crashes} crash{crash.total_crashes === 1 ? '' : 'es'} at this spot</p>
-				<dl>
-					<dt>Injured</dt><dd>{crash.persons_injured}</dd><dt>Killed</dt><dd>{crash.persons_killed}</dd>
-					<dt>Pedestrians</dt><dd>{crash.pedestrian_injured} inj · {crash.pedestrian_killed} killed</dd>
-					<dt>Cyclists</dt><dd>{crash.cyclist_injured} inj · {crash.cyclist_killed} killed</dd>
-					<dt>Motorists</dt><dd>{crash.motorist_injured} inj · {crash.motorist_killed} killed</dd>
-				</dl>
+				{#each crash as c, i}
+					<div class="ph">
+						<h6>{[c.on_street_name, c.cross_street_name].filter(Boolean).join(' & ') || 'Unknown street'}</h6>
+						{#if i === 0}<button class="iconbtn light" aria-label="Close" onclick={() => (crash = null)}>✕</button>{/if}
+					</div>
+					<p class="sub">{c.total_crashes} crash{c.total_crashes === 1 ? '' : 'es'} at this spot</p>
+					<dl>
+						<dt>Injured</dt><dd>{c.persons_injured}</dd><dt>Killed</dt><dd>{c.persons_killed}</dd>
+						<dt>Pedestrians</dt><dd>{c.pedestrian_injured} inj · {c.pedestrian_killed} killed</dd>
+						<dt>Cyclists</dt><dd>{c.cyclist_injured} inj · {c.cyclist_killed} killed</dd>
+						<dt>Motorists</dt><dd>{c.motorist_injured} inj · {c.motorist_killed} killed</dd>
+						{#if c.other_injured || c.other_killed}<dt>Unknown</dt><dd>{c.other_injured} inj · {c.other_killed} killed</dd>{/if}
+					</dl>
+				{/each}
 			</section>
 		{:else}
 			<button class="fab" onclick={() => (sheetOpen = true)}>⚲ Map Options</button>
@@ -310,7 +376,7 @@
 		<nav class="drawer" aria-label="Menu">
 			<div class="dhead">
 				<button class="iconbtn" aria-label="Close menu" onclick={() => (menuOpen = false)}>✕</button>
-				<span class="logo" aria-hidden="true"><i></i></span><span class="apptitle small">NYC Crash Mapper</span>
+				<img class="logo" src={LOGO} alt="" /><span class="apptitle small">NYC Crash Mapper</span>
 			</div>
 			<ul>
 				{#each VIEWS as [k, label, built]}
@@ -361,49 +427,78 @@
 	.map { position: absolute; inset: 0; }
 	h1, h2, h5, h6 { margin: 0; }
 
-	/* header */
-	.appbar { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; align-items: center; gap: 10px;
-		height: 52px; padding: 0 12px 0 8px; background: rgba(250, 250, 250, .96); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
-	.logo { width: 30px; height: 30px; flex: 0 0 30px; background: #1b1b1b; border-radius: 2px; display: grid; place-items: center; }
-	.logo i { display: block; width: 12px; height: 18px; border-left: 3px solid #9ab; border-top: 3px solid #9ab; transform: skewX(-8deg); }
-	.apptitle { font-size: 19px; font-weight: 400; color: var(--title); text-transform: uppercase; white-space: nowrap; }
-	.apptitle.small { font-size: 15px; }
-	.app:not(.phone) .menu-btn { display: none; }
-	.desk-nav { display: flex; gap: 2px; margin-left: 8px; }
-	.desk-nav button { border: 0; background: none; font: 500 13px var(--roboto); color: var(--marine); text-transform: uppercase; padding: 8px 10px; cursor: pointer; min-height: 40px; }
-	.desk-nav button.active { border-bottom: 3px solid var(--yellow-orange); }
-	.desk-nav button:disabled { color: #aaa; cursor: not-allowed; }
-	.iconbtn { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border: 0; background: transparent;
-		border-radius: 6px; color: var(--marine); font-size: 22px; padding: 0; cursor: pointer; }
-	.iconbtn.light { color: var(--off-white); font-size: 18px; }
+	/* ===== desktop: the original layout and sizes (scss/_variables.scss, components/*.scss) ===== */
+	.app-header { position: absolute; top: -5px; left: 25px; height: 60px; z-index: 4; display: flex; align-items: center; gap: 10px; }
+	.logo { width: 33px; height: 33px; flex: 0 0 33px; display: block; }
+	.logo-link { display: block; line-height: 0; }
+	.header-title { font-size: 26px; font-weight: 400; color: rgba(24, 134, 143, .7); text-transform: uppercase; white-space: nowrap; }
+	.menu { display: flex; list-style: none; margin: 0 0 0 10px; padding: 0; gap: 10px; }
+	.menu button { border: 0; background: none; padding: 0 10px; font: 400 14px var(--roboto); color: rgba(24, 134, 143, .7); cursor: pointer; }
+	.menu button:hover:not(:disabled) { color: var(--marine); }
+	.menu button.active { font-weight: 700; }
+	.menu button:disabled { cursor: not-allowed; opacity: .55; }
+	.zoom-controls { position: absolute; z-index: 4; left: 25px; top: 65px; width: 30px; display: flex; flex-direction: column; }
+	.zoom-controls button { width: 30px; height: 35px; padding: 0; border: 1px solid var(--marine-light); background: var(--off-white);
+		color: var(--marine-light); font-size: 20px; line-height: 25px; cursor: pointer; }
+	.zoom-controls button:first-child { border-bottom: none; }
+	.zoom-controls button:hover { background: var(--btn-hover); color: var(--marine); border-color: var(--marine); }
+	.ui { position: absolute; z-index: 3; box-sizing: border-box; background: var(--ui-grey); color: var(--off-white); }
+	.app-options-filters { top: 0; right: 0; bottom: 0; width: 300px; display: flex; flex-direction: column; padding: 10px 0 0 10px; }
+	.map-options { flex: 1; min-height: 0; display: flex; flex-direction: column; border-bottom: 1px solid var(--off-white); }
+	.map-options[open] { overflow: hidden; }
+	.map-options > summary { list-style: none; display: flex; justify-content: space-between; cursor: pointer; text-transform: uppercase;
+		font-weight: 500; font-size: 14px; padding: 4px 10px 10px 0; border-bottom: 1px solid var(--off-white); }
+	.map-options > summary::-webkit-details-marker { display: none; }
+	.map-options > summary::after { content: '+'; font-size: 18px; line-height: 14px; }
+	.map-options[open] > summary::after { content: '–'; }
+	.map-options .scroll { overflow-y: auto; overflow-x: hidden; height: calc(100% - 30px); }
+	.share { padding: 10px 0 12px; border-bottom: 1px solid var(--off-white); }
+	.share h2 { font-size: 14px; font-weight: 500; text-transform: uppercase; margin-bottom: 10px; }
+	.share-btns { display: flex; gap: 10px; padding-left: 10px; }
+	.share-btns button { height: 25px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light);
+		font: 500 12px var(--roboto); padding: 0 10px; cursor: pointer; }
+	.share-btns button:hover:not(:disabled) { background: var(--btn-hover); color: var(--marine); }
+	.share-btns button:disabled, .options-footer button:disabled { opacity: .5; cursor: not-allowed; }
+	.options-footer { display: flex; height: 27px; margin-left: -10px; }
+	.options-footer button { flex: 1; border: 0; border-right: 1px solid var(--off-white); background: none; color: var(--off-white);
+		font: 500 10px var(--roboto); letter-spacing: .5px; text-transform: uppercase; }
+	.options-footer button:last-child { border-right: 0; }
+	.app-stats-legend { left: 0; bottom: 0; width: calc(100vw - 300px); height: 120px; }
+	.loading { margin: 12px; }
+	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 121px; left: 200px; right: 310px; margin: 0; font-size: 11px; color: var(--marine-light); }
+	.speed { position: absolute; z-index: 2; bottom: 121px; right: 310px; margin: 0; font-size: 10px; color: #777; display: none; }
+	:global(.maplibregl-ctrl-bottom-right) { right: auto; left: 0; bottom: 116px; }
+	.app:not(.phone) :global(.maplibregl-ctrl-attrib) { background: transparent; }
 
-	/* desktop panels */
-	.panel { position: absolute; z-index: 3; background: var(--ui-grey); overflow: auto; font-size: 13.5px; padding: 6px 16px 16px; }
-	.options { top: 72px; left: 10px; bottom: 10px; width: 320px; }
-	.stats { top: 10px; right: 60px; width: 340px; max-height: calc(100% - 20px); }
-	.panel-title { font-size: 15px; font-weight: 500; text-transform: uppercase; padding: 10px 0; border-bottom: 1px solid var(--off-white); }
-	:global(.maplibregl-ctrl-top-right) { top: 0; }
+	/* popup: the original's dark infowindow */
+	:global(.crash-pop .maplibregl-popup-content) { background: var(--ui-grey); color: var(--off-white); border-radius: 4px; padding: 10px 18px 6px 10px;
+		max-height: 320px; overflow-y: auto; font-family: var(--roboto); }
+	:global(.crash-pop .maplibregl-popup-tip) { border-top-color: var(--ui-grey) !important; border-bottom-color: var(--ui-grey) !important; }
+	:global(.crash-pop .maplibregl-popup-close-button) { color: var(--off-white); font-size: 18px; }
+	:global(.pop h4) { margin: 0; font-size: 12px; font-weight: 700; }
+	:global(.pop p) { margin: 0 0 4px; font-size: 11px; }
+	:global(.pop .grp + .grp) { border-top: 1px solid var(--off-white); margin-top: 6px; padding-top: 6px; }
 
-	/* trend */
-	.trend { position: absolute; z-index: 4; top: 72px; left: 340px; right: 410px; bottom: 10px; background: var(--ui-grey); padding: 14px 16px; overflow: auto; }
+	/* trend: sits over the map, between the header and the panels */
+	.trend { position: absolute; z-index: 4; top: 110px; left: 70px; right: 320px; bottom: 140px; background: var(--ui-grey); padding: 14px 16px; overflow: auto; }
 	.trend h5 { font-size: 22px; font-weight: 400; }
 	.trend h6 { font-size: 13px; font-weight: 500; text-transform: uppercase; margin: 4px 0 10px; }
 	.trend svg { width: 100%; height: 200px; background: rgba(255, 255, 255, .06); display: block; }
 	.tablewrap { overflow-x: auto; }
 	.trend table { border-collapse: collapse; font-size: 12.5px; width: 100%; margin-top: 10px; }
 	.trend td, .trend th { border-bottom: 1px solid #666; padding: 4px 6px; text-align: right; white-space: nowrap; }
+	.iconbtn { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border: 0; background: transparent;
+		border-radius: 6px; color: var(--marine); font-size: 22px; padding: 0; cursor: pointer; }
+	.iconbtn.light { color: var(--off-white); font-size: 18px; }
 	.fbtn { min-height: 44px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light); font: 500 14px var(--roboto); padding: 0 14px; cursor: pointer; margin-bottom: 10px; }
 
-	:global(.pop table) { font-size: 12px; border-collapse: collapse; }
-	:global(.pop td), :global(.pop th) { padding: 1px 6px; text-align: right; }
-	:global(.pop p) { margin: 2px 0 6px; }
-	:global(.maplibregl-popup-content) { color: #222; }
 
 	/* ===== phone (approved mockups 2026-11-18) ===== */
-	.phone .appbar { top: 0; left: 0; right: 0; height: 56px; gap: 8px; padding: 0 8px; border-bottom: 1px solid #d8d8d8; box-shadow: none; }
-	.phone .menu-btn { display: grid; }
-	.phone .desk-nav { display: none; }
-	.phone .apptitle { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.appbar { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+		background: rgba(250, 250, 250, .96); border-bottom: 1px solid #d8d8d8; }
+	.apptitle { font-size: 19px; font-weight: 400; color: var(--title); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.apptitle.small { font-size: 15px; }
+	.appbar .logo, .dhead .logo { width: 30px; height: 30px; flex: 0 0 30px; }
 	.phone :global(.maplibregl-ctrl-top-right) { top: 60px; }
 	.phone :global(.maplibregl-ctrl-group button) { width: 44px; height: 44px; }
 	.phone :global(.maplibregl-ctrl-bottom-right) { bottom: 80px; }
@@ -432,11 +527,11 @@
 	.drawer li button:disabled { color: #999; cursor: default; }
 	.drawer small { font-size: 11.5px; color: #888; }
 	.drawer .sep { height: 1px; background: #e2e2e2; margin: 6px 16px; }
-	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; max-height: 60%; overflow-y: auto; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
 	.crash-card .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.crash-card h6 { font-size: 15px; font-weight: 700; }
 	.crash-card .sub { font-size: 13px; margin: 0 0 8px; opacity: .9; }
-	.crash-card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 8px 0 0; font-size: 14px; }
+	.crash-card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 8px 10px 0; font-size: 14px; }
 	.crash-card dt { text-transform: uppercase; font-size: 11.5px; opacity: .8; align-self: center; }
 	.crash-card dd { margin: 0; font-weight: 500; }
 	.phone .trend { top: 56px; left: 0; right: 0; bottom: 0; padding: 12px 14px 40px; background: var(--grey); }

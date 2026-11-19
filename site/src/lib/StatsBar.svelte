@@ -1,0 +1,83 @@
+<script>
+	// The original StatsLegend bar along the bottom of the map (nyc-crash-mapper
+	// src/components/StatsLegend): date range and total, Fatalities and Injuries counters,
+	// Contributing Factors list, and the Legend with crash-count circles. Desktop only.
+	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string }} */
+	let { stats, factors, startDate, endDate } = $props();
+	const n = (v) => (v ?? 0).toLocaleString();
+	const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+	const fmt = (s) => (s ? `${MON[+s.slice(5, 7) - 1]}, ${s.slice(0, 4)}` : '');
+</script>
+
+<div class="bar">
+	<div class="c7">
+		<div class="head">
+			<h6>From {fmt(startDate)} – {fmt(endDate)}</h6>
+			<h6 class="bold">{n(stats.total_crashes)} Total Crashes</h6>
+		</div>
+		<div class="counters">
+			{#each [['Fatalities', 'killed'], ['Injuries', 'injured']] as [title, h]}
+				<div class="counter">
+					<h6>{title}</h6>
+					<div class="row">
+						<div><p>{n(stats[`cyclist_${h}`])}</p><p>Cyclist</p></div>
+						<div><p>{n(stats[`pedestrian_${h}`])}</p><p>Ped</p></div>
+						<div><p>{n(stats[`motorist_${h}`])}</p><p>Motorist</p></div>
+						<div><p>{n(stats[`other_${h}`])}</p><p>Unknown</p></div>
+						<div class="bold"><p>{n(stats[`persons_${h}`])}</p><p>Total</p></div>
+					</div>
+				</div>
+			{/each}
+		</div>
+	</div>
+	<div class="c3">
+		<h6>Contributing Factors</h6>
+		<ul class="factors">
+			{#each factors as fx}
+				<li><span class="num">{n(fx.count_factor)}</span><span class="type">{fx.factor}</span></li>
+			{/each}
+		</ul>
+	</div>
+	<div class="c2">
+		<h6>Legend</h6>
+		<div class="legend">
+			<ul>
+				<li><i style="background:var(--orange-red)"></i>Fatality</li>
+				<li><i style="background:var(--orange)"></i>Injury</li>
+				<li><i style="background:var(--yellow-orange)"></i>None</li>
+			</ul>
+			<!-- LegendContainer.js: the same four circles and labels -->
+			<svg width="60" height="90" viewBox="-14 0 60 90" aria-label="Circle size: crashes at a location">
+				<circle cx="0" cy="14" r="12.5" /><text x="16" y="18">&gt; 8</text>
+				<circle cx="0" cy="43" r="9.67" /><text x="16" y="47">5</text>
+				<circle cx="0" cy="65" r="6.83" /><text x="16" y="69">3</text>
+				<circle cx="0" cy="83" r="4" /><text x="16" y="87">&lt;=2</text>
+			</svg>
+		</div>
+	</div>
+</div>
+
+<style>
+	.bar { display: grid; grid-template-columns: 7fr 3fr 2fr; gap: 0 16px; height: 100%; padding: 6px 14px 6px 12px; }
+	h6 { margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; padding: 2px 0 4px; }
+	.bold { font-weight: 700; }
+	.c7 { display: flex; flex-direction: column; min-width: 0; }
+	.head { display: grid; grid-template-columns: 1fr 1fr; }
+	.counters { display: grid; grid-template-columns: 1fr 1fr; flex: 1; border-top: 1px solid var(--off-white); }
+	.counter:nth-child(2) { border-left: 1px solid var(--off-white); padding-left: 10px; }
+	.counter h6 { padding-top: 4px; }
+	.row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); text-align: center; }
+	.row p { margin: 0; font-size: 13px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.c3, .c2 { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+	.factors { list-style: none; margin: 0; padding: 0 5px; border: 1px solid var(--off-white); overflow-y: auto; flex: 1; min-height: 0; }
+	.factors li { display: flex; border-bottom: 1px dashed var(--off-white); padding: 2px 0; font-size: 13px; }
+	.factors li:last-child { border: 0; }
+	.num { flex: 0 0 52px; text-align: right; padding-right: 8px; font-variant-numeric: tabular-nums; }
+	.type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.legend { display: flex; justify-content: space-between; gap: 4px; }
+	.legend ul { list-style: none; margin: 0; padding: 0 0 0 4px; font-size: 11px; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+	.legend i { display: inline-block; width: 7px; height: 7px; border: .7px solid var(--off-white); border-radius: 50%; margin-right: 5px; }
+	svg { flex: 0 0 auto; margin-top: -24px; }
+	circle { fill: none; stroke: var(--off-white); stroke-width: 1; }
+	text { fill: var(--off-white); font: 11px var(--roboto); }
+</style>

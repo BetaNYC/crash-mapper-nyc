@@ -4,7 +4,7 @@
 	// before the newest month in the data, with a sparkline. Click a card to select it for
 	// Trend and Compare.
 	import { scaleLinear, line, max, format } from 'd3';
-	import { fmtMonth, addMonths } from './data.js';
+	import { fmtMonth, addMonths, label } from './data.js';
 
 	/** @type {{ ctx: any, c: any, slot: 'controls' | 'main' }} */
 	let { ctx, c, slot } = $props();
@@ -75,7 +75,13 @@
 		{#each shown as e (e.key)}
 			<button class="card" class:primary={e.key === c.primary} class:secondary={e.key === c.secondary} onclick={() => ctx.toggle(e.key)}>
 				<h6><span class="pos">{e.rank}</span> / {ranked.length}</h6>
-				<h6 class="name">{e.key}</h6>
+				{#if c.geo === 'intersection'}
+					<!-- RankCard.jsx issues 85 and 87: borough, then the street names smaller -->
+					{@const [boro, ...rest] = String(label(c.geo, e.key)).split(', ')}
+					<h6 class="name">{boro}<br /><small>{rest.join(', ')}</small></h6>
+				{:else}
+					<h6 class="name">{e.key}</h6>
+				{/if}
 				<p>{fmtN(e.totalInjured)} injuries, {fmtN(e.totalKilled)} fatalities</p>
 				<svg viewBox="0 0 {SW} {SH}" preserveAspectRatio="none" aria-hidden="true">
 					<path d={spark(e)} />
@@ -106,6 +112,7 @@
 	.pos { font-size: 22px; font-weight: 700; color: var(--off-white); }
 	.name { font-size: 18px !important; line-height: 1.15; margin: 4px 0 2px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.card p { margin: 0 0 6px; font-size: 12px; }
+	.name small { font-size: 14px; }
 	svg { width: 100%; height: 30px; display: block; }
 	path { fill: none; stroke: #bae4bc; stroke-width: 2; vector-effect: non-scaling-stroke; }
 </style>

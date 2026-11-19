@@ -4,7 +4,7 @@
 	// the right. Trend, Vehicle, Compare and Rank render inside it.
 	import { asset } from '$app/paths';
 	import Timeline from './Timeline.svelte';
-	import { loadChart, run, citywideSQL, byGeoSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay } from './data.js';
+	import { loadChart, run, citywideSQL, byGeoSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 
 	/** @type {{ c: any, minMonth: string, maxMonth: string, logo: string, views: any[],
 	 *   go: (v: string) => void, openModal: (t: string) => void, onstate: () => void, children?: any,
@@ -49,12 +49,12 @@
 	$effect(() => {
 		if (!c.pendingId || loading || !names.length) return;
 		const id = c.pendingId.toLowerCase();
-		const hit = names.find((n) => String(n).toLowerCase() === id || String(n).match(/(\d+)$/)?.[1] === id);
+		const hit = names.find((n) => String(n).toLowerCase() === id || (c.geo !== 'intersection' && String(n).match(/(\d+)$/)?.[1] === id));
 		if (hit) c.primary = hit;
 		c.pendingId = '';
 		onstate();
 	});
-	let shown = $derived(term ? names.filter((n) => String(n).toLowerCase().includes(term.toLowerCase())) : names);
+	let shown = $derived(term ? names.filter((n) => String(label(c.geo, n)).toLowerCase().includes(term.toLowerCase())) : names);
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
 	let refValues = $derived(c.reference === 'citywide' ? citywide : borough.filter((d) => d.borough.toLowerCase() === c.reference));
@@ -119,7 +119,7 @@
 				{#each [['primary', c.primary], ['secondary', c.secondary]] as [which, key]}
 					<div class="entity">
 						<i class="key {c.view === 'trend' ? 'line' : 'square'}" style="background:{COLORS[which]}"></i>
-						<h6>{key || `Select a ${typeDisplay(c.geo)}`}</h6>
+						<h6>{label(c.geo, key) || `Select a ${typeDisplay(c.geo)}`}</h6>
 						{#if key}<button class="deselect" aria-label="Remove {key}" onclick={() => { c[which] = ''; onstate(); }}>×</button>{/if}
 					</div>
 				{/each}
@@ -162,7 +162,7 @@
 			<input type="search" placeholder="Search {typeDisplay(c.geo)}s" bind:value={term} />
 			<ul class="list">
 				{#each shown as n}
-					<li><button class:active={n === c.primary || n === c.secondary} onclick={() => toggle(n)}>{n}</button></li>
+					<li><button class:active={n === c.primary || n === c.secondary} onclick={() => toggle(n)}>{label(c.geo, n)}</button></li>
 				{/each}
 			</ul>
 		</div>

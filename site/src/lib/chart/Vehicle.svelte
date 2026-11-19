@@ -6,7 +6,7 @@
 	// held responsible (the *_by<vehicle> blame columns from the nightly job).
 	import { pie, arc, format } from 'd3';
 	import { asset } from '$app/paths';
-	import { byType, fmtMonth, VEHICLES } from './data.js';
+	import { byType, fmtMonth, VEHICLES, label } from './data.js';
 
 	/** @type {{ ctx: any, c: any, slot?: string }} */
 	let { ctx, c, slot = 'main' } = $props();
@@ -34,7 +34,7 @@
 
 	let blocks = $derived((!c.primary && !c.secondary
 		? [['Citywide', ctx.citywide]]
-		: [...(c.primary ? [[c.primary, ctx.primary]] : []), ...(c.secondary ? [[c.secondary, ctx.secondary]] : [])]
+		: [...(c.primary ? [[label(c.geo, c.primary), ctx.primary]] : []), ...(c.secondary ? [[label(c.geo, c.secondary), ctx.secondary]] : [])]
 	).map(([label, rows]) => ({ label, A: sums(rows, 'p1'), B: sums(rows, 'p2') })));
 
 	const pieGen = pie().sort(null).value((d) => d.value);

@@ -5,7 +5,7 @@
 	// circles are deaths. Citywide shows totals only (issue 58 in the original: too many dots).
 	import { format } from 'd3';
 	import { asset } from '$app/paths';
-	import { byType, fmtMonth } from './data.js';
+	import { byType, fmtMonth, label } from './data.js';
 
 	/** @type {{ ctx: any, c: any, slot?: string }} */
 	let { ctx, c, slot = 'main' } = $props();
@@ -39,8 +39,8 @@
 
 	let blocks = $derived([
 		['Citywide', ctx.citywide, false],
-		...(c.primary ? [[c.primary, ctx.primary, true]] : []),
-		...(c.secondary ? [[c.secondary, ctx.secondary, true]] : [])
+		...(c.primary ? [[label(c.geo, c.primary), ctx.primary, true]] : []),
+		...(c.secondary ? [[label(c.geo, c.secondary), ctx.secondary, true]] : [])
 	].map(([label, rows, dots]) => ({ label, dots, A: totals(rows, 'p1'), B: totals(rows, 'p2') })));
 
 	let width = $state(900);

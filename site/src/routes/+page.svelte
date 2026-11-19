@@ -103,9 +103,11 @@
 			view = view0;
 		}
 		let id = q.get('identifier') ?? '';
-		if (id.includes(',')) id = id.split(',')[1].trim(); // chart view links: "Manhattan, 101"
-		const num = id.match(/(\d+)$/);
-		if (num) id = num[1];
+		if (q.get('geo') !== 'intersection') { // intersection keys are "BOROUGH, NAME|id"; keep them whole
+			if (id.includes(',')) id = id.split(',')[1].trim(); // chart view links: "Manhattan, 101"
+			const num = id.match(/(\d+)$/);
+			if (num) id = num[1];
+		}
 		const lat = +q.get('lat'), lng = +q.get('lng'), zoom = +q.get('zoom');
 		return { start: m('startDate'), end: m('endDate'), geo: q.get('geo') ?? 'citywide', id,
 			center: lat && lng ? [lng, lat] : null, zoom: zoom || null };
@@ -198,7 +200,7 @@
 		map.setFilter('area-selected', ['==', ['get', 'identifier'], id || '__none__']);
 		const feat = id && areaFC?.features.find((x) => String(x.properties.identifier) === id);
 		// keep the area clear of the right panel and the bottom stats bar
-		if (feat) map.fitBounds(bbox(feat.geometry), { padding: phone ? 30 : { top: 80, left: 80, right: 330, bottom: 150 }, duration: 600 });
+		if (feat) map.fitBounds(bbox(feat.geometry), { padding: phone ? 30 : { top: 80, left: 80, right: 330, bottom: 150 }, maxZoom: 17, duration: 600 });
 		refresh();
 	}
 

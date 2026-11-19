@@ -14,6 +14,7 @@
 	import ChartView from '#lib/chart/ChartView.svelte';
 	import Trend from '#lib/chart/Trend.svelte';
 	import Rank from '#lib/chart/Rank.svelte';
+	import Compare from '#lib/chart/Compare.svelte';
 	import { addMonths, GEO_LABELS } from '#lib/chart/data.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
@@ -502,6 +503,8 @@
 					<Rank {ctx} {c} slot={ctx.slot} />
 				{:else if ctx.slot === 'main' && c.view === 'trend'}
 					<Trend {ctx} {c} onstate={writeHash} />
+				{:else if ctx.slot === 'main' && c.view === 'compare'}
+					<Compare {ctx} {c} />
 				{:else if ctx.slot === 'main'}
 					<p class="soon">{VIEWS.find(([k]) => k === c.view)?.[1]} is coming next (issues #4–#6).</p>
 				{/if}

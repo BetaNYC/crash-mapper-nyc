@@ -34,7 +34,7 @@
 		<h6>Contributing Factors</h6>
 		<ul class="factors">
 			{#each factors as fx}
-				<li><span class="num">{n(fx.count_factor)}</span><span class="type">{fx.factor}</span></li>
+				<li title="{n(fx.count_factor)} {fx.factor}"><span class="num">{n(fx.count_factor)}</span><span class="type">{fx.factor}</span></li>
 			{/each}
 		</ul>
 	</div>
@@ -58,19 +58,22 @@
 </div>
 
 <style>
-	.bar { display: grid; grid-template-columns: 7fr 3fr 2fr; gap: 0 16px; height: 100%; padding: 6px 14px 6px 12px; }
-	h6 { margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; padding: 2px 0 4px; }
+	/* Text sizes follow the bar's own width (container query units), so every label stays readable
+	   from a 1024px laptop up (Noel's review, 2026-11-19: "Moto…", "Unkn…" were cut off). */
+	.bar { container-type: inline-size; display: grid; grid-template-columns: 7fr 3fr 2fr; gap: 0 16px; height: 100%; padding: 6px 14px 6px 12px; }
+	h6 { margin: 0; font-size: clamp(11px, 1.45cqi, 14px); font-weight: 500; text-transform: uppercase; padding: 2px 0 4px; }
 	.bold { font-weight: 700; }
 	.c7 { display: flex; flex-direction: column; min-width: 0; }
 	.head { display: grid; grid-template-columns: 1fr 1fr; }
 	.counters { display: grid; grid-template-columns: 1fr 1fr; flex: 1; border-top: 1px solid var(--off-white); }
 	.counter:nth-child(2) { border-left: 1px solid var(--off-white); padding-left: 10px; }
 	.counter h6 { padding-top: 4px; }
-	.row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); text-align: center; }
-	.row p { margin: 0; font-size: 13px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	/* each column as wide as its own word, spread evenly: nothing is cut off */
+	.row { display: flex; justify-content: space-around; gap: 4px; text-align: center; }
+	.row p { margin: 0; font-size: clamp(10.5px, 1.4cqi, 13px); line-height: 1.5; white-space: nowrap; }
 	.c3, .c2 { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 	.factors { list-style: none; margin: 0; padding: 0 5px; border: 1px solid var(--off-white); overflow-y: auto; flex: 1; min-height: 0; }
-	.factors li { display: flex; border-bottom: 1px dashed var(--off-white); padding: 2px 0; font-size: 13px; }
+	.factors li { display: flex; border-bottom: 1px dashed var(--off-white); padding: 2px 0; font-size: clamp(10.5px, 1.35cqi, 13px); }
 	.factors li:last-child { border: 0; }
 	.num { flex: 0 0 52px; text-align: right; padding-right: 8px; font-variant-numeric: tabular-nums; }
 	.type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -80,4 +83,11 @@
 	svg { flex: 0 0 auto; margin-top: -24px; }
 	circle { fill: none; stroke: var(--off-white); stroke-width: 1; }
 	text { fill: var(--off-white); font: 11px var(--roboto); }
+	/* narrow bars: give the counters the room; the circle-size key goes, the color key stays */
+	@container (max-width: 1000px) {
+		.bar { grid-template-columns: 7fr 3.2fr 1fr; gap: 0 10px; padding-right: 8px; }
+		.counter:nth-child(2) { padding-left: 6px; }
+		.num { flex-basis: 42px; padding-right: 5px; }
+		svg { display: none; }
+	}
 </style>

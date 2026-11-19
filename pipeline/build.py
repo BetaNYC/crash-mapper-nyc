@@ -334,12 +334,19 @@ def main() -> None:
     bdir.mkdir(exist_ok=True)
     for key, tbl in [("borough", "nyc_borough"), *[(k, v[0]) for k, v in BOUNDARIES.items()]]:
         ident = "borough" if key == "borough" else "identifier"
+        # Neighborhoods carry their borough so the list can tell apart look-alike names
+        # (Bay Terrace, Queens vs Bay Terrace, Staten Island). Placed by a point inside each NTA.
+        boro = ("""(SELECT b.borough FROM nyc_borough b
+                     WHERE ST_Within(ST_PointOnSurface(u.g), b.geom) LIMIT 1)"""
+                if key == "neighborhood" else "NULL")
         rows = con.execute(f"""
-          SELECT CAST({ident} AS VARCHAR) AS id,
-                 ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_Union_Agg(geom), 0.0001))
-          FROM {tbl} GROUP BY 1 ORDER BY 1""").fetchall()
+          WITH u AS (SELECT CAST({ident} AS VARCHAR) AS id, ST_Union_Agg(geom) AS g FROM {tbl} GROUP BY 1)
+          SELECT id, ST_AsGeoJSON(ST_SimplifyPreserveTopology(g, 0.0001)), {boro}
+          FROM u ORDER BY 1""").fetchall()
         fc = {"type": "FeatureCollection", "features": [
-            {"type": "Feature", "properties": {"identifier": i}, "geometry": json.loads(g)} for i, g in rows]}
+            {"type": "Feature",
+             "properties": {"identifier": i, **({"borough": b} if b else {})},
+             "geometry": json.loads(g)} for i, g, b in rows]}
         (bdir / f"{key}.geojson").write_text(json.dumps(fc, separators=(",", ":")))
     rows = con.execute("""
       SELECT CONCAT(UPPER(borough), ', ', name, '|', cartodb_id), ST_AsGeoJSON(geom)

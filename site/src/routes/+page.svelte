@@ -135,7 +135,7 @@
 		if (view !== 'map') q.set('view', view);
 		history.replaceState(null, '', `#/?${q}`);
 	}
-	let status = $state('Loading three years of crashes…');
+	let status = $state('Loading crashes…');
 	let minMonth = $state(''), maxMonth = $state(''), maxDate = $state('');
 	let identifiers = $state(/** @type {{ id: string, label: string }[]} */ ([]));
 	let stats = $state(/** @type {any} */ (null));

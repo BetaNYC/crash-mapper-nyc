@@ -383,6 +383,16 @@
 					showDraw(draft, false);
 					return;
 				}
+				// Picking an area comes first (#27): with a boundary type chosen, a click on any area other
+				// than the one already picked picks it, even over a crash dot. Inside the picked area,
+				// a dot opens its crashes and an empty spot unpicks the area, as before.
+				const area = map.getLayer('area-fill') ? map.queryRenderedFeatures(e.point, { layers: ['area-fill'] })[0] : null;
+				const id = area ? String(area.properties.identifier) : '';
+				if (area && id !== f.identifier) {
+					crash = null;
+					setArea(f.geo, id);
+					return;
+				}
 				const groups = groupsAt(e.point, phone ? 12 : 3);
 				if (groups) {
 					if (phone) crash = groups;
@@ -391,11 +401,7 @@
 					return;
 				}
 				crash = null;
-				const area = map.queryRenderedFeatures(e.point, { layers: ['area-fill'] })[0];
-				if (area) {
-					const id = String(area.properties.identifier);
-					setArea(f.geo, f.identifier === id ? '' : id);
-				}
+				if (area) setArea(f.geo, '');
 			});
 			map.on('dblclick', (e) => { if (drawing) { e.preventDefault(); finishDrawing(); } });
 			map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });

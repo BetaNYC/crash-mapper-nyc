@@ -111,6 +111,33 @@ export function matches(geo, key, term) {
 	return new RegExp(`(^|[^a-z0-9])${esc}`).test(searchText(geo, key));
 }
 
+// Street words as the intersection names write them (BLVD, AVE, E 138 ST), so "Bruckner
+// Boulevard" and "East 138th" find them. Applied to both the name and what was typed.
+const STREET_WORDS = { avenue: 'ave', street: 'st', boulevard: 'blvd', parkway: 'pkwy', road: 'rd', place: 'pl',
+	east: 'e', west: 'w', north: 'n', south: 's', and: '&' };
+const norm = (s) => String(s).toLowerCase()
+	.replace(/\b(\d+)(st|nd|rd|th)\b/g, '$1')
+	.replace(/\b[a-z]+\b/g, (w) => STREET_WORDS[w] ?? w);
+
+/**
+ * The map's area lists (#66). 2: what was typed appears as written ("queens blvd" in
+ * "QUEENS BLVD & 63 DR"); 1: every word typed starts a word somewhere ("bruckner longwood");
+ * 0: no match. The list shows the best rank found, so "Queens Blvd" is not drowned by every
+ * Queens intersection on some other boulevard.
+ */
+export function listMatches(geo, id, shown, term) {
+	const typed = String(term).toLowerCase().split(/\s+/).filter(Boolean);
+	if (!typed.length) return 1;
+	const text = norm(`${shown} | ${searchText(geo, id)}`);
+	const pat = (t) => {
+		const w = norm(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		// "1st" means the number 1, not 10 or 114; a bare "11" still finds 114 as you type.
+		return `${w}${/^\d+(st|nd|rd|th)$/.test(t) ? '(?![0-9])' : ''}`;
+	};
+	if (new RegExp(`(^|[^a-z0-9])${typed.map(pat).join(' ')}`).test(text)) return 2;
+	return typed.every((t) => new RegExp(`(^|[^a-z0-9])${pat(t)}`).test(text)) ? 1 : 0;
+}
+
 /**
  * The two picks after a click on `key` (#48). Clicking a picked area removes it; with both picks
  * full, a third area replaces the second (it used to do nothing).

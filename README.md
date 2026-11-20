@@ -59,7 +59,8 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   range, so adding history shows up in every view with no code change.
 - Intersection: the 500 intersections with the most crashes that injured or killed someone,
   2024-11-01 to 2026-10-31, picked by `pipeline/pick_intersections.py` with the original method
-  (#63) from NYC Planning's LION street map (`fetch_intersections.py`, #62). Written to
+  (#63) from NYC Planning's LION street map (`fetch_intersections.py`, #62), with twin corners
+  (less than 50 ft apart) merged into one place first. Written to
   `data/reference/boundaries_wkb/nyc_highcrash_intersections.csv` (+ `.json`: window, sources,
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
   `data/validation/intersections-2026-11.md` compares the two.
@@ -152,6 +153,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
 - `pipeline/pick_intersections.py`: the 500 most dangerous intersections, with the original
   method (crashes with an injury or death in 24 full months, inside each circle; top 500).
+  Twin corners (less than 50 ft apart, one real crossing) are merged into one place first, so
+  one crossing takes one spot; the rule is written at the top of the script.
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/validate.py`: compares with the live CARTO table.
 - `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.

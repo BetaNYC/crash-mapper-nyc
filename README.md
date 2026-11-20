@@ -53,8 +53,8 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   (`data/reference/`). Swapping in City sources comes later.
 - Basemap is OpenFreeMap "positron" (free, open). A self-hosted Protomaps basemap comes later.
 - All of crashmapper.org's pages are built (epic #1): Map, Trend, Vehicle, Compare, Rank, About,
-  Help, Disclaimer, Copyright, Share, Intersection and Custom Area. The chart pages are
-  desktop-only, as in the original; phones keep the map and a simple Trend.
+  Help, Disclaimer, Copyright, Share, Intersection and Custom Area. The original's chart pages
+  were desktop-only; here phones get the same chart pages too (#30, below).
 - The charts hold only the months we hold (now from November 2023). They read the data's own
   range, so adding history shows up in every view with no code change.
 - Intersection uses CHEKPEDS's `nyc_highcrash_intersections` (500 circles), copied from CARTO.
@@ -71,7 +71,14 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   (`people/noel/work/2026-11-18-crash-mapper-mobile-templates.html` in the BetaNYC workspace):
   full-screen map, menu behind a button, Map Options in a bottom sheet with folded sections,
   a stats bar that opens the full stats, a card when you tap a dot (taps look 12px around the
-  finger), and Trend in one column. Checked at 320, 375 and 1400px: no sideways scroll at 320.
+  finger). Checked at 320, 375 and 1400px: no sideways scroll at 320.
+- **Chart pages on phones** (#30, 2026-11-20; Noel picked "the same pages"): Trend, Vehicle,
+  Compare and Rank are the desktop pages in one column, with the phone app bar and menu on top
+  and Chart Options in a slide-up sheet like Map Options (`src/lib/Sheet.svelte`, shared by
+  both). A chart link shared from a desktop opens the same chart and areas on a phone. Vehicle
+  stacks Period A over Period B; Compare keeps them side by side. The date strip labels every
+  second or third year when narrow. Checked at 390×844, 360×740 and 900px wide. Before this,
+  phones showed a blank map for Vehicle, Compare and Rank, and a simpler Trend.
 - **Colors** now come from the original app's `scss/_variables.scss` on desktop and phone.
 - **Address search** (desktop panel and phone sheet): type "250 Broadway". It reads the City's
   address file (PAD 26c, normalized by NYC Planning) in the browser; no geocoding service is

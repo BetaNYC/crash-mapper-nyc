@@ -54,7 +54,8 @@
 	{@const y = scaleLinear().domain([0, yMax]).nice().range([ih, 0])}
 	{@const y2 = scaleLinear().domain([0, y2Max]).nice().range([ih, 0])}
 	{@const ln = (yy) => line().x((d) => x(d.year_month) ?? 0).y((d) => yy(d.count)).curve(curveMonotoneX)}
-	{@const step = Math.max(1, Math.ceil(S.reference.length / 12))}
+	{@const step = Math.max(1, Math.ceil(S.reference.length / Math.max(2, Math.min(12, Math.floor(iw / 70)))))}
+	<!-- step: at most 12 month labels, fewer when the chart is narrow (phones, #30), so they never overlap -->
 	<div class="title">
 		<span>
 			<h6>{title}</h6>
@@ -119,9 +120,9 @@
 
 <style>
 	.trend { height: 100%; overflow-y: auto; overflow-x: hidden; padding: 10px 0; }
-	.title { display: flex; justify-content: space-between; align-items: flex-start; padding: 6px 20px 4px; gap: 10px; }
+	.title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; padding: 6px 20px 4px; gap: 6px 10px; }
 	.title h6 { margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; }
-	.controls { display: flex; gap: 16px; align-items: center; }
+	.controls { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 	.controls label { font-size: 12px; font-weight: 500; display: flex; gap: 6px; align-items: center; }
 	select { height: 25px; background: var(--off-white); color: var(--marine-light); border: 0; font: 500 12px var(--roboto); }
 	.warning { margin: 4px 20px; padding: 6px 10px; background: var(--off-white); color: var(--marine); font-size: 13px; display: inline-block; }
@@ -134,4 +135,9 @@
 	.tip { fill: #2b2b2b; opacity: .92; }
 	.tip-t { font: 12px var(--roboto); fill: var(--off-white); }
 	.overlay { fill: transparent; }
+	@media (max-width: 767px) {
+		.trend { padding-bottom: 90px; }
+		.title { padding: 6px 14px 4px; }
+		select { height: 36px; }
+	}
 </style>

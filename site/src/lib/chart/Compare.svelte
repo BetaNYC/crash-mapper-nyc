@@ -45,7 +45,7 @@
 	].map(([label, rows, dots]) => ({ label, dots, A: totals(rows, 'p1'), B: totals(rows, 'p2') })));
 
 	let width = $state(900);
-	let colW = $derived(Math.max(200, (width - 60) / 2 - 10));
+	let colW = $derived(Math.max(100, (width - 60) / 2 - 10)); // two columns on phones too (#30)
 	let mismatch = $derived(monthsDiff(c.p1start, c.p1end) !== monthsDiff(c.p2start, c.p2end) || c.p1start.slice(5) !== c.p2start.slice(5));
 </script>
 
@@ -65,7 +65,7 @@
 
 {#if slot === 'legend'}
 	<!-- CompareLegend.jsx -->
-	<svg class="clegend" width="470" height="34" aria-label="Legend: filled circles are deaths, open circles are injuries">
+	<svg class="clegend" viewBox="0 0 470 34" aria-label="Legend: filled circles are deaths, open circles are injuries">
 		{#each ['fatality', 'injury'] as harm, r}
 			{#each ['pedestrian', 'cyclist', 'motorist'] as t, i}
 				<g transform="translate({7 + i * 150},{8 + r * 17})">
@@ -118,6 +118,7 @@
 {/if}
 
 <style>
+	.clegend { width: 100%; max-width: 470px; height: auto; display: block; }
 	.clegend text { font: 11px var(--roboto); fill: var(--off-white); text-transform: capitalize; }
 	.compare { height: 100%; overflow-y: auto; padding: 10px 20px 30px; }
 	.row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
@@ -127,7 +128,7 @@
 	.head span { text-transform: none; font-weight: 400; }
 	.warn { color: var(--yellow-orange); text-transform: none !important; }
 	.title { margin: 14px 0 6px; font-size: 20px; font-weight: 400; }
-	.sums { display: flex; gap: 30px; }
+	.sums { display: flex; flex-wrap: wrap; gap: 0 30px; }
 	.sums h6 { margin: 0 0 8px; font-size: 16px; font-weight: 500; }
 	.pct { font-size: 12px; font-weight: 400; opacity: .9; }
 	.chart { min-width: 0; padding: 4px 0; }
@@ -135,4 +136,15 @@
 	.icon { width: 35px; height: 35px; flex: 0 0 35px; }
 	.top h6 { margin: 0; font-size: 13px; font-weight: 400; text-transform: capitalize; }
 	svg { display: block; margin-top: 6px; }
+	@media (max-width: 767px) {
+		.compare { padding: 10px 14px 90px; }
+		.row { gap: 12px; }
+		.head h5, .title { font-size: 17px; }
+		.head h6 { font-size: 12px; }
+		.sums { gap: 0 14px; }
+		.sums h6 { font-size: 14px; }
+		.top { gap: 6px; }
+		.icon { width: 28px; height: 28px; flex-basis: 28px; }
+		.top h6 { font-size: 12px; }
+	}
 </style>

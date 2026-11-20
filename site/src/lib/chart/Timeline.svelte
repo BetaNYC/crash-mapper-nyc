@@ -43,7 +43,13 @@
 		if (drag) onchange();
 		drag = null;
 	}
-	let years = $derived(months.map((m, i) => [m, i]).filter(([m]) => m.endsWith('-01') || m === minMonth));
+	// Narrow screens (phones, #30): label every second or third year so the years never overlap,
+	// shorten "Period A" to "A" on a brush too small for the word, and widen the drag handles.
+	let every = $derived(Math.max(1, Math.ceil(34 / (step * 12))));
+	// the first month gets a label only when it has room before the first January
+	let years = $derived(months.map((m, i) => [m, i]).filter(([m]) => (m.endsWith('-01') && +m.slice(0, 4) % every === 0)
+		|| (m === minMonth && !m.endsWith('-01') && months.findIndex((x) => x.endsWith('-01')) * step >= 34)));
+	let hw = $derived(width < 600 ? 16 : 8);
 </script>
 
 <div class="timeline">
@@ -67,9 +73,9 @@
 					<g class="brush">
 						<rect class="sel" {x} y="0" width={w} height={H} role="slider" tabindex="0" aria-label={label}
 							aria-valuetext="{c[`${p}start`]} to {c[`${p}end`]}" onpointerdown={(e) => down(e, p, 'move')} />
-						<text class="label" x={x + w / 2} y={H / 2 + 5}>{label}</text>
-						<rect class="handle" x={x - 4} y="0" width="8" height={H} onpointerdown={(e) => down(e, p, 'start')} role="presentation" />
-						<rect class="handle" x={x + w - 4} y="0" width="8" height={H} onpointerdown={(e) => down(e, p, 'end')} role="presentation" />
+						<text class="label" x={x + w / 2} y={H / 2 + 5}>{w < 80 ? label.slice(-1) : label}</text>
+						<rect class="handle" x={x - hw / 2} y="0" width={hw} height={H} onpointerdown={(e) => down(e, p, 'start')} role="presentation" />
+						<rect class="handle" x={x + w - hw / 2} y="0" width={hw} height={H} onpointerdown={(e) => down(e, p, 'end')} role="presentation" />
 					</g>
 				{/each}
 			</svg>

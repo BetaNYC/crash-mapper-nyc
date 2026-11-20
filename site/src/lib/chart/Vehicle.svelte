@@ -66,7 +66,7 @@
 	{@const tot = data.reduce((s, d) => s + d.value, 0)}
 	<div class="pie">
 		<div class="total" style:background={PERSON_COLOR[p]}>{Math.round(tot)}</div>
-		<svg width={R * 2} height={R * 2} aria-label="{p} {dmg} by vehicle type">
+		<svg class="piesvg" width={R * 2} height={R * 2} viewBox="0 0 {R * 2} {R * 2}" aria-label="{p} {dmg} by vehicle type">
 			<g transform="translate({R},{R})">
 				{#if tot}
 					{#each pieGen(data) as a, i}
@@ -104,14 +104,15 @@
 			<h6 class="title">{b.label}</h6>
 			{#each [['injured', 'Injuries'], ['killed', 'Deaths']] as [dmg, word]}
 				{@const max = Math.max(total(b.A, dmg), total(b.B, dmg)) || 1}
-				<div class="row">
-					{#each ['A', 'B'] as P}<div class="sums"><h6>{word}</h6><h5>( {fmtN(total(b[P], dmg))} )</h5></div>{/each}
-				</div>
+				<!-- one cell per period, so phones can stack Period A over Period B (#30) -->
 				<div class="row">
 					{#each ['A', 'B'] as P}
-						<div class="wrapper">
-							{@render bar(b[P], dmg, total(b[P], dmg) / max)}
-							{#each ['motorist', 'cyclist', 'pedestrian'] as person}{@render pieFor(b[P], person, dmg)}{/each}
+						<div class="cell">
+							<div class="sums"><h6>{word}</h6><h5>( {fmtN(total(b[P], dmg))} )</h5><span class="ptag">Period {P}</span></div>
+							<div class="wrapper">
+								{@render bar(b[P], dmg, total(b[P], dmg) / max)}
+								{#each ['motorist', 'cyclist', 'pedestrian'] as person}{@render pieFor(b[P], person, dmg)}{/each}
+							</div>
 						</div>
 					{/each}
 				</div>
@@ -143,4 +144,17 @@
 	.vicon { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #9e9e9e; display: flex; align-items: center; justify-content: center; }
 	.vicon img { width: 23px; }
 	.vicon.other { background: #898989; color: #3d3d3d; font-size: 10px; }
+	.cell { min-width: 0; }
+	.ptag { display: none; }
+	.piesvg { width: 100%; max-width: 100px; height: auto; }
+	@media (max-width: 767px) {
+		.vehicle { padding: 10px 14px 90px; }
+		.row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+		.head h5 { font-size: 17px; }
+		.ptag { display: inline; margin-left: auto; font-size: 11px; font-weight: 500; opacity: .85; }
+		.wrapper { gap: 12px; margin: 8px 0 18px; }
+		.vlegend { gap: 6px; flex-wrap: wrap; }
+		.vicon { width: 26px; height: 26px; }
+		.vicon img { width: 19px; }
+	}
 </style>

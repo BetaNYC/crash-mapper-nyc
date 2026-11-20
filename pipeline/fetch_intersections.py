@@ -19,19 +19,27 @@ What counts as an intersection (codes from DCP's lion_metadata.pdf, 26D)
   A LION node where two or more differently named streets meet, counting only segments that are
     - a street: FeatureTyp 0 street, 6 private street, C CCO street (privately owned, public use);
     - built: Status 2 constructed;
-    - a roadway: RW_TYPE 1 street, 2 highway, 3 bridge, 4 tunnel, 9 ramp, plus "faux" segments
-      (SegmentTyp F, RW_TYPE 12) that join a side street to a divided street's centerline;
+    - a roadway people can also walk along or cross: RW_TYPE 1 street, 3 bridge, 4 tunnel, plus
+      "faux" segments (SegmentTyp F, RW_TYPE 12) that join a side street to a divided street's
+      centerline; not RW_TYPE 2 highway or 9 ramp, not SegmentTyp E entrance/exit ramp, and not
+      NonPed V ("vehicle-only, inaccessible to pedestrians"), which also catches the faux pieces
+      and service ramps that join highways;
     - in the generic view: RB_Layer G or B, so a divided street is one line and its crossing one
       node, not up to four;
     - named;
     - not a bike or walking path. LION files the paths on bridges as bridge pieces (FeatureTyp 0,
       RW_TYPE 3, e.g. "WILLIAMSBURG BR BIKE AND PED PTH"), and its codes cannot tell them from the
-      roadway, so these are dropped by name: BIKE, PED or PEDESTRIAN, ending in PATH or PTH.
+      roadway, so these are dropped by name: BIKE, PED or PEDESTRIAN, ending in PATH, PTH, OVPS
+      or OVERPASS (pedestrian overpasses).
   Left out: railroads, shorelines, boundaries, paper (unbuilt) and demapped streets, alleys,
   walking paths, boardwalks, step streets, driveways, ferry routes, the separate carriageways of
   divided streets, and nodes where a street only bends or changes nothing but its piece (one name).
-  Kept: highways and ramps, because CHEKPEDS's 500 include ramp corners
-  ("188 ST & GRAND CENTRAL PKWY WB EN 188 ST", "BELT PARKWAY EXIT 7 SOUTH WB & CONEY ISLAND AVE").
+  Also left out: highways, ramps and other vehicle-only roads. With them kept (first draft of #62),
+  one interchange filled several of the top places, because its ramp corners sit a few feet
+  apart and count the same crashes ("CROSS ISLAND PARKWAY & HEMPSTEAD AVENUE" and two ramp
+  corners, all 58 crashes, ranks 1-3), and the top 500 shared 247 places with CHEKPEDS's 500
+  instead of 309. Highway service roads at street level (RW_TYPE 1, open to people walking,
+  e.g. "3 AVENUE & CROSS BRONX EXPRESSWAY") are streets and stay.
 
 Names are LION's own street names, joined with " & " in alphabetical order
 ("BRUCKNER BOULEVARD & LONGWOOD AVENUE"). CHEKPEDS's names used short forms
@@ -76,15 +84,17 @@ USER_AGENT = "BetaNYC-crash-mapper/0.1 (+https://github.com/BetaNYC/crash-mapper
 RADIUS_FT = 90  # the original circles: 89.7 ft measured on CHEKPEDS's 500, 90 by design
 CARTO_CORNERS = 40202  # rows in CHEKPEDS's nyc_intersections (GreenInfo's ETL README)
 
-SEGMENT_COLUMNS = ["Street", "FeatureTyp", "Status", "RW_TYPE", "SegmentTyp", "RB_Layer",
+SEGMENT_COLUMNS = ["Street", "FeatureTyp", "Status", "RW_TYPE", "SegmentTyp", "RB_Layer", "NonPed",
                    "NodeIDFrom", "NodeIDTo", "LBoro", "RBoro"]
 STREET_FILTER = """
       trim(FeatureTyp) IN ('0', '6', 'C')
   AND trim(Status) = '2'
-  AND (trim(RW_TYPE) IN ('1', '2', '3', '4', '9') OR (trim(SegmentTyp) = 'F' AND trim(RW_TYPE) = '12'))
+  AND (trim(RW_TYPE) IN ('1', '3', '4') OR (trim(SegmentTyp) = 'F' AND trim(RW_TYPE) = '12'))
+  AND trim(SegmentTyp) <> 'E'
+  AND trim(coalesce(NonPed, '')) <> 'V'
   AND trim(RB_Layer) IN ('G', 'B')
   AND trim(coalesce(Street, '')) <> ''
-  AND NOT regexp_matches(upper(trim(Street)), '\\b(BIKE|PED|PEDESTRIAN)\\b.* (PATH|PTH)$')"""
+  AND NOT regexp_matches(upper(trim(Street)), '\\b(BIKE|PED|PEDESTRIAN)\\b.* (PATH|PTH|OVPS|OVERPASS)$')"""
 
 
 def download(release: str) -> pathlib.Path:
@@ -156,12 +166,11 @@ def compare(con: duckdb.DuckDBPyConnection) -> dict:
       SELECT o.name AS old_name, o.borough, n.name AS new_name, n.ft
       FROM old o, LATERAL (
         SELECT i.name, ST_Distance(o.g, ST_Point(i.x, i.y)) AS ft FROM intersections i
-        WHERE i.x BETWEEN ST_X(o.g) - 200 AND ST_X(o.g) + 200 AND i.y BETWEEN ST_Y(o.g) - 200 AND ST_Y(o.g) + 200
         ORDER BY ft LIMIT 1) n""")
     total, within5, within50, within90, median, worst = con.execute("""
       SELECT (SELECT count(*) FROM old), count(*) FILTER (WHERE ft <= 5), count(*) FILTER (WHERE ft <= 50),
              count(*) FILTER (WHERE ft <= 90), round(median(ft), 1), round(max(ft), 1) FROM near""").fetchone()
-    farthest = con.execute("SELECT old_name, borough, new_name, round(ft, 1) FROM near ORDER BY ft DESC LIMIT 6").fetchall()
+    farthest = con.execute("SELECT old_name, borough, new_name, round(ft, 1) FROM near WHERE ft > 50 ORDER BY ft DESC").fetchall()
     return {"old_500": total, "within_5_ft": within5, "within_50_ft": within50, "within_90_ft": within90,
             "median_ft": median, "max_ft": worst,
             "farthest": [dict(zip(["old_name", "borough", "nearest_new_name", "ft"], r)) for r in farthest]}

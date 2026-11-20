@@ -104,8 +104,9 @@
 		const m = (k) => (/^\d{4}-\d{2}$/.test(q.get(k) ?? '') ? q.get(k) : '');
 		const view0 = q.get('view') ?? new URLSearchParams(location.search).get('view');
 		if (view0 && CHART_VIEWS.includes(view0)) {
-			// a chart view link (ours, or vis.crashmapper.org's ?view=...)
-			readChart(new URLSearchParams(location.search.length > 1 ? location.search : location.hash.replace(/^#\/?\??/, '')));
+			// a chart view link: ours (in the hash), or vis.crashmapper.org's (?view=... in the query string).
+			// Read the one the view came from, so a tag such as ?utm_source=... cannot replace the hash (#52).
+			readChart(q.get('view') ? q : new URLSearchParams(location.search));
 			view = view0;
 		}
 		let id = q.get('identifier') ?? '';

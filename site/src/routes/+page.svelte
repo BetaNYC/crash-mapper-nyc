@@ -13,6 +13,7 @@
 	import NavExtras from '#lib/NavExtras.svelte';
 	import { areaLabel } from '#lib/areas.js';
 	import Modal from '#lib/Modal.svelte';
+	import Sheet from '#lib/Sheet.svelte';
 	import ChartView from '#lib/chart/ChartView.svelte';
 	import Trend from '#lib/chart/Trend.svelte';
 	import Rank from '#lib/chart/Rank.svelte';
@@ -141,7 +142,6 @@
 	let identifiers = $state(/** @type {{ id: string, label: string }[]} */ ([]));
 	let stats = $state(/** @type {any} */ (null));
 	let factors = $state(/** @type {any[]} */ ([]));
-	let trend = $state(/** @type {any[]} */ ([]));
 	let picked = $state(/** @type {any} */ (null));
 	let crash = $state(/** @type {any[] | null} */ (null)); // tapped spot: every crash group there, phone card
 	let view = $state('map');
@@ -173,10 +173,8 @@
 		const p = params();
 		await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
 		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
-		const [rows, st, fx, tr] = await Promise.all([
-			query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p)), query(S.trendSQL(p))
-		]);
-		stats = st[0]; factors = fx; trend = tr;
+		const [rows, st, fx] = await Promise.all([query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p))]);
+		stats = st[0]; factors = fx;
 		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('crashes')).setData({
 			type: 'FeatureCollection',
 			features: rows.map((r) => ({
@@ -437,7 +435,6 @@
 		});
 	});
 
-	let trendMax = $derived(Math.max(1, ...trend.map((t) => t.total_crashes)));
 	let note = $derived(`${status} · ${ms} ms in your browser, no server`);
 </script>
 
@@ -447,11 +444,12 @@
 	<div class="map" bind:this={mapEl}></div>
 
 	{#if phone}
-		<header class="appbar">
+		<!-- on the chart pages the chart's own app bar takes over (#30) -->
+		{#if view === 'map'}<header class="appbar">
 			<button class="iconbtn menu-btn" aria-label="Menu" aria-expanded={menuOpen} onclick={() => (menuOpen = true)}>☰</button>
 			<img class="logo" src={LOGO} alt="CHEKPEDS logo" />
 			<h1 class="apptitle">NYC Crash Mapper</h1>
-		</header>
+		</header>{/if}
 	{:else}
 		<!-- Desktop: the original layout (nyc-crash-mapper scss/_variables.scss): header over the map,
 		     Map Options down the right (300px), stats along the bottom (120px). -->
@@ -521,26 +519,20 @@
 	{/if}
 
 	{#if phone && (sheetOpen || statsOpen || menuOpen)}
-		<button class="scrim" aria-label="Close" onclick={() => { sheetOpen = statsOpen = menuOpen = false; }}></button>
+		<button class="scrim" class:over={menuOpen} aria-label="Close" onclick={() => { sheetOpen = statsOpen = menuOpen = false; }}></button>
 	{/if}
 
 	{#if phone && sheetOpen}
-		<section class="sheet" aria-label="Map Options">
-			<div class="grab"></div>
-			<div class="sheet-head"><h2>Map Options</h2><button class="iconbtn light" aria-label="Close" onclick={() => (sheetOpen = false)}>✕</button></div>
-			<div class="sheet-body">
-				<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
-					onchange={refresh} onarea={pickArea} {onpick} ondownload={download} />
-			</div>
-		</section>
+		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
+			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
+				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} />
+		</Sheet>
 	{/if}
 
 	{#if phone && statsOpen && stats}
-		<section class="sheet" aria-label="Stats">
-			<div class="grab"></div>
-			<div class="sheet-head"><h2>Stats</h2><button class="iconbtn light" aria-label="Close" onclick={() => (statsOpen = false)}>✕</button></div>
-			<div class="sheet-body"><Stats {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} {note} /></div>
-		</section>
+		<Sheet title="Stats" onclose={() => (statsOpen = false)}>
+			<Stats {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} {note} />
+		</Sheet>
 	{/if}
 
 	{#if phone && menuOpen}
@@ -563,8 +555,11 @@
 		</nav>
 	{/if}
 
-	{#if !phone && CHART_VIEWS.includes(view)}
-		<ChartView {c} {minMonth} {maxMonth} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}
+	<!-- The same chart pages on phones and desktops (#30): on a phone, Chart Options is a slide-up
+	     sheet like Map Options, so a shared chart link opens the same chart and areas anywhere. -->
+	{#if CHART_VIEWS.includes(view)}
+		<ChartView {c} {minMonth} {maxMonth} {phone} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}
+			onmenu={() => (menuOpen = true)}
 			ondraw={() => { go('map'); startDrawing(); }}>
 			{#snippet chart(ctx)}
 				{#if c.view === 'rank'}
@@ -578,28 +573,6 @@
 				{/if}
 			{/snippet}
 		</ChartView>
-	{/if}
-	{#if phone && view === 'trend'}
-		<section class="trend">
-			<h5>Trend</h5>
-			<h6>Crashes per month · same filters as the map</h6>
-			{#if phone}<button class="fbtn" onclick={() => (sheetOpen = true)}>Map Options</button>{/if}
-			<svg viewBox="0 0 {Math.max(trend.length, 1) * 20} 200" preserveAspectRatio="none" role="img" aria-label="Crashes per month">
-				{#each trend as t, i}
-					<rect x={i * 20 + 2} y={200 - (t.total_crashes / trendMax) * 190} width="16" height={(t.total_crashes / trendMax) * 190} fill="#fd8d3c"><title>{t.year}-{String(t.month).padStart(2, '0')}: {n(t.total_crashes)}</title></rect>
-				{/each}
-			</svg>
-			<div class="tablewrap">
-				<table>
-					<thead><tr><th>Month</th><th>Crashes</th><th>Injured</th><th>Killed</th><th>Ped inj.</th><th>Ped killed</th><th>Cyc inj.</th><th>Cyc killed</th></tr></thead>
-					<tbody>
-						{#each [...trend].reverse() as t}
-							<tr><td>{t.year}-{String(t.month).padStart(2, '0')}</td><td>{n(t.total_crashes)}</td><td>{n(t.persons_injured)}</td><td>{n(t.persons_killed)}</td><td>{n(t.pedestrian_injured)}</td><td>{n(t.pedestrian_killed)}</td><td>{n(t.cyclist_injured)}</td><td>{n(t.cyclist_killed)}</td></tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		</section>
 	{/if}
 	{#if modal}<Modal type={modal} minDate={minMonth} onclose={() => (modal = '')} />{/if}
 </div>
@@ -666,18 +639,9 @@
 	:global(.pop p) { margin: 0 0 4px; font-size: 11px; }
 	:global(.pop .grp + .grp) { border-top: 1px solid var(--off-white); margin-top: 6px; padding-top: 6px; }
 
-	/* trend: sits over the map, between the header and the panels */
-	.trend { position: absolute; z-index: 4; top: 110px; left: 70px; right: 320px; bottom: 140px; background: var(--ui-grey); padding: 14px 16px; overflow: auto; }
-	.trend h5 { font-size: 22px; font-weight: 400; }
-	.trend h6 { font-size: 13px; font-weight: 500; text-transform: uppercase; margin: 4px 0 10px; }
-	.trend svg { width: 100%; height: 200px; background: rgba(255, 255, 255, .06); display: block; }
-	.tablewrap { overflow-x: auto; }
-	.trend table { border-collapse: collapse; font-size: 12.5px; width: 100%; margin-top: 10px; }
-	.trend td, .trend th { border-bottom: 1px solid #666; padding: 4px 6px; text-align: right; white-space: nowrap; }
 	.iconbtn { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border: 0; background: transparent;
 		border-radius: 6px; color: var(--marine); font-size: 22px; padding: 0; cursor: pointer; }
 	.iconbtn.light { color: var(--off-white); font-size: 18px; }
-	.fbtn { min-height: 44px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light); font: 500 14px var(--roboto); padding: 0 14px; cursor: pointer; margin-bottom: 10px; }
 
 
 	/* ===== phone (approved mockups 2026-11-18) ===== */
@@ -699,13 +663,9 @@
 	.t3 { font-size: 12.5px; opacity: .9; }
 	.chev { width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid #777; border-radius: 22px; display: grid; place-items: center; font-size: 14px; }
 	.scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); z-index: 7; border: 0; padding: 0; }
-	.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; z-index: 9; background: var(--ui-grey); border-radius: 16px 16px 0 0;
-		display: flex; flex-direction: column; box-shadow: 0 -4px 14px rgba(0, 0, 0, .35); }
-	.grab { width: 40px; height: 5px; border-radius: 3px; background: #888; margin: 8px auto 2px; flex: 0 0 auto; }
-	.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 16px; min-height: 48px; border-bottom: 1px solid var(--off-white); }
-	.sheet-head h2 { font-size: 15px; font-weight: 500; text-transform: uppercase; }
-	.sheet-body { overflow-y: auto; overflow-x: hidden; padding: 0 16px 24px; }
-	.drawer { position: absolute; top: 0; bottom: 0; left: 0; width: min(280px, 84%); background: #fafafa; z-index: 8; box-shadow: 2px 0 12px rgba(0, 0, 0, .4); }
+	/* the menu opens over the chart pages too (z-index 10) */
+	.scrim.over { z-index: 11; }
+	.drawer { position: absolute; top: 0; bottom: 0; left: 0; width: min(280px, 84%); background: #fafafa; z-index: 12; box-shadow: 2px 0 12px rgba(0, 0, 0, .4); }
 	.dhead { height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid #ddd; }
 	.drawer ul { list-style: none; margin: 0; padding: 8px 0; }
 	.drawer li button { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 52px; padding: 0 20px; border: 0;
@@ -721,5 +681,4 @@
 	.crash-card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 8px 10px 0; font-size: 14px; }
 	.crash-card dt { text-transform: uppercase; font-size: 11.5px; opacity: .8; align-self: center; }
 	.crash-card dd { margin: 0; font-weight: 500; }
-	.phone .trend { top: 56px; left: 0; right: 0; bottom: 0; padding: 12px 14px 40px; background: var(--grey); }
 </style>

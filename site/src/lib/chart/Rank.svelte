@@ -115,4 +115,12 @@
 	.name small { font-size: 14px; }
 	svg { width: 100%; height: 30px; display: block; }
 	path { fill: none; stroke: #bae4bc; stroke-width: 2; vector-effect: non-scaling-stroke; }
+	@media (max-width: 767px) {
+		.copy { padding: 6px 14px 0; max-height: 72px; flex: 0 0 auto; }
+		.copy p { font-size: 12.5px; }
+		.dates-sort { padding: 6px 14px 0; height: auto; flex-wrap: wrap; gap: 6px 10px; }
+		.dates-sort > h6 { font-size: 13px; }
+		.btns button { height: 32px; line-height: 32px; width: 60px; }
+		.cards { padding: 12px 14px 90px; }
+	}
 </style>

@@ -1,7 +1,7 @@
 // Unit tests for the SQL builders' pure helpers. Run: npm test (node's own test runner).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayRange, dateWhere, typeWhere } from '../src/lib/sql.js';
+import { dayRange, dateWhere, typeWhere, areaWhere } from '../src/lib/sql.js';
 
 test('dayRange: whole months as days, capped at the newest crash', () => {
 	assert.deepEqual(dayRange('2026-10', '2026-10', '2026-11-16'), ['2026-10-01', '2026-10-31']);
@@ -19,4 +19,10 @@ test('dateWhere: inclusive year-month bounds', () => {
 test('typeWhere: all six types on means any injury or death', () => {
 	const all = { injury: { cyclist: true, motorist: true, pedestrian: true }, fatality: { cyclist: true, motorist: true, pedestrian: true }, noInjuryFatality: false };
 	assert.equal(typeWhere(all), 'AND (number_of_persons_injured > 0 OR number_of_persons_killed > 0)');
+});
+
+test('areaWhere: an intersection matches every crash inside its circle, even one in two circles (#63)', () => {
+	const key = 'BRONX, BRUCKNER BLVD & LONGWOOD AVE|17';
+	assert.equal(areaWhere('intersection', key), `AND list_contains(intersections, '${key}')`);
+	assert.equal(areaWhere('intersection', "QUEENS, 101 AVE & O'CONNOR ST|3"), "AND list_contains(intersections, 'QUEENS, 101 AVE & O''CONNOR ST|3')");
 });

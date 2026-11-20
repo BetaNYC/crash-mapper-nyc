@@ -5,7 +5,7 @@
 	// the right. Trend, Vehicle, Compare and Rank render inside it.
 	import { asset } from '$app/paths';
 	import Timeline from './Timeline.svelte';
-	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { loadChart, loadChartIx, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 	import { canonicalKey, matches, nextPicks, selectPrompt, typeName } from './names.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
@@ -34,6 +34,7 @@
 		const mine = ++seq;
 		loading = true;
 		await loadChart(asset('/data/chart.parquet'));
+		if (c.geo === 'intersection') await loadChartIx(asset('/data/chart_ix.parquet'));
 		const v = $state.snapshot(c.filterVehicle);
 		const lngLats = $state.snapshot(c.lngLats);
 		const [e, cw, b, cu] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v)),

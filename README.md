@@ -145,9 +145,13 @@ Data files the pipeline writes for them (`site/static/data/`):
   pages loads every year.
 - `chart.parquet` (9 MB): monthly sums per area, with the vehicle flags and the `*_by<vehicle>`
   blame columns.
+- `chart_ix.parquet` (0.5 MB): the same monthly sums for the 500 intersections, one row per crash
+  and circle, so a crash inside two overlapping circles counts for both, as on the original and in
+  the list. Kept apart so it never counts twice in any other area. Loaded only for Intersection.
 - `blame.parquet` (10 MB): the blame columns per crash, for a drawn Custom Area.
-- Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only;
-  `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
+- Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only:
+  `intersection` (the first circle) and `intersections` (every circle it is in, which the map's
+  filter uses). `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
 
 Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS).
 

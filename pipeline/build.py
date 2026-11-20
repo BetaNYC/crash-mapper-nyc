@@ -278,13 +278,21 @@ def main() -> None:
     # small circles) on every query. We do the join once here and keep the result for the web
     # files only, so crashes_all_prod_v2.parquet keeps exactly the CARTO columns.
     # Key as the original's: "BOROUGH, NAME|cartodb_id" (map filterByAreaSQL, chart sqlIntersection).
+    # A crash inside two overlapping circles counts for both, as on the original and in the list
+    # pick_intersections.py builds (#63). crash_ix_all has one row per crash and circle; crash_ix one
+    # row per crash, with every circle it is in (`intersections`) for the map's filter.
+    con.execute("""
+      CREATE TABLE crash_ix_all AS
+      SELECT c.cartodb_id, i.cartodb_id AS ix_id,
+             CONCAT(UPPER(i.borough), ', ', i.name, '|', i.cartodb_id) AS intersection
+      FROM crashes_all_prod_v2 c JOIN nyc_highcrash_intersections i ON ST_Within(c.the_geom, i.geom)""")
     con.execute("""
       CREATE TABLE crash_ix AS
-      SELECT c.cartodb_id,
-             arg_min(CONCAT(UPPER(i.borough), ', ', i.name, '|', i.cartodb_id), i.cartodb_id) AS intersection
-      FROM crashes_all_prod_v2 c JOIN nyc_highcrash_intersections i ON ST_Within(c.the_geom, i.geom)
-      GROUP BY c.cartodb_id""")
-    print(f"crashes inside a high-crash intersection: {con.execute('SELECT count(*) FROM crash_ix').fetchone()[0]:,}")
+      SELECT cartodb_id, arg_min(intersection, ix_id) AS intersection,
+             list(intersection ORDER BY ix_id) AS intersections
+      FROM crash_ix_all GROUP BY cartodb_id""")
+    n_ix, n_pairs = con.execute('SELECT (SELECT count(*) FROM crash_ix), (SELECT count(*) FROM crash_ix_all)').fetchone()
+    print(f"crashes inside a high-crash intersection: {n_ix:,} ({n_pairs - n_ix:,} also inside a second circle)")
 
     # ---- what the browser needs: same names, no geometry blobs (lat/lng are enough)
     SITE.mkdir(parents=True, exist_ok=True)
@@ -307,7 +315,7 @@ def main() -> None:
     years = [r[0] for r in con.execute("SELECT DISTINCT year FROM crashes_all_prod_v2 ORDER BY 1").fetchall()]
     for y in years:
         con.execute(
-            f"COPY (SELECT {', '.join(web_cols)}, ix.intersection FROM crashes_all_prod_v2 "
+            f"COPY (SELECT {', '.join(web_cols)}, ix.intersection, ix.intersections FROM crashes_all_prod_v2 "
             f"LEFT JOIN crash_ix ix USING (cartodb_id) WHERE year = {y} ORDER BY month) TO '{web / f'{y}.parquet'}' "
             "(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"
         )
@@ -324,17 +332,29 @@ def main() -> None:
               "number_of_cyclist_injured", "number_of_cyclist_killed",
               "number_of_motorist_injured", "number_of_motorist_killed"]
     keys = ["year", "month", "borough", "city_council", "community_board", "neighborhood",
-            "nypd_precinct", "senate", "assembly", "ix.intersection", "(the_geom IS NOT NULL) AS has_geom",
+            "nypd_precinct", "senate", "assembly", "(the_geom IS NOT NULL) AS has_geom",
             *[f"hasvehicle_{k}" for k in VEHICLES]]
     chart = SITE / "chart.parquet"
     con.execute(
         f"""COPY (SELECT {', '.join(keys)}, COUNT(*) AS crashes,
               {', '.join(f'SUM({c})::INTEGER AS {c}' for c in counts)},
               {', '.join(f'SUM({c})::DOUBLE AS {c}' for c in blame)}
-            FROM crashes_all_prod_v2 LEFT JOIN crash_ix ix USING (cartodb_id) GROUP BY ALL ORDER BY year, month)
+            FROM crashes_all_prod_v2 GROUP BY ALL ORDER BY year, month)
         TO '{chart}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"""
     )
     print(f"wrote {chart} ({chart.stat().st_size / 1e6:.1f} MB)")
+    # The intersections apart: one row per crash and circle, so a crash in two circles counts for
+    # both. Kept out of chart.parquet, where it would count twice in every other area's totals.
+    chart_ix = SITE / "chart_ix.parquet"
+    con.execute(
+        f"""COPY (SELECT year, month, ix.intersection, TRUE AS has_geom, {', '.join(f'hasvehicle_{k}' for k in VEHICLES)},
+              COUNT(*) AS crashes,
+              {', '.join(f'SUM({c})::INTEGER AS {c}' for c in counts)},
+              {', '.join(f'SUM({c})::DOUBLE AS {c}' for c in blame)}
+            FROM crashes_all_prod_v2 JOIN crash_ix_all ix USING (cartodb_id) GROUP BY ALL ORDER BY year, month)
+        TO '{chart_ix}' (FORMAT parquet, COMPRESSION zstd)"""
+    )
+    print(f"wrote {chart_ix} ({chart_ix.stat().st_size / 1e6:.2f} MB)")
 
     # ---- blame columns per crash, for a drawn Custom Area in the Vehicle view. The browser never
     # loads this whole; it reads only the rows of the crashes inside the drawn area.

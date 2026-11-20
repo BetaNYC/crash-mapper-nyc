@@ -1,0 +1,35 @@
+{
+ "what": "The 500 intersections with the most crashes that injured or killed someone, 2024-11-01 to 2026-10-31",
+ "method": "GreenInfo's ETL (update_intersections_crashcount, refresh_intersections_highestcrashes.py): crashes with number_of_persons_injured > 0 or number_of_persons_killed > 0 inside each 90-foot circle; a crash inside two circles counts for both; top 500 by count",
+ "tie_rule": "more people injured or killed in the window first, then the lower LION node ID",
+ "window_start": "2024-11-01",
+ "window_end": "2026-10-31",
+ "months": 24,
+ "crash_data_through": "2026-11-15",
+ "crashcount_range": [
+  11,
+  44
+ ],
+ "tied_at_cutoff": {
+  "crashcount": 11,
+  "kept": 49,
+  "of": 105
+ },
+ "circles": "45,473 intersections from LION 26D",
+ "lion_release": "26D",
+ "built": "2026-11-20",
+ "rebuild": "every two years (#64)",
+ "sources": [
+  {
+   "name": "Motor Vehicle Collisions - Crashes (h9gi-nx95)",
+   "publisher": "NYPD, on NYC Open Data",
+   "url": "https://data.cityofnewyork.us/d/h9gi-nx95"
+  },
+  {
+   "name": "LION single-line street base map, release 26D",
+   "publisher": "NYC Department of City Planning",
+   "url": "https://www.nyc.gov/content/planning/pages/resources/datasets/lion"
+  }
+ ],
+ "modified": "Modified by BetaNYC: built from the sources above; not an official City list."
+}

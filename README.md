@@ -57,7 +57,12 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   desktop-only, as in the original; phones keep the map and a simple Trend.
 - The charts hold only the months we hold (now from November 2023). They read the data's own
   range, so adding history shows up in every view with no code change.
-- Intersection uses CHEKPEDS's `nyc_highcrash_intersections` (500 circles), copied from CARTO.
+- Intersection: the 500 intersections with the most crashes that injured or killed someone,
+  2024-11-01 to 2026-10-31, picked by `pipeline/pick_intersections.py` with the original method
+  (#63) from NYC Planning's LION street map (`fetch_intersections.py`, #62). Written to
+  `data/reference/boundaries_wkb/nyc_highcrash_intersections.csv` (+ `.json`: window, sources,
+  tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
+  `data/validation/intersections-2026-11.md` compares the two.
 - The original's funder logos are shown as text only.
 - Changed from the original after Noel's review (2026-11-19, #19): Share, Disclaimer and
   Copyright moved from the foot of Map Options into the top menu (About ▾, Help, Share), and
@@ -92,6 +97,7 @@ uv run pipeline/fetch_pad.py                            # City address file; 709
 uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
 uv run pipeline/fetch_intersections.py --compare        # street corners from LION; 46 MB download, once per release
+uv run pipeline/pick_intersections.py --compare         # the top 500 (rerun build.py after); every two years, #64
 cd site && npm install && npm run build && npx vite preview --port 4317
 ```
 
@@ -144,6 +150,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/fetch_intersections.py`: a 90-foot circle at every street intersection (45,473 in
   LION 26D), from NYC Planning's LION street map (#62). What counts as an intersection, and what
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
+- `pipeline/pick_intersections.py`: the 500 most dangerous intersections, with the original
+  method (crashes with an injury or death in 24 full months, inside each circle; top 500).
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/validate.py`: compares with the live CARTO table.
 - `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.

@@ -618,11 +618,16 @@
 	.logo { width: 33px; height: 33px; flex: 0 0 33px; display: block; }
 	.logo-link { display: block; line-height: 0; }
 	.header-title { font-size: clamp(16px, 1.9vw, 26px); font-weight: 400; color: var(--marine-light); text-transform: uppercase; white-space: nowrap; }
-	.menu { --menu-pad: clamp(4px, .7vw, 10px); display: flex; list-style: none; margin: 0 0 0 6px; padding: 0; gap: clamp(0px, .5vw, 10px); }
+	.menu { --menu-pad: clamp(4px, .7vw, 10px); flex: 0 0 auto; display: flex; list-style: none; margin: 0 0 0 6px; padding: 0; gap: clamp(0px, .5vw, 10px); }
 	.menu button { border: 0; background: none; padding: 0 var(--menu-pad); font: 400 14px var(--roboto); color: var(--marine-light); cursor: pointer; }
 	.menu button:hover:not(:disabled) { color: var(--marine); }
 	.menu button.active { font-weight: 700; }
 	.menu button:disabled { cursor: not-allowed; opacity: .55; }
+	/* Narrow desktop windows: the title words give way so the menu fits in the header box (#44).
+	   The logo stays, and screen readers still get the title. */
+	@media (max-width: 1180px) {
+		.app-header .header-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	}
 	.zoom-controls { position: absolute; z-index: 4; left: 10px; top: 66px; width: 30px; display: flex; flex-direction: column; }
 	.zoom-controls button { width: 30px; height: 35px; padding: 0; border: 1px solid var(--marine-light); background: var(--off-white);
 		color: var(--marine-light); font-size: 20px; line-height: 25px; cursor: pointer; }
@@ -637,10 +642,11 @@
 	.map-options > summary::-webkit-details-marker { display: none; }
 	.map-options > summary::after { content: '+'; font-size: 18px; line-height: 14px; }
 	.map-options[open] > summary::after { content: '–'; }
-	.map-options .scroll { overflow-y: auto; overflow-x: hidden; height: calc(100% - 30px); }
+	.map-options .scroll { overflow-y: auto; overflow-x: hidden; height: calc(100% - 30px); max-height: calc(100vh - 52px); padding-bottom: 16px; }
 	.app-stats-legend { left: 0; bottom: 0; width: calc(100vw - 300px); height: 120px; }
 	.loading { margin: 12px; }
-	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 121px; left: 200px; right: 310px; margin: 0; font-size: 11px; color: var(--marine-light); }
+	/* its own line above the map credits, which sit bottom left (#45) */
+	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 156px; left: 10px; right: 310px; margin: 0; font-size: 11px; color: var(--marine-light); }
 	.speed { position: absolute; z-index: 2; bottom: 121px; right: 310px; margin: 0; font-size: 10px; color: #777; display: none; }
 	:global(.maplibregl-ctrl-bottom-right) { right: auto; left: 0; bottom: 116px; }
 	.app:not(.phone) :global(.maplibregl-ctrl-attrib) { background: transparent; }

@@ -102,7 +102,7 @@
 	.btns button { height: 20px; line-height: 20px; width: 75px; text-align: center; border: 0; border-radius: 4px; background: var(--off-white);
 		color: var(--marine-light); font: 500 11px var(--roboto); cursor: pointer; }
 	.btns button.active { background: var(--yellow-orange); color: var(--marine); }
-	.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 15px 20px 20px; }
+	.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(170px, calc(25% - 10px)), 1fr)); /* 4 across, fewer when narrow (#46) */ gap: 10px; padding: 15px 20px 20px; }
 	.card { display: block; text-align: left; background: none; border: 2px solid #989898; padding: 10px 10px 5px; cursor: pointer;
 		font-family: var(--roboto); color: #ddd; height: auto; line-height: 1.3; min-width: 0; }
 	.card:hover { background: #2d2d2d; }

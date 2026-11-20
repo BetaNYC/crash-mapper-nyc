@@ -6,7 +6,7 @@
 	import { asset } from '$app/paths';
 	import Timeline from './Timeline.svelte';
 	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
-	import { canonicalKey, matches, selectPrompt, typeName } from './names.js';
+	import { canonicalKey, matches, nextPicks, selectPrompt, typeName } from './names.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
 	import { loadYears, yearsBetween } from '../db.js';
@@ -87,11 +87,8 @@
 
 	/** toggleEntity, rule for rule */
 	function toggle(key) {
-		const { primary, secondary } = c;
-		if (!primary && key !== secondary) c.primary = key;
-		if (primary && key === primary) c.primary = '';
-		if (primary && !secondary && key !== primary) c.secondary = key;
-		if (secondary && key === secondary) c.secondary = '';
+		// CHANGED (#48): with two areas picked, a third replaces the second instead of doing nothing.
+		Object.assign(c, nextPicks(c.primary, c.secondary, key));
 		onstate();
 	}
 	function setGeo(g) {
@@ -181,6 +178,7 @@
 		</details>
 		<div class="areas">
 			<h6 class="sec">Select Areas (Up to Two)</h6>
+			{#if c.primary && c.secondary}<p class="pick-note">Picking another area replaces {label(c.geo, c.secondary)}.</p>{/if}
 			<input type="search" placeholder="Search {typeName(c.geo, true)}" bind:value={term} />
 			<ul class="list">
 				{#each shown as n}
@@ -239,6 +237,7 @@
 	select { height: 25px; background: var(--off-white); color: var(--marine-light); border: 0; font: 500 12px var(--roboto); padding: 0 4px; width: 135px; }
 	.areas { display: flex; flex-direction: column; min-height: 220px; flex: 1; }
 	.sec { text-transform: uppercase; font-weight: 500; font-size: 14px; margin: 14px 0 10px; }
+	.pick-note { font-size: 13px; margin: -4px 0 8px; opacity: 0.85; }
 	input[type='search'] { height: 25px; border: 0; background: var(--off-white); color: #333; padding: 0 10px; font: 13px var(--roboto); margin-right: 10px; }
 	.list { overflow-y: auto; flex: 1; margin-top: 10px; padding-bottom: 20px; }
 	.list li { margin: 0 10px 5px 0; }

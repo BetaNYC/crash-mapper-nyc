@@ -110,3 +110,15 @@ export function matches(geo, key, term) {
 	const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	return new RegExp(`(^|[^a-z0-9])${esc}`).test(searchText(geo, key));
 }
+
+/**
+ * The two picks after a click on `key` (#48). Clicking a picked area removes it; with both picks
+ * full, a third area replaces the second (it used to do nothing).
+ * @returns {{ primary: string, secondary: string }}
+ */
+export function nextPicks(primary, secondary, key) {
+	if (key === primary) return { primary: '', secondary };
+	if (key === secondary) return { primary, secondary: '' };
+	if (!primary) return { primary: key, secondary };
+	return { primary, secondary: key };
+}

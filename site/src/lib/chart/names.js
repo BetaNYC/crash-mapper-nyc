@@ -58,3 +58,55 @@ export function label(geo, key) {
 	if (geo === 'nypd_precinct' && n) return `Precinct ${n} (${precinctBorough(+n)})`;
 	return s;
 }
+
+const TYPE = {
+	borough: ['borough', 'boroughs'], community_board: ['community board', 'community boards'],
+	city_council: ['City Council district', 'City Council districts'], assembly: ['Assembly district', 'Assembly districts'],
+	senate: ['State Senate district', 'State Senate districts'], neighborhood: ['neighborhood', 'neighborhoods'],
+	nypd_precinct: ['NYPD precinct', 'NYPD precincts'], intersection: ['intersection', 'intersections']
+};
+/** "community board" / "community boards", for prompts and the search box. */
+export const typeName = (geo, plural = false) =>
+	(TYPE[geo] ?? [geo.replace(/_/g, ' '), `${geo.replace(/_/g, ' ')}s`])[plural ? 1 : 0];
+/** "Select a community board", "Select an intersection". */
+export const selectPrompt = (geo) => {
+	const t = typeName(geo);
+	return `Select ${/^([aeiou]|NYPD)/i.test(t) ? 'an' : 'a'} ${t}`;
+};
+
+const BORO_CODE = { Manhattan: 'mn', Bronx: 'bx', Brooklyn: 'bk', Queens: 'qn', 'Staten Island': 'si' };
+const ordinal = (n) => {
+	const k = +n % 100;
+	return `${n}${k >= 11 && k <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[+n % 10] ?? 'th')}`;
+};
+
+/**
+ * Everything a person might type for an area (#50), lower case: its label, its full name and the
+ * usual short forms ("District 22", "CD22", "AD 36", "SD 12", "114th Precinct", "Queens CB 1",
+ * "QN1"). Parts are joined with " | " so a search cannot match across two of them.
+ */
+export function searchText(geo, key) {
+	const s = String(key);
+	// An intersection's key ends in "|<id>"; that number is not something to search on.
+	const out = geo === 'intersection' ? [label(geo, key)] : [label(geo, key), s];
+	const n = s.match(/(\d+)$/)?.[1];
+	if (n && geo === 'city_council') out.push(`district ${n}`, `council district ${n}`, `cd${n}`, `cd ${n}`);
+	if (n && geo === 'assembly') out.push(`ad${n}`, `ad ${n}`, `assembly ${n}`);
+	if (n && geo === 'senate') out.push(`sd${n}`, `sd ${n}`, `senate ${n}`, `state senate ${n}`);
+	if (n && geo === 'nypd_precinct') out.push(`${ordinal(n)} precinct`, `${ordinal(n)}`, `pct ${n}`, `${n} pct`);
+	if (n && geo === 'community_board' && +n.slice(1) <= 18) {
+		const b = BORO_NAME[+n[0]], k = +n.slice(1), c = BORO_CODE[b];
+		out.push(`${b} cb ${k}`, `${b} cb${k}`, `${b} community board ${k}`, `${c}${k}`, `${c} ${k}`);
+	}
+	if (geo === 'borough') out.push(BORO_CODE[s] ?? '', s === 'Bronx' ? 'the bronx' : '');
+	return out.filter(Boolean).join(' | ').toLowerCase();
+}
+
+/** Does the search term start a word in the area's searchText? ("1st precinct" finds the 1st,
+ * not the 41st; "401" finds board 401.) */
+export function matches(geo, key, term) {
+	const t = term.trim().toLowerCase();
+	if (!t) return true;
+	const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return new RegExp(`(^|[^a-z0-9])${esc}`).test(searchText(geo, key));
+}

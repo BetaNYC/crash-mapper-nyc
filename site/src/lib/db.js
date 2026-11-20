@@ -31,6 +31,19 @@ export function connect(dataDir = '/data/') {
 	return ready;
 }
 
+/**
+ * Download a whole Parquet file and hand DuckDB the bytes. GitHub Pages sends .parquet files
+ * gzip-compressed, so its Content-Length is the compressed size; DuckDB's HTTP reader trusts that
+ * size and reads the footer from the wrong place ("too small to be a Parquet file"), which broke
+ * the chart pages' custom area (all years at once). fetch() undoes the gzip, so the bytes are right.
+ * Used for files that are loaded into a table whole anyway.
+ */
+async function registerWhole(name, path) {
+	const res = await fetch(new URL(path, location.href).href);
+	if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+	await dbRef.registerFileBuffer(name, new Uint8Array(await res.arrayBuffer()));
+}
+
 // The crashes come one file per year (data/crashes/2012.parquet ...), about 4-10 MB each. Each
 // year is loaded into memory the first time the date filter reaches it; after that every filter
 // change is a local query. The full history (2012 on) is ~100 MB, too much to load up front.
@@ -45,13 +58,14 @@ export function loadYears(dataDir, years) {
 		if (!todo.length) return;
 		const conn = await connect(dataDir);
 		const names = [];
-		for (const y of todo) {
+		await Promise.all(todo.map(async (y) => {
 			const name = `crashes-${y}.parquet`;
-			await dbRef.registerFileURL(name, new URL(`${dataDir}crashes/${y}.parquet`, location.href).href, duckdb.DuckDBDataProtocol.HTTP, false);
+			await registerWhole(name, `${dataDir}crashes/${y}.parquet`);
 			names.push(`'${name}'`);
-		}
+		}));
 		const src = `SELECT * FROM read_parquet([${names.join(',')}])`;
 		await conn.query(loaded.size ? `INSERT INTO crashes_all_prod_v2 ${src}` : `CREATE TABLE crashes_all_prod_v2 AS ${src}`);
+		for (const n of names) await dbRef.dropFile(n.slice(1, -1)); // the table holds the rows now
 		for (const y of todo) loaded.add(y);
 		version++;
 	});
@@ -85,6 +99,7 @@ export async function query(sql) {
 /** Load another Parquet file from the site into its own table (e.g. chart.parquet for the charts). */
 export async function registerExtra(name, path, table) {
 	const conn = await connect();
-	await dbRef.registerFileURL(name, new URL(path, location.href).href, duckdb.DuckDBDataProtocol.HTTP, false);
+	await registerWhole(name, path);
 	await conn.query(`CREATE TABLE IF NOT EXISTS ${table} AS SELECT * FROM '${name}'`);
+	await dbRef.dropFile(name);
 }

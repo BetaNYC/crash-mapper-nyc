@@ -59,7 +59,7 @@
 	<div class="title">
 		<span>
 			<h6>{title}</h6>
-			<h6>{fmtMonth(S.a)} — {fmtMonth(S.b)} ({monthsDiff(S.a, S.b)} {monthsDiff(S.a, S.b) > 1 ? 'months' : 'month'})</h6>
+			<h6>{fmtMonth(S.a)} — {fmtMonth(S.b)} ({monthsDiff(S.a, S.b) + 1} {monthsDiff(S.a, S.b) > 0 ? 'months' : 'month'})</h6>
 		</span>
 		{#if p === 'p1'}
 			<span class="controls">

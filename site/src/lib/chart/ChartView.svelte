@@ -8,7 +8,7 @@
 	import { asset } from '$app/paths';
 	import Sheet from '../Sheet.svelte';
 	import Timeline from './Timeline.svelte';
-	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 	import { canonicalKey, matches, nextPicks, selectPrompt, typeName } from './names.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
@@ -108,8 +108,8 @@
 	<details open={!phone}>
 		<summary>Filter By Crash Type</summary>
 		<div class="cols">
-			<ul>{#each ['cyclist', 'motorist', 'pedestrian'] as t}<li><button class:active={c.filterType.fatality[t]} onclick={() => flip('fatality', t)}>{t} Fatality</button></li>{/each}</ul>
-			<ul>{#each ['cyclist', 'motorist', 'pedestrian'] as t}<li><button class:active={c.filterType.injury[t]} onclick={() => flip('injury', t)}>{t} Injury</button></li>{/each}</ul>
+			<ul>{#each TYPES as t}<li><button class:active={c.filterType.fatality[t]} onclick={() => flip('fatality', t)}>{t} Fatality</button></li>{/each}</ul>
+			<ul>{#each TYPES as t}<li><button class:active={c.filterType.injury[t]} onclick={() => flip('injury', t)}>{t} Injury</button></li>{/each}</ul>
 		</div>
 	</details>
 	<details open={!phone}>

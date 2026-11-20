@@ -6,19 +6,20 @@
 Made by `pipeline/pick_intersections.py --compare`.
 
 
-- Ours: crashes that injured or killed someone, 2024-11-01 to 2026-10-31, in 90-ft circles around 45,473 intersections from LION 26D. Counts 44 down to 11. Tie at the cutoff: 49 of 105 intersections with 11 crashes kept (more people injured or killed in the window first, then the lower LION node ID).
+- Ours: crashes that injured or killed someone, 2024-11-01 to 2026-10-31, in 90-ft circles around 45,473 intersections from LION 26D. Counts 44 down to 11. Tie at the cutoff: 67 of 103 intersections with 11 crashes kept (more people injured or killed in the window first, then the lower LION node ID).
+- Twin corners: 1785 corners less than 50 ft apart were merged into 856 places before ranking (797 of them pairs), so one crossing takes one spot. 17 of the 500 are merged places; a crash inside two of a place's circles counts once.
 - CHEKPEDS's: `nyc_highcrash_intersections` as copied from CARTO. Their counts run 51 down to 11, from whenever GreenInfo last refreshed the list (the date is not recorded). "Now" below is our count for their own circle in our window.
 
-**Overlap: 313 of 500 of CHEKPEDS's circles are in our 500** (their center within 90 ft of one of our 500 corners; 297 distinct corners). 203 of ours are new.
+**Overlap: 319 of 500 of CHEKPEDS's circles are in our 500** (their center within 90 ft of one of our 500 corners; 296 distinct corners). 204 of ours are new.
 
 By borough (theirs / ours):
 
 | borough | theirs | ours |
 |---|---|---|
-| Bronx | 78 | 98 |
+| Bronx | 78 | 97 |
 | Brooklyn | 212 | 197 |
 | Manhattan | 79 | 76 |
-| Queens | 114 | 111 |
+| Queens | 114 | 112 |
 | Staten Island | 17 | 18 |
 
 ### Top 10, ours
@@ -30,11 +31,11 @@ By borough (theirs / ours):
 | 3 | BRUCKNER BOULEVARD & EAST 138 STREET | Bronx | 40 |
 | 4 | MEEKER AVENUE & METROPOLITAN AVENUE & RODNEY STREET | Brooklyn | 40 |
 | 5 | BUFFALO AVENUE & EASTERN PARKWAY | Brooklyn | 39 |
-| 6 | EASTERN PARKWAY & PORTAL STREET | Brooklyn | 39 |
-| 7 | ATLANTIC AVENUE & PENNSYLVANIA AVENUE | Brooklyn | 36 |
-| 8 | BRUCKNER BOULEVARD & EAST TREMONT AVENUE | Bronx | 33 |
-| 9 | ROCKAWAY PARKWAY & SHORE PARKWAY | Brooklyn | 33 |
-| 10 | JAMAICA AVENUE & PENNSYLVANIA AVENUE | Brooklyn | 32 |
+| 6 | ATLANTIC AVENUE & PENNSYLVANIA AVENUE | Brooklyn | 36 |
+| 7 | BRUCKNER BOULEVARD & EAST TREMONT AVENUE | Bronx | 33 |
+| 8 | ROCKAWAY PARKWAY & SHORE PARKWAY | Brooklyn | 33 |
+| 9 | JAMAICA AVENUE & PENNSYLVANIA AVENUE | Brooklyn | 32 |
+| 10 | KENT AVENUE & WILLIAMSBURG ST EAST | Brooklyn | 32 |
 
 ### Top 10, CHEKPEDS's
 
@@ -57,36 +58,36 @@ By borough (theirs / ours):
 |---|---|---|---|---|
 | E FORDHAM RD & SOUTHERN BLVD | Bronx | 27 | 22 | - |
 | E GUN HILL RD & NEWELL ST | Bronx | 24 | 21 | - |
-| ASTORIA BLVD N & STEINWAY ST | Queens | 20 | 11 | 550 |
-| EASTERN PKWY & TROY AVE | Brooklyn | 20 | 8 | 918 |
+| ASTORIA BLVD N & STEINWAY ST | Queens | 20 | 11 | 530 |
+| EASTERN PKWY & TROY AVE | Brooklyn | 20 | 8 | 885 |
 | 188 ST & GRAND CENTRAL PKWY WB EN 188 ST | Queens | 19 | 22 | - |
-| DELANCEY ST & ESSEX ST | Manhattan | 19 | 10 | 634 |
-| E 183 ST & GRAND CONCOURSE | Bronx | 19 | 10 | 628 |
+| E 183 ST & GRAND CONCOURSE | Bronx | 19 | 10 | 605 |
+| DELANCEY ST & ESSEX ST | Manhattan | 19 | 10 | 611 |
 | CLINTON ST & DELANCEY ST | Manhattan | 18 | 16 | - |
-| BAISLEY BLVD & ROCKAWAY BLVD | Queens | 17 | 10 | 623 |
-| ATLANTIC AVE & KINGSTON AVE | Brooklyn | 17 | 10 | 668 |
-| BOWERY & DELANCEY ST | Manhattan | 17 | 9 | 735 |
-| BOWERY & KENMARE ST | Manhattan | 17 | 9 | 735 |
-| NORTHERN BLVD & PARSONS BLVD | Queens | 17 | 8 | 1038 |
-| CROSS BAY BLVD & N CONDUIT AVE | Queens | 16 | 10 | 574 |
-| 30 AVE & 31 ST | Queens | 16 | 9 | 863 |
+| BAISLEY BLVD & ROCKAWAY BLVD | Queens | 17 | 10 | 600 |
+| ATLANTIC AVE & KINGSTON AVE | Brooklyn | 17 | 10 | 644 |
+| BOWERY & DELANCEY ST | Manhattan | 17 | 9 | 709 |
+| BOWERY & KENMARE ST | Manhattan | 17 | 9 | 709 |
+| NORTHERN BLVD & PARSONS BLVD | Queens | 17 | 8 | 1003 |
+| CROSS BAY BLVD & N CONDUIT AVE | Queens | 16 | 10 | 554 |
+| 30 AVE & 31 ST | Queens | 16 | 9 | 833 |
 
 ### Biggest additions: our highest-ranked that were not in theirs
 
 | rank | intersection | borough | crashes |
 |---|---|---|---|
-| 6 | EASTERN PARKWAY & PORTAL STREET | Brooklyn | 39 |
-| 13 | CHURCH AVENUE & OCEAN PARKWAY | Brooklyn | 32 |
-| 16 | JAMAICA AVENUE & JERICHO TURNPIKE | Queens | 30 |
-| 21 | BORDEN AVENUE & VAN DAM STREET | Queens | 28 |
-| 22 | 3 AVENUE & CROSS BRONX EXPRESSWAY | Bronx | 27 |
-| 29 | 20 AVENUE & WHITESTONE EXPRESSWAY | Queens | 25 |
-| 39 | CLEARVIEW EXPRESSWAY & NORTHERN BOULEVARD | Queens | 24 |
-| 46 | 168 STREET & GRAND CENTRAL PARKWAY | Queens | 23 |
-| 52 | HORACE HARDING EXPRESSWAY & SPRINGFIELD BOULEVARD | Queens | 22 |
-| 53 | FLATBUSH AVENUE EXTENSION & TILLARY STREET | Brooklyn | 22 |
-| 72 | EAST 149 STREET & EXTERIOR STREET | Bronx | 20 |
-| 74 | APOLLO STREET & MEEKER AVENUE & VANDERVOORT AVENUE | Brooklyn | 20 |
-| 86 | EAST 177 STREET & GRAND CONCOURSE | Bronx | 19 |
-| 88 | 164 STREET & GRAND CENTRAL PARKWAY | Queens | 19 |
-| 90 | EAST BURNSIDE AVENUE & GRAND CONCOURSE | Bronx | 19 |
+| 11 | CHURCH AVENUE & OCEAN PARKWAY | Brooklyn | 32 |
+| 14 | JAMAICA AVENUE & JERICHO TURNPIKE | Queens | 30 |
+| 19 | BORDEN AVENUE & VAN DAM STREET | Queens | 28 |
+| 20 | 3 AVENUE & CROSS BRONX EXPRESSWAY | Bronx | 27 |
+| 27 | 20 AVENUE & WHITESTONE EXPRESSWAY | Queens | 25 |
+| 36 | CLEARVIEW EXPRESSWAY & NORTHERN BOULEVARD | Queens | 24 |
+| 43 | 168 STREET & GRAND CENTRAL PARKWAY | Queens | 23 |
+| 49 | HORACE HARDING EXPRESSWAY & SPRINGFIELD BOULEVARD | Queens | 22 |
+| 50 | FLATBUSH AVENUE EXTENSION & TILLARY STREET | Brooklyn | 22 |
+| 70 | APOLLO STREET & MEEKER AVENUE & VANDERVOORT AVENUE | Brooklyn | 20 |
+| 81 | EAST 177 STREET & GRAND CONCOURSE | Bronx | 19 |
+| 83 | 164 STREET & GRAND CENTRAL PARKWAY | Queens | 19 |
+| 85 | EAST BURNSIDE AVENUE & GRAND CONCOURSE | Bronx | 19 |
+| 89 | HARLEM RIVER DRIVE & WEST 155 STREET | Manhattan | 19 |
+| 92 | GRAND CENTRAL PARKWAY & MAIN STREET | Queens | 19 |

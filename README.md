@@ -121,6 +121,15 @@ site; it is never committed.
 (a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
 day: remove the tag in `site/src/app.html` and add the domain.
 
+**Every two years, the top 500 intersections are rebuilt** (`.github/workflows/rebuild-intersections.yml`,
+#64). It checks on the 2nd of each month and acts only when the list in
+`data/reference/boundaries_wkb/nyc_highcrash_intersections.json` is 24 months old or more (or when run
+by hand with "force"). It takes the newest LION release from NYC Planning, reads crashes from this
+site's own published files (not from NYC Open Data), picks the new 500, and opens a pull request with
+a report: the new window, how many changed, the top 10 before and after. A person merges it, and the
+epic (#61) gets a dated comment. A pull request opened by a workflow does not start "PR check", so
+run that by hand on the branch before merging.
+
 ## Chart pages (Trend, Vehicle, Compare, Rank)
 
 Ported from [GreenInfo-Network/nyc-crash-mapper-chart-view](https://github.com/GreenInfo-Network/nyc-crash-mapper-chart-view)
@@ -152,6 +161,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
 - `pipeline/pick_intersections.py`: the 500 most dangerous intersections, with the original
   method (crashes with an injury or death in 24 full months, inside each circle; top 500).
+- `.github/workflows/rebuild-intersections.yml`: the every-two-years rebuild of the 500 (#64).
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/validate.py`: compares with the live CARTO table.
 - `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.

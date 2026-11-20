@@ -122,8 +122,10 @@
 		try { lngLats = JSON.parse(decodeURIComponent(q.get('lngLats') ?? '[]')); } catch {}
 		if (Array.isArray(lngLats) && lngLats.length > 2) f.lngLats = lngLats;
 		const lat = +q.get('lat'), lng = +q.get('lng'), zoom = +q.get('zoom');
+		// a tilted or turned map keeps its tilt and turn in the link (#36: 3D chips)
+		const pitch = Math.min(Math.max(+q.get('pitch') || 0, 0), 60), bearing = +q.get('bearing') || 0;
 		return { start: m('startDate'), end: m('endDate'), geo: q.get('geo') ?? 'citywide', id,
-			center: lat && lng ? [lng, lat] : null, zoom: zoom || null, parking: parking0 };
+			center: lat && lng ? [lng, lat] : null, zoom: zoom || null, pitch, bearing, parking: parking0 };
 	}
 
 	function writeHash() {
@@ -137,6 +139,9 @@
 		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(f.filterType[g][t]));
 		for (const v of VEH_KEYS) q.set(`v${v}`, String(f.filterVehicle[v]));
 		if (pk.on) q.set('parking', 'true'); // #36
+		// tilt and turn only when used, so a flat map's link stays as it was
+		if (Math.round(map.getPitch())) q.set('pitch', String(Math.round(map.getPitch())));
+		if (Math.round(map.getBearing())) q.set('bearing', String(Math.round(map.getBearing())));
 		if (view !== 'map') q.set('view', view);
 		history.replaceState(null, '', `#/?${q}`);
 	}
@@ -206,7 +211,11 @@
 	let pkCache = { key: '', total: 0, gridMax: /** @type {Record<number, number>} */ ({}) };
 	let pkRows = /** @type {any[]} */ ([]); // the spots drawn as stacks; a chip's `k` is its place here
 	const PK_STACKS = Array.from({ length: P.STACK_CAP }, (_, i) => `pk-stack-${i}`);
-	const PK_LAYERS = ['pk-circles', 'pk-circles-label', ...PK_STACKS, 'pk-stack-label'];
+	// Tilted map: the same stacks as 3D discs (one fill-extrusion layer) with the total above.
+	const PK_3D = ['pk-discs', 'pk-col-label'];
+	const PK_LAYERS = ['pk-circles', 'pk-circles-label', ...PK_STACKS, 'pk-stack-label', ...PK_3D];
+	let pkView = 'flat'; // 'flat' or '3d', from the map's tilt (P.chipView)
+	let pkDiscZoom = -1; // the zoom the discs on the map were built for
 	const EMPTY = { type: 'FeatureCollection', features: [] };
 	const pkSet = (id, fc) => /** @type {maplibregl.GeoJSONSource} */ (map.getSource(id)).setData(/** @type {any} */ (fc));
 	// Measured numbers for the PR (load, query and draw times, features drawn), read in the browser.
@@ -291,20 +300,55 @@
 		pkStats.query_ms = Math.round(performance.now() - t1);
 		const t2 = performance.now();
 		if (mode === 'stacks') {
-			const chipsFC = P.stackChips(pkRows);
-			pkSet('pk-chips', chipsFC); pkSet('pk-points', fc); pkSet('pk-circles', EMPTY);
-			drawn = chipsFC.features.length;
+			pkSet('pk-points', fc); pkSet('pk-circles', EMPTY);
+			drawn = pkDrawStacks();
 		} else {
-			pkSet('pk-circles', fc); pkSet('pk-chips', EMPTY); pkSet('pk-points', EMPTY);
+			pkSet('pk-circles', fc); pkSet('pk-chips', EMPTY); pkSet('pk-discs', EMPTY); pkSet('pk-points', EMPTY);
 		}
-		const vis = (id) => ((mode === 'stacks' ? id.startsWith('pk-stack') : id.startsWith('pk-circles')) ? 'visible' : 'none');
-		for (const id of PK_LAYERS) map.setLayoutProperty(id, 'visibility', vis(id));
 		pkMode = mode;
+		pkShow();
 		pkLast = { key, zb, box, mode };
 		map.once('idle', () => { pkStats.draw_ms = Math.round(performance.now() - t2); });
-		Object.assign(pkStats, { mode, drawn, total: pkCache.total, zoom: Math.round(zoom * 100) / 100 });
+		Object.assign(pkStats, { mode, view: pkView, drawn, total: pkCache.total, zoom: Math.round(zoom * 100) / 100, pitch: Math.round(map.getPitch()) });
 		/** @type {any} */ (window).__crashmapperParking = pkStats;
 		pk.line = P.statusLine({ mode, total: pkCache.total, shown, firstMonth: pk.meta.first_month, startDate: p.startDate, endDate: p.endDate });
+	}
+
+	/** The layers for what is drawn now: circles, flat stacks, or 3D stacks on a tilted map. */
+	function pkShow() {
+		const on = pkMode !== 'stacks' ? ['pk-circles', 'pk-circles-label']
+			: pkView === '3d' ? PK_3D : [...PK_STACKS, 'pk-stack-label'];
+		for (const id of PK_LAYERS) map.setLayoutProperty(id, 'visibility', pk.on && on.includes(id) ? 'visible' : 'none');
+	}
+
+	/** Draw the spots in pkRows as stacks: flat chips, or 3D discs sized for this zoom when tilted.
+	 * Only the one shown is built. Returns how many chips or discs. */
+	function pkDrawStacks() {
+		pkView = P.chipView(map.getPitch(), pkView);
+		if (pkView === '3d') {
+			const zoom = map.getZoom();
+			const discs = P.stackDiscs(pkRows, zoom);
+			pkSet('pk-discs', discs); pkSet('pk-chips', EMPTY);
+			map.setLayoutProperty('pk-col-label', 'symbol-height-offset', P.columnTop(zoom));
+			pkDiscZoom = zoom;
+			return discs.features.length;
+		}
+		const chips = P.stackChips(pkRows);
+		pkSet('pk-chips', chips); pkSet('pk-discs', EMPTY);
+		pkDiscZoom = -1;
+		return chips.features.length;
+	}
+
+	/** The map tilted or zoomed: stand the chips up, lay them down, or resize the discs. No query. */
+	function pkTilt() {
+		if (!pk.on || pkMode !== 'stacks') { pkView = P.chipView(map.getPitch(), pkView); return; }
+		const v = P.chipView(map.getPitch(), pkView);
+		const resize = v === '3d' && Math.abs(map.getZoom() - pkDiscZoom) >= P.DISC_REBUILD_ZOOM;
+		if (v === pkView && !resize) return;
+		pkView = v;
+		pkStats.view = v;
+		pkStats.drawn = pkDrawStacks();
+		pkShow();
 	}
 
 	/** What a tapped spot says: the plain facts, and that a report is not a proven violation. */
@@ -394,7 +438,7 @@
 	function parkingClick(e) {
 		const pad = phone ? 12 : 4;
 		const box = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];
-		const layers = pkMode === 'stacks' ? PK_STACKS : ['pk-circles'];
+		const layers = pkMode !== 'stacks' ? ['pk-circles'] : pkView === '3d' ? ['pk-discs'] : PK_STACKS;
 		// A circle adds up the reports nearby: tap it to zoom in toward the chips.
 		const hit = map.queryRenderedFeatures(/** @type {any} */ (box), { layers })[0];
 		if (!hit) return false;
@@ -517,7 +561,7 @@
 			// Illegal parking (311), #36: drawn under the crash dots, so crashes stay on top and clickable.
 			// Stacked chips are SLAM's (v2 map page): one circle layer per level, each nudged up a fixed
 			// number of screen pixels, so a stack keeps its height at every zoom.
-			for (const id of ['pk-circles', 'pk-chips', 'pk-points']) map.addSource(id, { type: 'geojson', data: /** @type {any} */ (EMPTY) });
+			for (const id of ['pk-circles', 'pk-chips', 'pk-points', 'pk-discs']) map.addSource(id, { type: 'geojson', data: /** @type {any} */ (EMPTY) });
 			const font = ['Noto Sans Bold']; // a font the OpenFreeMap style serves
 			map.addLayer({ id: 'pk-circles', type: 'circle', source: 'pk-circles', layout: { visibility: 'none' },
 				paint: { 'circle-radius': ['get', 'r'], 'circle-color': P.PARKING_COLOR, 'circle-opacity': P.CIRCLE_OPACITY,
@@ -535,11 +579,25 @@
 					'text-allow-overlap': true, 'text-ignore-placement': true },
 				paint: { 'text-color': P.CIRCLE_EDGE, 'text-halo-color': '#fff', 'text-halo-width': 1.5,
 					'text-translate': [0, -(P.STACK_CAP * P.STACK_STEP_PX + 8)], 'text-translate-anchor': 'viewport' } });
-			for (const l of ['pk-circles', ...PK_STACKS]) {
+			// Tilted map (#36): each chip a disc extruded off the street, base and top in meters per
+			// feature (P.stackDiscs), under the crash dots like the flat chips.
+			map.addLayer({ id: 'pk-discs', type: 'fill-extrusion', source: 'pk-discs', layout: { visibility: 'none' },
+				paint: { 'fill-extrusion-color': P.DISC_COLOR, 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'],
+					'fill-extrusion-opacity': 1 } }, 'crashes');
+			// The total, just above a full column: symbol-height-offset (meters) lifts it off the street.
+			map.addLayer({ id: 'pk-col-label', type: 'symbol', source: 'pk-points', filter: ['>', ['get', 'n'], P.STACK_CAP],
+				layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
+					'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-height-offset': P.columnTop(16) },
+				paint: { 'text-color': P.CIRCLE_EDGE, 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+			for (const l of ['pk-circles', ...PK_STACKS, 'pk-discs']) {
 				map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
 				map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
 			}
 			map.on('moveend', () => parkingRefresh(false));
+			// Tilt (#36): pitch fires all through a tilt, so the chips stand up as soon as it passes
+			// P.TILT_ON; zoomend resizes the discs (pkTilt only rebuilds when the zoom moved enough).
+			map.on('pitch', pkTilt);
+			map.on('zoomend', pkTilt);
 			// Boundary lines draw ABOVE the dots, so areas stay readable where crashes are dense.
 			map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#333', 'line-width': 1.2, 'line-opacity': 0.8 } });
 			map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
@@ -598,7 +656,7 @@
 			f.startDate = h.start ? clamp(h.start) : def;
 			f.endDate = h.end ? clamp(h.end) : def;
 			if (f.startDate > f.endDate) f.endDate = f.startDate;
-			if (h.center) map.jumpTo({ center: h.center, zoom: h.zoom ?? map.getZoom() });
+			if (h.center) map.jumpTo({ center: h.center, zoom: h.zoom ?? map.getZoom(), pitch: h.pitch, bearing: h.bearing });
 			ready = true;
 			map.on('moveend', writeHash);
 			if (h.parking) toggleParking();

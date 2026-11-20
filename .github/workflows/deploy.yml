@@ -13,7 +13,13 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: "37 10 * * *" # 10:37 UTC, about 5-6am in New York
+    # 12:17 UTC: 7:17 AM in New York in winter (EST), 8:17 AM in summer (EDT). After BoardStat's
+    # nightly has published (#36): it starts at 5:30 AM New York time (launchd on the office Mac
+    # mini, so the same local time all year) and swapped its new data in between 5:36 and
+    # 6:16 AM on 2026-11-06 to 11-20 (its logs), so this leaves an hour or more. It also runs
+    # before BoardStat's 8:30 AM retry, which only runs when 5:30 failed; on those mornings the
+    # parking layer is a day behind, and build_parking.py rereads if BoardStat swaps mid-read.
+    - cron: "17 12 * * *"
 
 permissions:
   contents: read
@@ -104,14 +110,35 @@ jobs:
         if: steps.path.outputs.full == 'true'
         run: uv run pipeline/build.py
 
+      # The illegal parking months built last time (#36). build_parking.py reuses them if the same
+      # code and boundaries built them (its own fingerprint check) and reads again from BoardStat
+      # only the months that can still change; otherwise it reads everything. The newest save wins.
+      - name: Restore saved illegal parking months
+        if: steps.path.outputs.full == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: site/static/data/parking
+          key: parking-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: parking-
+
       # Illegal parking complaints to 311 for the map layer (#36). Read from BoardStat's published
-      # files on beta.nyc (BetaNYC's own nightly copy of 311), never from the City: about 365 MB of
-      # range reads, ~25 s. If beta.nyc is down the site still ships; the layer then says it could
-      # not load, and the next run tries again.
+      # files on beta.nyc (BetaNYC's own nightly copy of 311), never from the City. A typical
+      # night reads the last three months, about 51 MB (measured 2026-11-20); a full read, once
+      # a week or when nothing was saved, is about 365 MB. If beta.nyc is down the site still
+      # ships; the layer then says it could not load (or shows the saved months), and the next
+      # run tries again.
       - name: Build illegal parking data (from BoardStat)
+        id: parking
         if: steps.path.outputs.full == 'true'
         continue-on-error: true
         run: uv run pipeline/build_parking.py
+
+      - name: Save illegal parking months for the next run
+        if: steps.parking.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: site/static/data/parking
+          key: parking-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Build address file
         if: steps.path.outputs.full == 'true'

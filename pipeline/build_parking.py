@@ -29,11 +29,21 @@ Output
   site/static/data/parking/YYYY-MM.parquet   one file per month
   site/static/data/parking/meta.json         months, sizes, counts, source
 
-Usage: uv run pipeline/build_parking.py [--source URL_OR_DIR]
+Nightly: only what can still change (#36, Noel 2026-11-20)
+  A full read is about 365 MB of range reads from beta.nyc. When the months built last time are
+  still here (the deploy keeps site/static/data/parking in an Actions cache) and were built by
+  the same code and boundaries, a nightly reads again only the months BoardStat may have changed
+  and keeps the rest. Which months, and why: pipeline/parking_months.py. Once a week, and
+  whenever anything looks off, it reads everything.
+
+Usage: uv run pipeline/build_parking.py [--source URL_OR_DIR] [--full]
   --source  BoardStat's data folder (default https://www.beta.nyc/boardstat/data/).
             A local folder with the same layout works too, for tests.
+  --full    read every month, even if saved months could be reused.
 """
 import argparse
+import datetime as dt
+import hashlib
 import json
 import pathlib
 import sys
@@ -42,10 +52,46 @@ import time
 import duckdb
 
 from build import BOUNDARIES, REF, SITE  # same boundary tables and rules as the crashes
+from parking_months import plan
 
 BOARDSTAT = "https://www.beta.nyc/boardstat/data/"
 OUT = SITE / "parking"
-FIRST_MONTH = "2020-01"  # BoardStat holds 311 from 2020-01-01 on
+HERE = pathlib.Path(__file__).resolve().parent
+TABLES = ["nyc_borough", "nyc_highcrash_intersections", *[v[0] for v in BOUNDARIES.values()]]
+
+
+def fingerprint() -> str:
+    """Saved months are reused only if this matches: the code that builds them and the boundary
+    tables that place each point. Change any of these files and the next build reads everything."""
+    h = hashlib.sha256()
+    for f in [HERE / "build_parking.py", HERE / "parking_months.py", HERE / "build.py",
+              *[REF / "boundaries_wkb" / (t + ".csv") for t in TABLES]]:
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def read_sigs(con: duckdb.DuckDBPyConnection, base: str) -> dict[str, str] | None:
+    """One short signature per month of BoardStat's own Illegal Parking counts per community
+    district (agg/month_type.parquet, written by BoardStat's build). If a month's signature is the
+    same as last night's, no complaint in it was added, removed or moved to another district."""
+    try:
+        rows = con.execute(
+            """SELECT year_month, string_agg(geo_id || ':' || n, ',' ORDER BY geo_id)
+            FROM read_parquet(?) WHERE geo_kind = 'cd' AND complaint_type = 'Illegal Parking'
+            GROUP BY 1""", [base + "agg/month_type.parquet"]).fetchall()
+    except duckdb.Error as e:
+        print(f"could not read BoardStat's monthly counts ({e}); reading every month")
+        return None
+    return {m: hashlib.sha256(s.encode()).hexdigest()[:12] for m, s in rows}
+
+
+def http_bytes(con: duckdb.DuckDBPyConnection) -> int | None:
+    """Bytes received from beta.nyc so far (DuckDB's HTTP log), or None for a local folder."""
+    try:
+        return int(con.execute("""SELECT coalesce(sum(TRY_CAST(response.headers['Content-Length'] AS BIGINT)), 0)
+            FROM duckdb_logs_parsed('HTTP') WHERE request.type = 'GET'""").fetchone()[0])
+    except duckdb.Error:
+        return None
 
 
 def read_manifest(con: duckdb.DuckDBPyConnection, base: str) -> dict:
@@ -54,32 +100,50 @@ def read_manifest(con: duckdb.DuckDBPyConnection, base: str) -> dict:
     return json.loads(text)
 
 
-def load_complaints(con: duckdb.DuckDBPyConnection, base: str, man: dict, through: str) -> None:
+def load_complaints(con: duckdb.DuckDBPyConnection, base: str, man: dict, through: str,
+                    months: list[str]) -> None:
+    """Illegal Parking complaints in `months` (YYYY-MM), up to the newest crash date.
+    BoardStat's district files are sorted by date in row groups of about a year, plus one group
+    of late rows, so a lower bound on created_date lets DuckDB skip the older groups' bytes."""
     files = [base + d["file"] for d in man["districts"]["cd"]]
     con.execute(
         """CREATE OR REPLACE TABLE ip AS
         SELECT latitude, longitude, created_date, descriptor, incident_address
         FROM read_parquet(?)
         WHERE complaint_type = 'Illegal Parking'
-          AND created_date >= TIMESTAMP '2020-01-01'
+          AND created_date >= CAST(? AS TIMESTAMP)
           AND created_date < CAST(? AS DATE) + INTERVAL 1 DAY
+          AND strftime(created_date, '%Y-%m') IN (SELECT unnest(?))
           AND latitude IS NOT NULL AND longitude IS NOT NULL""",
-        [files, through],
-    )
+        [files, months[0] + "-01", through, months],
+    ).fetchall()
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default=BOARDSTAT)
+    ap.add_argument("--full", action="store_true", help="read every month")
     args = ap.parse_args()
     base = args.source if args.source.endswith("/") else args.source + "/"
 
     crash_meta = json.loads((SITE / "meta.json").read_text())
     through = crash_meta["max_date"][:10]  # newest crash, YYYY-MM-DD
     con = duckdb.connect()
-    con.execute("INSTALL spatial; LOAD spatial;")
+    con.execute("INSTALL spatial; LOAD spatial;").fetchall()
     if base.startswith("http"):
-        con.execute("INSTALL httpfs; LOAD httpfs;")
+        con.execute("INSTALL httpfs; LOAD httpfs;").fetchall()
+        try:  # to report how much we read from beta.nyc
+            con.execute("CALL enable_logging('HTTP')").fetchall()
+        except duckdb.Error:
+            pass
+
+    # What was saved last time (the deploy restores it from its cache), and its fingerprint.
+    fp = fingerprint()
+    saved = None
+    if (OUT / "meta.json").exists() and not args.full:
+        saved = json.loads((OUT / "meta.json").read_text())
+    on_disk = {m["month"] for m in (saved or {}).get("months", []) if (OUT / f"{m['month']}.parquet").exists()}
+    today = dt.datetime.now(dt.timezone.utc).date()
 
     # BoardStat publishes once a night by swapping its whole data folder. A swap in the middle
     # of our range reads could mix two nights' bytes in one file, so read the manifest before
@@ -87,16 +151,25 @@ def main() -> None:
     t0 = time.time()
     for attempt in range(3):
         man = read_manifest(con, base)
-        load_complaints(con, base, man, through)
+        sigs = read_sigs(con, base)
+        boardstat_day = dt.date.fromisoformat(man["generated_at"][:10])
+        todo = plan(saved, fingerprint=fp, through=through, boardstat_day=boardstat_day,
+                    sigs=sigs, on_disk=on_disk, today=today)
+        load_complaints(con, base, man, through, todo["months"])
         if read_manifest(con, base)["generated_at"] == man["generated_at"]:
             break
         print(f"BoardStat published a new build while we read it; reading again ({attempt + 1})")
     else:
         sys.exit("BoardStat kept changing while we read it; try again later")
+    read = todo["months"]
     n_raw = con.execute("SELECT count(*) FROM ip").fetchone()[0]
-    print(f"BoardStat build {man['generated_at']}: {n_raw:,} Illegal Parking complaints "
-          f"2020-01-01..{through} in {time.time() - t0:.0f} s")
-    if n_raw == 0:
+    got = http_bytes(con) if base.startswith("http") else None
+    print(f"BoardStat build {man['generated_at']}: "
+          f"{'full read' if todo['full'] else 'nightly read'} of {len(read)} month(s), {read[0]}..{read[-1]}: "
+          f"{todo['why']}")
+    print(f"  {n_raw:,} Illegal Parking complaints in {time.time() - t0:.0f} s"
+          + (f", {got / 1e6:.1f} MB read from beta.nyc" if got is not None else ""))
+    if n_raw == 0 and todo["full"]:
         sys.exit("no Illegal Parking complaints read; not writing an empty layer")
 
     # ---- counts per point, month and descriptor
@@ -104,17 +177,21 @@ def main() -> None:
     CREATE TABLE g AS
     -- Points to 5 decimals (about 1 m), kept as whole numbers (degrees x 100,000): files about half
     -- the size of full doubles (measured on 2026-10: 705 KB -> 377 KB with the sort below).
-    SELECT CAST(round(latitude * 1e5) AS INTEGER) AS lat5, CAST(round(longitude * 1e5) AS INTEGER) AS lon5,
-      CAST(year(created_date) AS INTEGER) AS year, CAST(month(created_date) AS INTEGER) AS month,
-      coalesce(descriptor, '(no description)') AS descriptor,
-      CAST(count(*) AS INTEGER) AS n,
-      -- the address most complaints at this point give
-      mode(nullif(trim(incident_address), '')) AS addr
-    FROM ip GROUP BY ALL
+    WITH a AS (
+      SELECT CAST(round(latitude * 1e5) AS INTEGER) AS lat5, CAST(round(longitude * 1e5) AS INTEGER) AS lon5,
+        CAST(year(created_date) AS INTEGER) AS year, CAST(month(created_date) AS INTEGER) AS month,
+        coalesce(descriptor, '(no description)') AS descriptor,
+        nullif(trim(incident_address), '') AS addr, count(*) AS k
+      FROM ip GROUP BY ALL)
+    SELECT lat5, lon5, year, month, descriptor, CAST(sum(k) AS INTEGER) AS n,
+      -- the address most complaints at this point give; a tie goes to the same address every
+      -- build (mode() picked one at random, so a rebuild of an unchanged month could differ)
+      arg_max(addr, (k, addr)) FILTER (WHERE addr IS NOT NULL) AS addr
+    FROM a GROUP BY ALL
     """)
 
     # ---- boundaries: exactly as build.py places crashes (points, not complaints, to save work)
-    for t in ["nyc_borough", "nyc_highcrash_intersections", *[v[0] for v in BOUNDARIES.values()]]:
+    for t in TABLES:
         con.execute(f"""CREATE TABLE {t} AS
           SELECT * EXCLUDE (the_geom, cartodb_id), CAST(cartodb_id AS INTEGER) AS cartodb_id,
                  ST_GeomFromHEXEWKB(the_geom) AS geom
@@ -143,23 +220,34 @@ def main() -> None:
         {', '.join(f'j_{c}.v AS {c}' for c in BOUNDARIES)}, j_intersection.v AS intersection
       FROM g {joins}""")
 
-    # ---- one file per month; each run rewrites every month it lists
+    # ---- one file per month read tonight; the other months keep last night's file
     OUT.mkdir(parents=True, exist_ok=True)
     months = con.execute("""SELECT year, month, sum(n), count(*) FROM web
       GROUP BY 1, 2 ORDER BY 1, 2""").fetchall()
-    listed = []
+    fresh = {}
     for y, m, n, rows in months:
         name = f"{y}-{m:02d}"
         path = OUT / f"{name}.parquet"
+        tmp = OUT / f".{name}.parquet.tmp"  # written whole, then swapped in, so a crash never leaves half a month
         # sorted by community board, then place: the boundary columns then come in long runs and
         # compress to almost nothing (483 KB -> 377 KB against sorting by place alone)
         con.execute(f"""COPY (SELECT * EXCLUDE (year, month), year, month FROM web
             WHERE year = {y} AND month = {m} ORDER BY community_board, lon5, lat5, descriptor)
-          TO '{path}' (FORMAT parquet, COMPRESSION zstd)""")
-        listed.append({"month": name, "complaints": int(n), "rows": int(rows),
-                       "bytes": path.stat().st_size})
-    descs = con.execute("SELECT descriptor, sum(n) FROM web GROUP BY 1 ORDER BY 2 DESC, 1").fetchall()
-    placed = con.execute("SELECT sum(n) FILTER (WHERE borough <> ''), sum(n) FROM web").fetchone()
+          TO '{tmp}' (FORMAT parquet, COMPRESSION zstd)""").fetchall()
+        tmp.replace(path)
+        fresh[name] = {"month": name, "complaints": int(n), "rows": int(rows),
+                       "bytes": path.stat().st_size, "boardstat_sig": (sigs or {}).get(name)}
+    kept = {m["month"]: m for m in (saved or {}).get("months", [])
+            if not todo["full"] and m["month"] not in read and m["month"] in on_disk}
+    listed = sorted([*kept.values(), *fresh.values()], key=lambda x: x["month"])
+    if not listed:
+        sys.exit("no months to list; not writing an empty layer")
+    # Totals from the files themselves, so kept and fresh months add up the same way.
+    files = [str(OUT / f"{x['month']}.parquet") for x in listed]
+    descs = con.execute("""SELECT descriptor, sum(n) FROM read_parquet(?) GROUP BY 1 ORDER BY 2 DESC, 1""",
+                        [files]).fetchall()
+    placed = con.execute("""SELECT sum(n) FILTER (WHERE borough <> ''), sum(n) FROM read_parquet(?)""",
+                         [files]).fetchone()
 
     sv = man["sources"]["service_requests"]
     meta = {
@@ -178,13 +266,20 @@ def main() -> None:
             "city_rows_updated_at": sv.get("rowsUpdatedAt_iso"),
             "license": man.get("license", {}).get("attribution"),
         },
+        "build": {
+            "fingerprint": fp,
+            "full_read_at": (dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds") if todo["full"]
+                             else (saved or {}).get("build", {}).get("full_read_at")),
+            "read": {"full": todo["full"], "months": "all" if todo["full"] else read, "why": todo["why"],
+                     "megabytes": round(got / 1e6, 1) if got is not None else None},
+        },
         "modified": "BetaNYC kept complaint type Illegal Parking only, January 2020 through the "
                     "newest crash date, rounded each point to about 1 meter, counted complaints per "
                     "point, month and type, and placed each point in the crash map's own boundaries.",
     }
     (OUT / "meta.json").write_text(json.dumps(meta, indent=2))
     total = sum(x["bytes"] for x in listed)
-    print(f"wrote {OUT}: {len(listed)} months, {meta['complaints']:,} complaints in "
+    print(f"wrote {len(fresh)} month(s), kept {len(kept)}; {OUT}: {len(listed)} months, {meta['complaints']:,} complaints in "
           f"{sum(x['rows'] for x in listed):,} rows, {total / 1e6:.1f} MB "
           f"(largest month {max(x['bytes'] for x in listed) / 1e3:.0f} KB)")
 

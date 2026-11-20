@@ -17,6 +17,11 @@
 //   STACK_CAP with the total written above. From CHIP_ZOOM on (from AREA_CHIP_ZOOM when an area is
 //   picked, since the area already limits what is shown), and only while the chips in and around
 //   the view stay at or under CHIP_LIMIT (one month around Atlantic Avenue at zoom 15: 3,532 chips).
+// - Zoomed in and TILTED (pitch above TILT_ON): the same stacks as real 3D discs (Noel, 2026-11-20).
+//   Each chip is a short disc extruded off the street with a fill-extrusion layer, one on top of
+//   the other with a small gap, so a busy spot grows a column that leans and turns with the map.
+//   Flat again below TILT_OFF: seen from straight above, 3D discs collapse into one dot, so the flat
+//   screen-pixel stacks stay for an untilted map. Sizes and colors: DISC_* below.
 // - Zoomed in, but too many chips (long date ranges): DENSE, drawn as the grid with a note to zoom
 //   in or pick fewer months. All 83 months at zoom 15 in downtown Brooklyn put 26,391 points in
 //   and around the view; one circle per point (SLAM's "sized" mode) turned every block face into
@@ -34,8 +39,8 @@ export const STACK_CAP = 12;
 export const STACK_STEP_PX = 3;
 export const CHIP_RADIUS = 3.5;
 
-/** Zoom from which chips are drawn: at 15 one pixel is about 3.6 m in NYC, so two addresses 25 m
- * apart sit 7 px apart, about one chip; at 14 they overlap into one blur. */
+/** Zoom from which chips are drawn: at 15 one pixel is about 1.8 m in NYC (metersPerPixel), so two
+ * addresses 25 m apart sit 14 px apart, two chips; at 14 (3.6 m) they touch and piles merge. */
 export const CHIP_ZOOM = 15;
 /** With an area picked (a community board, a drawn area...), chips from this zoom on. */
 export const AREA_CHIP_ZOOM = 14;
@@ -56,12 +61,113 @@ export const R_MAX = 22;
  */
 export const PARKING_COLOR = '#2359a8';
 export const PARKING_EDGE = '#ffffff';
+/** 3D discs: the light brightens a disc's top by about 17% (shade() above), so the discs start
+ * darker and their tops come out about PARKING_COLOR (#2a5daa), at least 3.8:1 on every basemap
+ * fill. A fill-extrusion has no outline: the gap between discs, where the street shows through,
+ * does what SLAM's white chip edge does, and the darker sides set each column off the ground. */
+export const DISC_COLOR = '#1a4380';
 /** Grid circles: see-through fill so crashes under them show, dark edge carries 3:1. */
 export const CIRCLE_EDGE = '#163a70';
 export const CIRCLE_OPACITY = 0.45;
 
 /** NYC's latitude, for square cells: a degree of longitude is cos(40.7°) of a degree of latitude. */
 const COS_NYC = Math.cos((40.7 * Math.PI) / 180);
+
+// ---- 3D chips when the map is tilted (#36, Noel 2026-11-20)
+// Read from the MapLibre style spec (fill-extrusion-base, -height, -color: data-driven, in meters;
+// a fill-extrusion layer draws Polygons, so each disc is a small polygon) and GL JS 6.19 (the map
+// fires pitchstart / pitch / pitchend while it tilts; getPitch() is in degrees, 0 = straight down).
+
+/** Tilt (degrees) above which chips stand up as 3D discs, and below which they lie flat again. Two
+ * numbers so a map held near the line does not flicker between the two. MapLibre tilts to 60. */
+export const TILT_ON = 10;
+export const TILT_OFF = 5;
+
+/** '3d' or 'flat' for a pitch, given what is shown now. */
+export function chipView(pitch, now = 'flat') {
+	if (pitch >= TILT_ON) return '3d';
+	if (pitch <= TILT_OFF) return 'flat';
+	return now;
+}
+
+/** Meters per screen pixel at a zoom, in NYC: MapLibre's world is 512 px wide at zoom 0. */
+export function metersPerPixel(zoom) {
+	return (40075016.686 * COS_NYC) / (512 * 2 ** zoom);
+}
+
+/**
+ * Disc sizes, given in screen pixels at the zoom they are built for and turned into meters, so a
+ * column looks about as big as a flat stack at every zoom from 14 to 19. A disc is 10 px across
+ * and 2 px thick with a 1.5 px gap, so 12 discs make a column 42 px tall, a little taller than
+ * SLAM's flat stack (36 px) because a tilted map shortens anything standing up (by about a fifth
+ * at 55°). Seen in Chrome 2026-11-20: 8 px discs with 1 px gaps read as one solid post at zoom
+ * 16. At zoom 16 (0.9 m a pixel) a disc is 9 m across, about a parked car, and 1.8 m thick, and
+ * a full column is 38 m tall; at 15, twice that; at 18, a quarter. A fixed 8 m disc would be 2 px wide at 14 and 70 px at 19,
+ * so the sizes follow the zoom instead. The discs are rebuilt when
+ * the zoom moves by DISC_REBUILD_ZOOM, so they never drift far from that size.
+ */
+export const DISC_RADIUS_PX = 5;
+export const DISC_HEIGHT_PX = 2;
+export const DISC_GAP_PX = 1.5;
+export const DISC_SIDES = 16;
+export const DISC_REBUILD_ZOOM = 0.5;
+
+/** {r, h, gap, step} in meters for discs built at `zoom`. */
+export function discSize(zoom) {
+	const m = metersPerPixel(zoom);
+	return { r: DISC_RADIUS_PX * m, h: DISC_HEIGHT_PX * m, gap: DISC_GAP_PX * m, step: (DISC_HEIGHT_PX + DISC_GAP_PX) * m };
+}
+
+/** A closed ring of `sides` points, radius `r` meters around [lon, lat]. */
+export function discRing(lon, lat, r, sides = DISC_SIDES) {
+	const dLat = r / 111320; // meters in a degree of latitude
+	const dLon = dLat / Math.cos((lat * Math.PI) / 180);
+	const ring = [];
+	for (let j = 0; j < sides; j++) {
+		const a = (2 * Math.PI * j) / sides;
+		ring.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
+	}
+	ring.push(ring[0]);
+	return ring;
+}
+
+/**
+ * The 3D stacks: one disc per report at its spot, up to the cap, from the ground up. Each disc
+ * carries its base `b` and top `h` in meters (fill-extrusion-base / -height), its level `i`, the
+ * spot's total `n` and the spot's place `k` in `rows` (a tap finds the spot by `k`, as for flat chips).
+ */
+export function stackDiscs(rows, zoom, cap = STACK_CAP) {
+	const { r, h, step } = discSize(zoom);
+	const features = [];
+	rows.forEach((row, k) => {
+		const ring = discRing(row.lon, row.lat, r);
+		for (let i = 0; i < Math.min(row.n, cap); i++) {
+			const b = i * step;
+			features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] },
+				properties: { i, n: row.n, k, b: round2(b), h: round2(b + h) } });
+		}
+	});
+	return { type: 'FeatureCollection', features };
+}
+const round2 = (v) => Math.round(v * 100) / 100;
+
+/** Height in meters of the label above a full column: just over its top disc. */
+export const columnTop = (zoom, cap = STACK_CAP) => round2(cap * discSize(zoom).step + 8 * metersPerPixel(zoom));
+
+/**
+ * The color a disc face is drawn in, as MapLibre GL JS 6.19's fill-extrusion shader computes it
+ * (fill_extrusion.vertex.glsl, read from node_modules 2026-11-20) with the default light: intensity
+ * 0.5, white, position [1.15, 210, 30]. `dot` is how squarely the face meets the light: the top
+ * of a disc 0.996 (cos 30°, any bearing), a side between 0 and 0.575, darker still toward the
+ * ground. Used by the tests to keep every face at 3:1 against the basemap.
+ */
+export function shade(hex, dot, intensity = 0.5) {
+	const c = hex.match(/\w\w/g).map((x) => parseInt(x, 16) / 255);
+	const value = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+	const lo = 1 - intensity, hi = Math.max(1 - value + intensity, 1);
+	const d = lo + (hi - lo) * dot;
+	return '#' + c.map((x) => Math.round(Math.min(1, Math.max(0, (x + 0.03) * d)) * 255).toString(16).padStart(2, '0')).join('');
+}
 
 /** Months "YYYY-MM" from start to end, inclusive, that the data has. */
 export function monthsToLoad(start, end, available) {

@@ -112,6 +112,79 @@ test('chip and circle edge colors reach 3:1 on every basemap fill', () => {
 	}
 });
 
+test('3D discs: every lit face reaches 3:1 on every basemap fill, and the top reads as the chip blue', () => {
+	for (const crash of ['#f03b20', '#fd8d3c', '#fecc5c']) {
+		const d = Math.abs(hue(P.DISC_COLOR) - hue(crash));
+		assert.ok(Math.min(d, 360 - d) >= 120, `disc hue vs ${crash}: ${d}`);
+	}
+	const top = P.shade(P.DISC_COLOR, 0.996); // cos 30°: the default light's angle to a flat top
+	for (const bg of BASEMAP) {
+		assert.ok(contrast(top, bg) >= 3, `disc top ${top} on ${bg}: ${contrast(top, bg).toFixed(2)}`);
+		for (const dot of [0, 0.3, 0.575]) { // sides, from facing away to facing the light
+			const side = P.shade(P.DISC_COLOR, dot);
+			assert.ok(contrast(side, bg) >= 3, `disc side ${side} on ${bg}: ${contrast(side, bg).toFixed(2)}`);
+		}
+	}
+	assert.ok(contrast(top, P.PARKING_COLOR) < 1.1, `top ${top} vs chip ${P.PARKING_COLOR}`);
+	// the shade() port, worked by hand from the shader for mid gray (0.502, 3% ambient added):
+	// facing away, (0.502 + 0.03) * (1 - 0.5) = 0.266 -> 0x44; facing the light, * max(1 - 0.502 + 0.5, 1) = 1 -> 0x88
+	assert.equal(P.shade('#808080', 0), '#444444');
+	assert.equal(P.shade('#808080', 1), '#888888');
+});
+
+test('tilt: 3D above TILT_ON, flat below TILT_OFF, and no flicker in between', () => {
+	assert.equal(P.chipView(0), 'flat');
+	assert.equal(P.chipView(P.TILT_ON), '3d');
+	assert.equal(P.chipView(60), '3d');
+	assert.equal(P.chipView(P.TILT_OFF), 'flat');
+	const mid = (P.TILT_ON + P.TILT_OFF) / 2;
+	assert.equal(P.chipView(mid, '3d'), '3d'); // tilting back down: stays up until TILT_OFF
+	assert.equal(P.chipView(mid, 'flat'), 'flat'); // tilting up: stays flat until TILT_ON
+	assert.ok(P.TILT_OFF < P.TILT_ON && P.TILT_ON <= 15);
+});
+
+test('discs: sizes follow the zoom, so a tilted column looks about as tall as a flat stack', () => {
+	// MapLibre's world is 512 px at zoom 0: at zoom 15 in NYC one pixel is about 1.81 m
+	assert.ok(Math.abs(P.metersPerPixel(15) - 1.81) < 0.01);
+	assert.ok(Math.abs(P.metersPerPixel(16) * 2 - P.metersPerPixel(15)) < 1e-9);
+	const d = P.discSize(16);
+	assert.ok(Math.abs(d.r * 2 - 9.05) < 0.1, `disc ${d.r * 2} m across at zoom 16`);
+	assert.ok(Math.abs(d.step - (d.h + d.gap)) < 1e-9);
+	// a full column in screen pixels: a little taller than SLAM's flat stack, since a tilted map
+	// shortens it (sin 55° = 0.82), so on screen they come out about the same
+	const columnPx = (P.STACK_CAP * d.step) / P.metersPerPixel(16);
+	assert.equal(Math.round(columnPx), P.STACK_CAP * (P.DISC_HEIGHT_PX + P.DISC_GAP_PX));
+	const flat = P.STACK_CAP * P.STACK_STEP_PX;
+	assert.ok(columnPx >= flat && columnPx * Math.sin((55 * Math.PI) / 180) <= flat * 1.05, `${columnPx} px`);
+	assert.ok(P.columnTop(16) > P.STACK_CAP * d.step); // the total sits above the top disc
+});
+
+test('discRing: a closed circle of DISC_SIDES points, r meters from the spot', () => {
+	const ring = P.discRing(-73.9565, 40.7185, 10);
+	assert.equal(ring.length, P.DISC_SIDES + 1);
+	assert.deepEqual(ring[0], ring.at(-1));
+	const m = (a) => Math.hypot((a[0] + 73.9565) * 111320 * Math.cos((40.7185 * Math.PI) / 180), (a[1] - 40.7185) * 111320);
+	for (const pt of ring) assert.ok(Math.abs(m(pt) - 10) < 0.01, `${m(pt)} m`);
+});
+
+test('stackDiscs: one disc per report from the street up, gaps between, stopping at the cap', () => {
+	const rows = [{ lon: -73.9, lat: 40.7, n: 3 }, { lon: -73.8, lat: 40.6, n: P.STACK_CAP + 5 }];
+	const fc = P.stackDiscs(rows, 16);
+	assert.equal(fc.features.length, 3 + P.STACK_CAP);
+	const col = fc.features.filter((f) => f.properties.k === 1);
+	assert.equal(col.length, P.STACK_CAP);
+	const { h, step } = P.discSize(16);
+	col.forEach((f, i) => {
+		assert.equal(f.geometry.type, 'Polygon');
+		assert.equal(f.properties.i, i);
+		assert.equal(f.properties.n, P.STACK_CAP + 5);
+		assert.ok(Math.abs(f.properties.b - i * step) < 0.01);
+		assert.ok(Math.abs(f.properties.h - (i * step + h)) < 0.01);
+		if (i) assert.ok(f.properties.b > col[i - 1].properties.h); // a gap, so discs read apart
+	});
+	assert.equal(P.stackDiscs([], 16).features.length, 0);
+});
+
 test('parking blue is far in hue from every crash color (red, orange, yellow)', () => {
 	for (const crash of ['#f03b20', '#fd8d3c', '#fecc5c']) {
 		const d = Math.abs(hue(P.PARKING_COLOR) - hue(crash));

@@ -95,7 +95,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 gh release download history -D data/raw/history       # 2012-07 to 2023-10, 89 MB (or pack_history.py)
 ./pipeline/fetch_soda.sh 2023-11-01 data/raw/crashes   # about 2 minutes, NYC Open Data
 uv run pipeline/build.py                                # about 1 minute with the history
-uv run pipeline/build_parking.py                        # illegal parking (311) from BoardStat, about 40 s
+uv run pipeline/build_parking.py                        # illegal parking (311) from BoardStat; reuses saved months (--full: all)
 uv run pipeline/fetch_pad.py                            # City address file; 709 MB download, skipped if unchanged
 uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
@@ -192,11 +192,21 @@ Help say so.
   boundaries. One file per month in `site/static/data/parking/` (20-380 KB, 21 MB for all 83
   months; 3,013,623 complaints through 2026-11-15) plus `meta.json`. Its community board
   matches BoardStat's own for 99.5% of complaints (different boundary versions).
+- **Nightly**: the deploy runs at 12:17 UTC (7:17 AM EST, 8:17 AM EDT), after BoardStat's
+  nightly publishes (it starts at 5:30 AM New York time and swapped its data in by 6:16 AM on
+  every night 2026-11-06 to 11-20). It keeps the months built last time in an Actions cache and
+  reads again only the months that can still change (`pipeline/parking_months.py`): the three
+  that BoardStat downloads whole each night, any older month whose counts changed in BoardStat's
+  `agg/month_type.parquet`, and the newest month. About 51 MB a night instead of about 365 MB; a
+  full read once a week, or when the code or boundaries changed.
 - **Drawing** (`src/lib/parking.js`, thresholds and measurements at the top): zoomed out, circles
   add up the complaints in 40-pixel cells. From zoom 15 (14 with an area picked), stacked chips
   as in SLAM: one chip per complaint, 3 px apart, capped at 12 with the total above, as long as
-  no more than 15,000 chips are in and around the view; past that, the circles stay. Nothing
-  loads until the switch is on, and then only the months the date filter covers.
+  no more than 15,000 chips are in and around the view; past that, the circles stay. Tilt the
+  map (right-drag or Ctrl-drag on a computer, two fingers on a phone) and the chips stand up as
+  real 3D discs, one per complaint, in columns that lean and turn with the map; flat again when
+  untilted. Nothing loads until the switch is on, and then only the months the date filter
+  covers. A tilt and turn are kept in the link (`pitch`, `bearing`).
 
 ## Data sources
 

@@ -6,6 +6,7 @@
 	import { asset } from '$app/paths';
 	import Timeline from './Timeline.svelte';
 	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { canonicalKey } from './names.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
 	import { loadYears, yearsBetween } from '../db.js';
@@ -61,7 +62,18 @@
 		c.pendingId = '';
 		onstate();
 	});
-	let shown = $derived(term ? names.filter((n) => String(label(c.geo, n)).toLowerCase().includes(term.toLowerCase())) : names);
+	// A link made before #47 can name a split-off area ("Bronx, Community Board 401"): use the real one.
+	$effect(() => {
+		if (loading || !names.length) return;
+		let changed = false;
+		for (const which of ['primary', 'secondary']) {
+			const k = canonicalKey(c.geo, c[which]);
+			if (k !== c[which]) { c[which] = k; changed = true; }
+		}
+		if (changed) onstate();
+	});
+	// Matches the words shown ("Queens 1 (QN01)") or the full name ("Queens, Community Board 401").
+	let shown = $derived(term ? names.filter((n) => `${label(c.geo, n)} ${n}`.toLowerCase().includes(term.toLowerCase())) : names);
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
 	let refValues = $derived(c.reference === 'citywide' ? citywide : c.reference === 'custom' ? custom

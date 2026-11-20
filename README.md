@@ -153,7 +153,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
     frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.
     `names.js`: each area's key and label (boards and precincts take their borough from their
-    number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)").
+    number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
+    takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
   - `tests/`: unit tests and the parity smoke test; `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 

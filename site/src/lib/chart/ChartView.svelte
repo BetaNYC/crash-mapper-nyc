@@ -6,7 +6,7 @@
 	import { asset } from '$app/paths';
 	import Timeline from './Timeline.svelte';
 	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
-	import { canonicalKey } from './names.js';
+	import { canonicalKey, matches, selectPrompt, typeName } from './names.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
 	import { loadYears, yearsBetween } from '../db.js';
@@ -72,8 +72,8 @@
 		}
 		if (changed) onstate();
 	});
-	// Matches the words shown ("Queens 1 (QN01)") or the full name ("Queens, Community Board 401").
-	let shown = $derived(term ? names.filter((n) => `${label(c.geo, n)} ${n}`.toLowerCase().includes(term.toLowerCase())) : names);
+	// Matches the words shown, the full name, or a usual short form (searchText in names.js).
+	let shown = $derived(term ? names.filter((n) => matches(c.geo, n, term)) : names);
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
 	let refValues = $derived(c.reference === 'citywide' ? citywide : c.reference === 'custom' ? custom
@@ -138,7 +138,7 @@
 				{#each [['primary', c.primary], ['secondary', c.secondary]] as [which, key]}
 					<div class="entity">
 						<i class="key {c.view === 'trend' ? 'line' : 'square'}" style="background:{COLORS[which]}"></i>
-						<h6>{label(c.geo, key) || `Select a ${typeDisplay(c.geo)}`}</h6>
+						<h6>{label(c.geo, key) || selectPrompt(c.geo)}</h6>
 						{#if key}<button class="deselect" aria-label="Remove {key}" onclick={() => { c[which] = ''; onstate(); }}>×</button>{/if}
 					</div>
 				{/each}
@@ -181,7 +181,7 @@
 		</details>
 		<div class="areas">
 			<h6 class="sec">Select Areas (Up to Two)</h6>
-			<input type="search" placeholder="Search {typeDisplay(c.geo)}s" bind:value={term} />
+			<input type="search" placeholder="Search {typeName(c.geo, true)}" bind:value={term} />
 			<ul class="list">
 				{#each shown as n}
 					<li><button class:active={n === c.primary || n === c.secondary} onclick={() => toggle(n)}>{label(c.geo, n)}</button></li>

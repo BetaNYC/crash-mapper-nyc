@@ -4,7 +4,7 @@
 // pipeline already summed per month and area (pipeline/build.py), keeping the vehicle flags so
 // the vehicle filter gives the same answer.
 import { query, registerExtra } from '../db.js';
-import { nameField, label } from './names.js';
+import { nameField, label, typeName } from './names.js';
 export { label };
 
 export const VEHICLES = ['bike', 'scooter', 'motorcycle', 'busvan', 'car', 'suv', 'truck', 'other'];
@@ -102,8 +102,8 @@ export function byType(values, fields) {
 
 /** entityNameDisplay: intersections keep a unique "name|id" key; show the name only. */
 
-/** entityTypeDisplay */
-export const typeDisplay = (geo) => (geo === 'nypd_precinct' ? 'NYPD Precinct' : geo.replace(/_/g, ' '));
+/** entityTypeDisplay: now the plain name ("community board", "City Council district"), #50. */
+export const typeDisplay = (geo) => typeName(geo);
 
 /** Months from a to b inclusive, as 'YYYY-MM'. */
 export function monthsBetween(a, b) {

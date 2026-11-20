@@ -1,6 +1,6 @@
 <script>
-	// The end of the top menu, on the map and chart pages: About (with Disclaimer and Copyright
-	// under it), Help and Share. These used to sit at the foot of Map Options, where they covered
+	// The end of the top menu, on the map and chart pages: About (with Help, Disclaimer and
+	// Copyright under it; Help moved in on Noel's ask, 2026-11-19) and Share. These used to sit at the foot of Map Options, where they covered
 	// the last filter (Noel's review, 2026-11-19).
 	/** @type {{ openModal: (t: string) => void }} */
 	let { openModal } = $props();
@@ -15,12 +15,12 @@
 	{#if open}
 		<ul class="dropmenu" role="menu">
 			<li><button role="menuitem" onclick={() => pick('about')}>About</button></li>
+			<li><button role="menuitem" onclick={() => pick('help')}>Help</button></li>
 			<li><button role="menuitem" onclick={() => pick('disclaimer')}>Disclaimer</button></li>
 			<li><button role="menuitem" onclick={() => pick('copyright')}>Copyright</button></li>
 		</ul>
 	{/if}
 </li>
-<li><button onclick={() => openModal('help')}>Help</button></li>
 <li><button onclick={() => openModal('share-url')}>Share</button></li>
 
 <style>

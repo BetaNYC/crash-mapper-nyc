@@ -91,6 +91,7 @@ uv run pipeline/build.py                                # about 1 minute with th
 uv run pipeline/fetch_pad.py                            # City address file; 709 MB download, skipped if unchanged
 uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
+uv run pipeline/fetch_intersections.py --compare        # street corners from LION; 46 MB download, once per release
 cd site && npm install && npm run build && npx vite preview --port 4317
 ```
 
@@ -140,6 +141,9 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
 - `pipeline/fetch_boundaries.py`: current City Council lines from NYC Planning.
+- `pipeline/fetch_intersections.py`: a 90-foot circle at every street intersection (45,473 in
+  LION 26D), from NYC Planning's LION street map (#62). What counts as an intersection, and what
+  is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/validate.py`: compares with the live CARTO table.
 - `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.
@@ -158,10 +162,15 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `tests/`: unit tests and the parity smoke test; `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
-## Data source
+## Data sources
 
-NYC Open Data, Motor Vehicle Collisions - Crashes (h9gi-nx95), published by NYPD:
-https://data.cityofnewyork.us/d/h9gi-nx95
+- Crashes: NYC Open Data, Motor Vehicle Collisions - Crashes (h9gi-nx95), published by NYPD:
+  https://data.cityofnewyork.us/d/h9gi-nx95
+- Street intersections: NYC Department of City Planning, LION single-line street base map,
+  release 26D: https://www.nyc.gov/content/planning/pages/resources/datasets/lion
+  ("freely available to the public"; DCP makes no claim about its accuracy). The intersection
+  circles are **modified by BetaNYC**: filtered to built streets, named, and drawn as 90-foot
+  circles. DCP's file is the official record.
 
 ## License
 

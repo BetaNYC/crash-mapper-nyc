@@ -80,7 +80,7 @@
 					{@const [boro, ...rest] = String(label(c.geo, e.key)).split(', ')}
 					<h6 class="name">{boro}<br /><small>{rest.join(', ')}</small></h6>
 				{:else}
-					<h6 class="name">{e.key}</h6>
+					<h6 class="name">{label(c.geo, e.key)}</h6>
 				{/if}
 				<p>{fmtN(e.totalInjured)} injuries, {fmtN(e.totalKilled)} fatalities</p>
 				<svg viewBox="0 0 {SW} {SH}" preserveAspectRatio="none" aria-hidden="true">

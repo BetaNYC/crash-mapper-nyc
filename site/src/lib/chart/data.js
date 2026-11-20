@@ -4,6 +4,8 @@
 // pipeline already summed per month and area (pipeline/build.py), keeping the vehicle flags so
 // the vehicle filter gives the same answer.
 import { query, registerExtra } from '../db.js';
+import { nameField, label } from './names.js';
+export { label };
 
 export const VEHICLES = ['bike', 'scooter', 'motorcycle', 'busvan', 'car', 'suv', 'truck', 'other'];
 const PERSONS = ['cyclist', 'motorist', 'pedestrian', 'persons'];
@@ -38,21 +40,9 @@ function vehicleClause(v) {
 	return any.length ? `(${any.join(' OR ')})` : 'TRUE';
 }
 
-/** sqlNameField: the area's display name, which is also its key in the charts. */
-function nameField(geo) {
-	const prefix = { community_board: 'Community Board', city_council: 'City Council', assembly: 'Assembly District',
-		senate: 'Senate District', nypd_precinct: 'NYPD Precinct' }[geo] ?? '';
-	const id = `CAST(CAST(${geo} AS INTEGER) AS VARCHAR)`;
-	if (geo === 'community_board' || geo === 'nypd_precinct')
-		return `CASE WHEN borough != '' THEN CONCAT(borough, ', ', '${prefix}', ' ', ${id}) ELSE CONCAT(' No Borough, ', '${prefix}', ' ', ${id}) END`;
-	if (geo === 'borough') return 'borough'; // already 'Manhattan', 'Staten Island'
-	if (geo === 'intersection') return 'intersection'; // already "BOROUGH, NAME|id" (sqlIntersection)
-	if (prefix) return `CONCAT('${prefix}', ' ', ${id})`;
-	return geo;
-}
-/** sqlExcludeBorough */
-const excludeNoBorough = (geo) =>
-	['community_board', 'neighborhood', 'nypd_precinct'].includes(geo) ? `borough IS NOT NULL AND borough != ''` : 'TRUE';
+/** sqlExcludeBorough. CHANGED: boards and precincts take their borough from their own number now
+ * (names.js), so the 152 crashes with no NYPD borough are no longer left out of them. */
+const excludeNoBorough = (geo) => (geo === 'neighborhood' ? `borough IS NOT NULL AND borough != ''` : 'TRUE');
 
 const SUMS = `
   SUM(crashes) AS total_crashes,
@@ -111,7 +101,6 @@ export function byType(values, fields) {
 }
 
 /** entityNameDisplay: intersections keep a unique "name|id" key; show the name only. */
-export const label = (geo, key) => (geo === 'intersection' && key ? String(key).split('|')[0] : key);
 
 /** entityTypeDisplay */
 export const typeDisplay = (geo) => (geo === 'nypd_precinct' ? 'NYPD Precinct' : geo.replace(/_/g, ' '));

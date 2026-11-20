@@ -1,0 +1,33 @@
+// Chart area names (#47): one name per board and precinct, borough from the number.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { canonicalKey, label, nameField, precinctBorough } from '../src/lib/chart/names.js';
+
+test('canonicalKey: split-off board and precinct names point at the real area', () => {
+	assert.equal(canonicalKey('community_board', 'Bronx, Community Board 401'), 'Queens, Community Board 401');
+	assert.equal(canonicalKey('community_board', 'Manhattan, Community Board 207'), 'Bronx, Community Board 207');
+	assert.equal(canonicalKey('community_board', 'Queens, Community Board 401'), 'Queens, Community Board 401');
+	assert.equal(canonicalKey('community_board', 'Staten Island, Community Board 595'), 'Staten Island, Community Board 595');
+	assert.equal(canonicalKey('nypd_precinct', 'Bronx, NYPD Precinct 114'), 'Queens, NYPD Precinct 114');
+	assert.equal(canonicalKey('nypd_precinct', 'Manhattan, NYPD Precinct 50'), 'Bronx, NYPD Precinct 50');
+	assert.equal(canonicalKey('city_council', 'City Council 22'), 'City Council 22');
+	assert.equal(canonicalKey('community_board', ''), '');
+});
+
+test('precinctBorough: NYPD ranges', () => {
+	assert.deepEqual([1, 34, 40, 52, 60, 94, 100, 115, 120, 123].map(precinctBorough),
+		['Manhattan', 'Manhattan', 'Bronx', 'Bronx', 'Brooklyn', 'Brooklyn', 'Queens', 'Queens', 'Staten Island', 'Staten Island']);
+});
+
+test('label: the map menu labels', () => {
+	assert.equal(label('community_board', 'Queens, Community Board 401'), 'Queens 1 (QN01)');
+	assert.equal(label('community_board', 'Queens, Community Board 480'), 'Queens Joint Interest Area (480)');
+	assert.equal(label('nypd_precinct', 'Queens, NYPD Precinct 114'), 'Precinct 114 (Queens)');
+	assert.equal(label('city_council', 'City Council 22'), 'City Council 22');
+	assert.equal(label('intersection', 'QUEENS, 43 ST & QUEENS BLVD|123'), 'QUEENS, 43 ST & QUEENS BLVD');
+});
+
+test('nameField: boards and precincts do not read NYPD borough', () => {
+	assert.doesNotMatch(nameField('community_board'), /\bborough\b/);
+	assert.doesNotMatch(nameField('nypd_precinct'), /\bborough\b/);
+});

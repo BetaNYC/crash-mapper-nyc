@@ -96,6 +96,13 @@ cd site && npm install && npm run build && npx vite preview --port 4317
 
 Open http://localhost:4317/.
 
+Tests (also run on every pull request by `.github/workflows/pr-check.yml`):
+
+```bash
+cd site && npm test          # unit tests of the SQL helpers
+uv run tests/parity.py       # the site's SQL on a sample of real crashes vs the live site's numbers
+```
+
 ## Where it runs
 
 GitHub Actions (`.github/workflows/deploy.yml`) rebuilds the data every night and on every
@@ -145,6 +152,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`).
   - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
     frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.
+  - `tests/`: unit tests and the parity smoke test; `tests/fixtures/council22.parquet` is
+    City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Data source
 

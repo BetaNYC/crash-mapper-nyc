@@ -82,6 +82,13 @@
 					<div><h6>{title}</h6><p>{text}</p></div>
 				</div>
 			{/each}
+			<!-- Added in this rebuild (#36): not CHEKPEDS's copy. -->
+			<div class="added" id="help-parking">
+				<h6>Illegal parking (311)</h6>
+				<p>Turn on <strong>Illegal parking (311)</strong> under Map Options to see complaints about illegal parking on the same map as the crashes. They follow the map's dates and area, so you can see by eye whether they gather where crashes do. Zoomed out, blue circles add up the complaints nearby: the bigger the circle, the more complaints. Zoom in to see each complaint as a chip, piled up at its spot; a pile stops at 12 chips, with the total written above it. Tap a circle to zoom in, or a pile to read it. Every type of illegal parking complaint is shown, and you can switch types off.</p>
+				<p>A 311 complaint is a report someone made to 311. It is not a proven violation, and it does not mean a ticket was written. Where people report more, more shows up: reporting differs from one neighborhood to the next. The map shows no score or link between parking and crashes; it only puts them side by side.</p>
+				<p>Source: <a href="https://data.cityofnewyork.us/d/erm2-nwe9">311 Service Requests from 2020 to Present</a> (erm2-nwe9), published by NYC 311 on NYC Open Data. BetaNYC modified it: through <a href="https://www.beta.nyc/boardstat/">BoardStat</a>, it keeps only the Illegal Parking complaints that have a location, from January 2020 to the newest crash date, rounds each spot to about 1 meter, and places it in the same areas as the crashes. Data before 2020 is not included.</p>
+			</div>
 		</div>
 	{:else if type === 'disclaimer'}
 		<p>Crash Mapper has no legal bearing and is intended for informational purposes only.</p>
@@ -117,6 +124,7 @@
 	.help .row { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 16px; margin-bottom: 18px; }
 	.help iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
 	.help h6 { margin-top: 0; }
+	.help .added { border-top: 1px solid #ddd; padding-top: 14px; }
 	.url { display: flex; gap: 8px; }
 	.url input { flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #ccc; font: 13px var(--roboto); }
 	.url button { height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--yellow-orange); color: var(--marine); font-weight: 500; cursor: pointer; }

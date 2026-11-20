@@ -95,6 +95,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 gh release download history -D data/raw/history       # 2012-07 to 2023-10, 89 MB (or pack_history.py)
 ./pipeline/fetch_soda.sh 2023-11-01 data/raw/crashes   # about 2 minutes, NYC Open Data
 uv run pipeline/build.py                                # about 1 minute with the history
+uv run pipeline/build_parking.py                        # illegal parking (311) from BoardStat, about 40 s
 uv run pipeline/fetch_pad.py                            # City address file; 709 MB download, skipped if unchanged
 uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
@@ -155,6 +156,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   LION 26D), from NYC Planning's LION street map (#62). What counts as an intersection, and what
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
+- `pipeline/build_parking.py`: illegal parking complaints to 311 for the map layer (#36), read
+  from BoardStat's published files; writes `site/static/data/parking/`.
 - `pipeline/validate.py`: compares with the live CARTO table.
 - `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.
   - `src/lib/sql.js`: the original queries, ported. Changes are marked `CHANGED`.
@@ -163,7 +166,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
   - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
-  - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`).
+  - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`, and `parking_custom`).
+  - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
   - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
     frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.
     `names.js`: each area's key and label (boards and precincts take their borough from their
@@ -172,10 +176,38 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `tests/`: unit tests and the parity smoke test; `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
+## Illegal parking layer (311)
+
+Map Options > **Illegal parking (311)** puts complaints to 311 about illegal parking on the crash
+map, to compare by eye (#36; Noel's decisions, 2026-11-20). One switch: the complaints follow the
+map's dates and area. Every complaint type is on; a list lets you switch types off. No scores or
+correlation numbers. A 311 complaint is a report, not a proven violation; the legend, popups and
+Help say so.
+
+- **Data**: `pipeline/build_parking.py` reads BoardStat's published files
+  (https://www.beta.nyc/boardstat/data/: `manifest.json`, then `detail/cd/<id>.parquet` with HTTP
+  range requests, only the columns it needs), never the City's servers. It keeps Illegal Parking,
+  January 2020 (BoardStat's start) through the newest crash date, rounds each point to about
+  1 m, counts per point, month and type, and places each point in the crash map's own
+  boundaries. One file per month in `site/static/data/parking/` (20-380 KB, 21 MB for all 83
+  months; 3,013,623 complaints through 2026-11-15) plus `meta.json`. Its community board
+  matches BoardStat's own for 99.5% of complaints (different boundary versions).
+- **Drawing** (`src/lib/parking.js`, thresholds and measurements at the top): zoomed out, circles
+  add up the complaints in 40-pixel cells. From zoom 15 (14 with an area picked), stacked chips
+  as in SLAM: one chip per complaint, 3 px apart, capped at 12 with the total above, as long as
+  no more than 15,000 chips are in and around the view; past that, the circles stay. Nothing
+  loads until the switch is on, and then only the months the date filter covers.
+
 ## Data sources
 
 - Crashes: NYC Open Data, Motor Vehicle Collisions - Crashes (h9gi-nx95), published by NYPD:
   https://data.cityofnewyork.us/d/h9gi-nx95
+- Illegal parking complaints: 311 Service Requests from 2020 to Present (erm2-nwe9), published
+  by NYC 311 on NYC Open Data: https://data.cityofnewyork.us/d/erm2-nwe9 . Read through BoardStat
+  (BetaNYC), whose data is under the Open Database License 1.0
+  (https://opendatacommons.org/licenses/odbl/1-0/). The layer's files are **modified by
+  BetaNYC** (filtered to Illegal Parking and dates, rounded, counted and placed in areas), so the
+  same license and attribution apply to them; the City's dataset is the official record.
 - Street intersections: NYC Department of City Planning, LION single-line street base map,
   release 26D: https://www.nyc.gov/content/planning/pages/resources/datasets/lion
   ("freely available to the public"; DCP makes no claim about its accuracy). The intersection

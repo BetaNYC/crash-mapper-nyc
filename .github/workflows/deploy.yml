@@ -104,6 +104,15 @@ jobs:
         if: steps.path.outputs.full == 'true'
         run: uv run pipeline/build.py
 
+      # Illegal parking complaints to 311 for the map layer (#36). Read from BoardStat's published
+      # files on beta.nyc (BetaNYC's own nightly copy of 311), never from the City: about 365 MB of
+      # range reads, ~25 s. If beta.nyc is down the site still ships; the layer then says it could
+      # not load, and the next run tries again.
+      - name: Build illegal parking data (from BoardStat)
+        if: steps.path.outputs.full == 'true'
+        continue-on-error: true
+        run: uv run pipeline/build_parking.py
+
       - name: Build address file
         if: steps.path.outputs.full == 'true'
         run: |

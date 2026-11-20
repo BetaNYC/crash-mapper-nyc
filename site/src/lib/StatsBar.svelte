@@ -64,8 +64,10 @@
 	h6 { margin: 0; font-size: clamp(11px, 1.45cqi, 14px); font-weight: 500; text-transform: uppercase; padding: 2px 0 4px; }
 	.bold { font-weight: 700; }
 	.c7 { display: flex; flex-direction: column; min-width: 0; }
-	.head { display: grid; grid-template-columns: 1fr 1fr; }
+	.head { display: flex; justify-content: space-between; gap: 10px; }
+	.head h6 { white-space: nowrap; } /* the full-day dates (#41) stay on one line (#45) */
 	.counters { display: grid; grid-template-columns: 1fr 1fr; flex: 1; border-top: 1px solid var(--off-white); }
+	.counter { min-width: 0; }
 	.counter:nth-child(2) { border-left: 1px solid var(--off-white); padding-left: 10px; }
 	.counter h6 { padding-top: 4px; }
 	/* each column as wide as its own word, spread evenly: nothing is cut off */
@@ -89,5 +91,12 @@
 		.counter:nth-child(2) { padding-left: 6px; }
 		.num { flex-basis: 42px; padding-right: 5px; }
 		svg { display: none; }
+	}
+	/* narrower still (a ~900px window): smaller words, so the injury total stays clear of the
+	   factors box (#45) */
+	@container (max-width: 700px) {
+		.row { gap: 2px; }
+		.row p { font-size: 10px; }
+		.counter:nth-child(2) { padding-left: 4px; }
 	}
 </style>

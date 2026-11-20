@@ -187,6 +187,7 @@
 	.draw-btns { flex-direction: column; }
 	.cols .fbtn { letter-spacing: 0; padding: 0 8px; }
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+	.cols .fbtn { width: 100%; } /* every crash type and vehicle button the same width (#42) */
 	.fbtn { height: 25px; line-height: 25px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine-light);
 		font: 500 12px var(--roboto); letter-spacing: .5px; text-transform: capitalize; text-align: left; padding: 0 10px; cursor: pointer;
 		white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

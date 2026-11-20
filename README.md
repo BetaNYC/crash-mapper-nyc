@@ -113,10 +113,13 @@ uv run tests/parity.py       # the site's SQL on a sample of real crashes vs the
 
 ## Where it runs
 
-GitHub Actions (`.github/workflows/deploy.yml`) rebuilds the data every night and on every
-push to `main`, then publishes the site to GitHub Pages:
+GitHub Actions (`.github/workflows/deploy.yml`) rebuilds the data every night and when run by
+hand, then publishes the site to GitHub Pages:
 https://betanyc.github.io/crash-mapper-nyc/. The data is built there and published with the
-site; it is never committed.
+site; it is never committed. A push to `main` reuses the data already built that day (UTC) by
+the same pipeline code and rebuilds only the site, so a code change does not ask the City for
+the crashes again; with no such data it builds in full (#60). To force fresh data, run the
+workflow by hand.
 
 **Prototype, not launched.** The page carries a `noindex` tag and there is no custom domain
 (a new domain's certificate is logged publicly). Anyone with the link can open it. On launch

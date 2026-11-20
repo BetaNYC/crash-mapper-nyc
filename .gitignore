@@ -10,3 +10,4 @@ site/.svelte-kit/
 data/cache/
 data/crashes_all_prod_v2.parquet
 site/static/data/
+__pycache__/

@@ -573,6 +573,10 @@
 		const mq = matchMedia('(max-width: 767px)');
 		phone = mq.matches;
 		mq.addEventListener('change', (e) => (phone = e.matches));
+		// A link to another view on this page (a board's link, an edited address) only changes the
+		// hash, so the browser does not reload and readHash() never runs again. Reload so the link
+		// opens what it names. writeHash() uses replaceState, which does not fire this event.
+		addEventListener('hashchange', () => location.reload());
 
 		map = new maplibregl.Map({
 			container: mapEl,

@@ -188,6 +188,27 @@ def write_table(con: duckdb.DuckDBPyConnection, table: str, geojson: pathlib.Pat
     return {"features": n}
 
 
+BORO_PREFIX = {"MN": 1, "BX": 2, "BK": 3, "QN": 4, "SI": 5}
+JIA_RE = re.compile(r"^([A-Z]{2})\d{2} (.+) \(JIA (\d{2}) (Approximation|Equivalent)\)$")
+
+
+def jia_names(con: duckdb.DuckDBPyConnection, geojson: pathlib.Path) -> dict:
+    """Names of the Joint Interest Areas (parks, airports: community district numbers above 18),
+    from NYC Planning's own Community District Tabulation Area names in the NTA layer, e.g.
+    'MN64 Central Park (JIA 64 Equivalent)' -> {'164': {'name': 'Central Park', ...}}. The
+    community district layer (5crt-au7u) has no name field. 'Approximation' means the CDTA's
+    tract-built shape is close to, not the same as, the JIA."""
+    out = {}
+    for cdta, name in con.execute(f"SELECT DISTINCT cdta2020, cdtaname FROM ST_Read('{geojson}')").fetchall():
+        m = JIA_RE.match((name or "").strip())
+        if m and m.group(1) in BORO_PREFIX:
+            out[str(BORO_PREFIX[m.group(1)] * 100 + int(m.group(3)))] = {
+                "name": m.group(2), "cdta": cdta, "match": m.group(4).lower()}
+    if not out:
+        raise SystemExit("9nt8-h7nd: no 'JIA nn' names in cdtaname; read the data dictionary before trusting it")
+    return dict(sorted(out.items()))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--release", default=RELEASE, help=f"NYC Planning release every layer must be on (default {RELEASE})")
@@ -215,6 +236,8 @@ def main() -> None:
                 raise SystemExit(f"{ds} did not return a GeoJSON FeatureCollection")
             gj.write_bytes(body)
             info = write_table(con, t, gj)
+            if t == "nyc_neighborhood":
+                record["jia_names"] = jia_names(con, gj)
             meta = metas[t]
             record["layers"][t] = {
                 "dataset": ds, "name": meta["name"], "id_field": field,
@@ -223,6 +246,12 @@ def main() -> None:
                 **info,
             }
             log("wrote", table=t, dataset=ds, features=info["features"])
+    ids = {r[0] for r in con.execute(
+        f"SELECT identifier FROM read_csv('{OUT / 'nyc_community_board.csv'}', all_varchar=true)"
+        " WHERE CAST(identifier AS INTEGER) % 100 > 18").fetchall()}
+    unnamed = sorted(ids - set(record.get("jia_names", {})))
+    if unnamed:  # not fatal: the site falls back to the number
+        log("jia_without_name", ids=unnamed)
     (OUT / "boundaries.json").write_text(json.dumps(record, indent=1) + "\n")
     log("done", release=want, tables=len(LAYERS))
 

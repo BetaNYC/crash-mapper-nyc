@@ -51,5 +51,67 @@
    "rowsUpdatedAt": "2026-11-04T16:39:41+00:00",
    "features": 65
   }
+ },
+ "jia_names": {
+  "164": {
+   "name": "Central Park",
+   "cdta": "MN64",
+   "match": "equivalent"
+  },
+  "226": {
+   "name": "Van Cortlandt Park",
+   "cdta": "BX26",
+   "match": "equivalent"
+  },
+  "227": {
+   "name": "Bronx Park",
+   "cdta": "BX27",
+   "match": "approximation"
+  },
+  "228": {
+   "name": "Pelham Bay Park",
+   "cdta": "BX28",
+   "match": "approximation"
+  },
+  "355": {
+   "name": "Prospect Park",
+   "cdta": "BK55",
+   "match": "approximation"
+  },
+  "356": {
+   "name": "Jamaica Bay (West)",
+   "cdta": "BK56",
+   "match": "approximation"
+  },
+  "480": {
+   "name": "LaGuardia Airport",
+   "cdta": "QN80",
+   "match": "approximation"
+  },
+  "481": {
+   "name": "Flushing Meadows-Corona Park",
+   "cdta": "QN81",
+   "match": "approximation"
+  },
+  "482": {
+   "name": "Forest Park",
+   "cdta": "QN82",
+   "match": "approximation"
+  },
+  "483": {
+   "name": "JFK International Airport",
+   "cdta": "QN83",
+   "match": "approximation"
+  },
+  "484": {
+   "name": "Jamaica Bay (East)",
+   "cdta": "QN84",
+   "match": "approximation"
+  },
+  "595": {
+   "name": "Great Kills Park-Fort Wadsworth",
+   "cdta": "SI95",
+   "match": "approximation"
+  }
  }
 }

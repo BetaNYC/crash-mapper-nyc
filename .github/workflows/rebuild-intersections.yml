@@ -1,7 +1,8 @@
-# Rebuild the 500 most dangerous intersections every two years, as a pull request a person
-# merges (#64). Checks once a month and acts only when the current list is 24 months old or more,
-# or when run by hand with "force". GreenInfo refreshed CHEKPEDS's list by hand "every year or two";
-# this makes the cadence a rule.
+# Rebuild the 500 most dangerous intersections, and the top 50 in each community district (#83),
+# every year, as a pull request a person merges (#64). Checks once a month and acts only when the
+# current list is 12 months old or more, or when run by hand with "force". GreenInfo refreshed
+# CHEKPEDS's list by hand "every year or two"; this makes the cadence a rule. (Every two years until
+# #83 moved it to every year.) The 24-month window of crashes is unchanged.
 #
 # Gentle on City servers: crashes come from this site's own published files (data/crashes/<year>.parquet,
 # rebuilt nightly by deploy.yml), not from NYC Open Data. The only City download is LION from
@@ -15,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: "Rebuild now, even if the list is under 24 months old"
+        description: "Rebuild now, even if the list is under 12 months old"
         type: boolean
         default: false
   schedule:
@@ -58,7 +59,7 @@ jobs:
           elif force:
               due, why = True, f"run by hand with force (list is {age} months old)"
           else:
-              due, why = age >= 24, f"list built {built}, {age} months old"
+              due, why = age >= 12, f"list built {built}, {age} months old"
           print(f"due={str(due).lower()}  ({why})")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"due={str(due).lower()}\n")
@@ -84,7 +85,7 @@ jobs:
           current=$(jq -r .lion_release "$LIST.json" | tr '[:upper:]' '[:lower:]')
           uv run pipeline/fetch_intersections.py --release "$current" --latest
 
-      - name: Pick the top 500 and compare with the current list
+      - name: Pick the top 500 and the top 50 per community district, and compare with the current list
         if: steps.due.outputs.due == 'true'
         run: |
           cp "$LIST.csv" "$RUNNER_TEMP/previous.csv"
@@ -101,16 +102,18 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add "$LIST.csv" "$LIST.json" "$report"
-          git commit -m "Rebuild the top 500 intersections ($day)" -m "Made by .github/workflows/rebuild-intersections.yml (#64)."
+          git add "$LIST.csv" "${LIST}_cd.csv" "$LIST.json" "$report"
+          git commit -m "Rebuild the top 500 intersections and the top 50 per board ($day)" -m "Made by .github/workflows/rebuild-intersections.yml (#64, #83)."
           git push origin "$branch"
           window=$(jq -r '"\(.window_start) to \(.window_end), LION \(.lion_release)"' "$LIST.json")
           {
-            echo "Every-two-years rebuild of the 500 most dangerous intersections (#64, epic #$EPIC): $window."
+            echo "Yearly rebuild of the 500 most dangerous intersections and the top 50 in each community district (#64, #83, epic #$EPIC): $window."
+            echo
+            jq -r '.per_board | "Per area: \(.rows) rows; \(.areas_with_a_list) of \(.districts + .jias) areas have a list (\(.districts) community districts, \(.jias) parks and airports); fewer than 50 in: \(.areas_with_fewer | join(", ") | if . == "" then "none" else . end); \(.on_a_line) places on a line between two areas are in both lists."' "$LIST.json"
             echo
             echo "A person reviews and merges this. Before merging, run **PR check** on this branch by hand (Actions > PR check > Run workflow): pull requests opened by a workflow do not start it."
             echo
             cat "$report"
           } > "$RUNNER_TEMP/body.md"
-          url=$(gh pr create --base main --head "$branch" --title "Rebuild the top 500 intersections ($day)" --body-file "$RUNNER_TEMP/body.md")
-          gh issue comment "$EPIC" --body "$day: the top 500 intersections were rebuilt ($window) and wait for review in $url."
+          url=$(gh pr create --base main --head "$branch" --title "Rebuild the top 500 intersections and the top 50 per board ($day)" --body-file "$RUNNER_TEMP/body.md")
+          gh issue comment "$EPIC" --body "$day: the top 500 intersections and the top 50 per community district were rebuilt ($window) and wait for review in $url."

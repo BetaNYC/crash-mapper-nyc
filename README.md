@@ -77,7 +77,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   2024-11-01 to 2026-10-31, inside 90-foot circles around NYC Planning's LION street corners
   (release 26D; `fetch_intersections.py`, #62), with twin corners (less than 50 ft apart) merged
   into one place first. Picked by `pipeline/pick_intersections.py` with the original method (#63)
-  and rebuilt every two years by pull request (#64). The list is modified by BetaNYC, not an
+  and rebuilt every year by pull request (#64; every two years until #83). The list is modified by BetaNYC, not an
   official City list. NYPD crashes: https://data.cityofnewyork.us/d/h9gi-nx95. LION:
   https://www.nyc.gov/content/planning/pages/resources/datasets/lion. The site explains the list
   under Intersection on the map, on the chart pages, in About and in Help (#65), with dates and
@@ -85,6 +85,31 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   `data/reference/boundaries_wkb/nyc_highcrash_intersections.csv` (+ `.json`: window, sources,
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
   `data/validation/intersections-2026-11.md` compares the two.
+- **Top 50 in each community board** (#83, asked for by CHEKPEDS): pick a community board on the
+  map or the chart pages and its own list shows: the 50 places in that board with the most
+  crashes that injured or killed someone, with the same circles, twin rule, window and tie rule
+  as the 500, and the crashes, people injured and people killed (pedestrians, cyclists,
+  motorists) in the window. The map rings and numbers them; tap one in the list to go there.
+  Boards are NYC Planning's 26c community districts (#82). A place belongs to every board whose
+  line its corner is on or inside (within 1 ft): community district lines run down streets, so
+  places on a line are in two lists (Noel approved, 2026-11-21).
+  **Parks and airports** (NYC Planning's 12 Joint Interest Areas: 164, 226-228, 355, 356, 480-484,
+  595) get their own lists the same way (Noel, 2026-11-21), shown under their names (Central Park,
+  LaGuardia Airport...). The names come from NYC Planning's own Community District Tabulation Area
+  names in the 2020 NTA layer (`cdtaname`, e.g. "MN64 Central Park (JIA 64 Equivalent)"), recorded
+  by `fetch_boundaries.py` in `boundaries.json`. LION has few corners in some of them, and most of
+  their crashes are on highways and parkways, which have no corners (#62 leaves them out), so
+  their lists are short. The `.json` reports each area's coverage (corners, crashes that injured or
+  killed someone, and how many of those are in no circle), and the site says it in one sentence for
+  every park and airport. On the 2026-11-21 build: 1,163 of the 1,629 such crashes inside the 12
+  areas are in no circle, 939 of them on a road named as a highway, parkway, expressway or bridge.
+  Crashes with no location are in no list. Written by `pick_intersections.py` to
+  `data/reference/boundaries_wkb/nyc_highcrash_intersections_cd.csv` (3,206 rows: 59 boards with
+  50, Central Park with 50, 11 parks and airports with 1 to 47; 608 places on a line are in two
+  lists) and by `build.py` to `site/static/data/ix_cd.json` (loaded only when a board is picked). Like the 500, it is BetaNYC's list built from City data, not an official City list,
+  and the site says so. Not compared with DOT's VZV Priority Intersections (`tmt9-43em`) on the
+  site: that list ranks pedestrians killed or severely injured, from the Borough Pedestrian
+  Safety Action Plans, and its date is not stated.
 - The original's funder logos are shown as text only.
 - Changed from the original after Noel's review (2026-11-19, #19): Share, Disclaimer and
   Copyright moved from the foot of Map Options into the top menu (About ▾, Help, Share), and
@@ -128,7 +153,7 @@ uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO (districts differ since #82)
 uv run pipeline/fetch_boundaries.py                     # only when NYC Planning publishes a new release (--release 26d)
 uv run pipeline/fetch_intersections.py --compare        # street corners from LION; 46 MB download, once per release
-uv run pipeline/pick_intersections.py --compare         # the top 500 (rerun build.py after); every two years, #64
+uv run pipeline/pick_intersections.py --compare         # the top 500 and top 50 per board (rerun build.py after); every year, #64, #83
 cd site && npm install && npm run build && npx vite preview --port 4317
 ```
 
@@ -155,11 +180,12 @@ workflow by hand.
 (a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
 day: remove the tag in `site/src/app.html` and add the domain.
 
-**Every two years, the top 500 intersections are rebuilt** (`.github/workflows/rebuild-intersections.yml`,
-#64). It checks on the 2nd of each month and acts only when the list in
-`data/reference/boundaries_wkb/nyc_highcrash_intersections.json` is 24 months old or more (or when run
-by hand with "force"). It takes the newest LION release from NYC Planning, reads crashes from this
-site's own published files (not from NYC Open Data), picks the new 500, and opens a pull request with
+**Every year, the top 500 intersections and the top 50 per community board are rebuilt**
+(`.github/workflows/rebuild-intersections.yml`, #64, #83; every two years until #83). It checks on the
+2nd of each month and acts only when the list in
+`data/reference/boundaries_wkb/nyc_highcrash_intersections.json` is 12 months old or more (or when run
+by hand with "force"). The window stays 24 months. It takes the newest LION release from NYC Planning, reads crashes from this
+site's own published files (not from NYC Open Data), picks the new 500 and the per-board lists, and opens a pull request with
 a report: the new window, how many changed, the top 10 before and after. A person merges it, and the
 epic (#61) gets a dated comment. A pull request opened by a workflow does not start "PR check", so
 run that by hand on the branch before merging.
@@ -202,8 +228,9 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/pick_intersections.py`: the 500 most dangerous intersections, with the original
   method (crashes with an injury or death in 24 full months, inside each circle; top 500).
   Twin corners (less than 50 ft apart, one real crossing) are merged into one place first, so
-  one crossing takes one spot; the rule is written at the top of the script.
-- `.github/workflows/rebuild-intersections.yml`: the every-two-years rebuild of the 500 (#64).
+  one crossing takes one spot; the rule is written at the top of the script. Also the top 50 in
+  each community district (#83), and the counts by mode for them.
+- `.github/workflows/rebuild-intersections.yml`: the yearly rebuild of the 500 and the top 50 per board (#64, #83).
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/build_parking.py`: illegal parking complaints to 311 for the map layer (#36), read
   from BoardStat's published files; writes `site/static/data/parking/`.
@@ -212,6 +239,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/sql.js`: the original queries, ported. Changes are marked `CHANGED`.
   - `src/lib/db.js`: DuckDB in the browser.
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
+  - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options and Chart Options.
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
   - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.

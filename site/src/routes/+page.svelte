@@ -19,6 +19,7 @@
 	import Trend from '#lib/chart/Trend.svelte';
 	import Rank from '#lib/chart/Rank.svelte';
 	import { ix } from '#lib/ixstate.svelte.js';
+	import { boardId, boardPoints, boardRows, loadBoardIx } from '#lib/boardix.js';
 	import Compare from '#lib/chart/Compare.svelte';
 	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
@@ -473,6 +474,22 @@
 		map.flyTo({ center: [r.lon, r.lat], zoom: 15 });
 	}
 
+	// #83: the picked board's top 50 as numbered rings on the map, and a tap on one in the list flies there.
+	let mapReady = $state(false);
+	let boardShown = $derived(view === 'map' && f.geo === 'community_board' ? boardId(f.identifier) : '');
+	$effect(() => {
+		const id = boardShown;
+		if (!mapReady) return;
+		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('boardix'));
+		if (!id) { src.setData(/** @type {any} */ (EMPTY)); return; }
+		loadBoardIx(`${DATA}ix_cd.json`).then((d) => { if (boardShown === id) src.setData(/** @type {any} */ (boardPoints(boardRows(d, id)))); })
+			.catch(() => src.setData(/** @type {any} */ (EMPTY)));
+	});
+	function flyToIx(r) {
+		map.flyTo({ center: [r.lon, r.lat], zoom: 17 });
+		if (phone) sheetOpen = false;
+	}
+
 	function pickArea(geo, id) {
 		setArea(geo, id);
 		if (phone && id) sheetOpen = false;
@@ -627,6 +644,15 @@
 			// Boundary lines draw ABOVE the dots, so areas stay readable where crashes are dense.
 			map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#333', 'line-width': 1.2, 'line-opacity': 0.8 } });
 			map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
+			// #83: the picked board's top 50, ringed and numbered by rank.
+			map.addSource('boardix', { type: 'geojson', data: /** @type {any} */ (EMPTY) });
+			map.addLayer({ id: 'boardix-ring', type: 'circle', source: 'boardix',
+				paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 11], 'circle-color': '#fff', 'circle-opacity': 0.85,
+					'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
+			map.addLayer({ id: 'boardix-label', type: 'symbol', source: 'boardix',
+				layout: { 'text-field': ['to-string', ['get', 'rank']], 'text-font': font, 'text-size': 10, 'text-allow-overlap': true,
+					'symbol-sort-key': ['get', 'rank'] },
+				paint: { 'text-color': '#105b63' } });
 			// Taps get a bigger target on phones: look 12px around the finger.
 			map.on('click', (e) => {
 				if (drawing) {
@@ -686,6 +712,7 @@
 			if (f.startDate > f.endDate) f.endDate = f.startDate;
 			if (h.center) map.jumpTo({ center: h.center, zoom: h.zoom ?? map.getZoom(), pitch: h.pitch, bearing: h.bearing });
 			ready = true;
+			mapReady = true;
 			map.on('moveend', writeHash);
 			if (h.parking) toggleParking();
 			if (h.geo === 'custom' && f.lngLats.length) { f.geo = 'custom'; showDraw(f.lngLats); refresh(); }
@@ -740,7 +767,7 @@
 				<summary>Map Options</summary>
 				<div class="scroll">
 					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
-						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} />
+						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} onfly={flyToIx} />
 				</div>
 			</details>
 		</aside>
@@ -804,7 +831,7 @@
 	{#if phone && sheetOpen}
 		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
 			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
-				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} />
+				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} onfly={flyToIx} />
 		</Sheet>
 	{/if}
 

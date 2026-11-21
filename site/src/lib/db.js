@@ -103,3 +103,29 @@ export async function registerExtra(name, path, table) {
 	await conn.query(`CREATE TABLE IF NOT EXISTS ${table} AS SELECT * FROM '${name}'`);
 	await dbRef.dropFile(name);
 }
+
+// Illegal parking complaints (#36): one file per month (data/parking/YYYY-MM.parquet, 20-380 KB),
+// loaded into the table `parking` only when the switch is on, and only the months the date filter
+// covers. Same queue as the crashes, so a month loads once.
+const parkingLoaded = new Set();
+let parkingVersion = 0;
+
+/** Make sure the table `parking` holds these months ("YYYY-MM"). */
+export function loadParking(dataDir, months) {
+	chain = chain.then(async () => {
+		const todo = months.filter((m) => !parkingLoaded.has(m));
+		if (!todo.length) return;
+		const conn = await connect(dataDir);
+		const names = todo.map((m) => `parking-${m}.parquet`);
+		await Promise.all(todo.map((m, i) => registerWhole(names[i], `${dataDir}parking/${m}.parquet`)));
+		const src = `SELECT * FROM read_parquet([${names.map((n) => `'${n}'`).join(',')}])`;
+		await conn.query(parkingLoaded.size ? `INSERT INTO parking ${src}` : `CREATE TABLE parking AS ${src}`);
+		for (const n of names) await dbRef.dropFile(n);
+		for (const m of todo) parkingLoaded.add(m);
+		parkingVersion++;
+	});
+	return chain;
+}
+
+/** Changes each time more parking months load (custom.js redoes a drawn area then). */
+export const parkingLoadedVersion = () => parkingVersion;

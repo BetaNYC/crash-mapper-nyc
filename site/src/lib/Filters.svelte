@@ -22,9 +22,12 @@
 
 	/** @type {{ f: any, identifiers: { id: string, label: string }[], minMonth: string, maxMonth: string, maxDate: string,
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
-	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void }} */
+	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void,
+	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
+	 *   onparking?: () => void, onparkingtype?: (t: string) => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
-		drawing = false, oncancel = () => {} } = $props();
+		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
+		onparking = () => {}, onparkingtype = () => {} } = $props();
 
 	let years = $derived.by(() => {
 		if (!minMonth || !maxMonth) return [];
@@ -175,6 +178,38 @@
 		</div>
 	</details>
 
+	<!-- #36: one switch; the reports follow the dates and area above. -->
+	<details class="acc" open={!folded || pk.on}>
+		<summary>Illegal Parking (311)</summary>
+		<div class="body">
+			<button class="fbtn pk-switch" class:active={pk.on} role="switch" aria-checked={pk.on} onclick={onparking}>
+				<span class="knob" aria-hidden="true"></span>Illegal parking (311)
+			</button>
+			{#if pk.on}
+				<p class="msg small pk-line" aria-live="polite">{pk.busy ? 'Loading illegal parking reports…' : pk.line}</p>
+				<div class="pk-legend" aria-label="Legend">
+					<span><i class="pkchip" aria-hidden="true"></i><i class="pkchip up" aria-hidden="true"></i>One report each, piled up at its spot</span>
+					<span><i class="ring" aria-hidden="true"></i>Reports nearby, added up</span>
+				</div>
+				{#if pk.meta}
+					<details class="types">
+						<summary>Types of complaint ({pk.meta.descriptors.length - pk.off.length} of {pk.meta.descriptors.length} on)</summary>
+						<div class="type-btns">
+							<button class="fbtn" onclick={() => onparkingtype('all')}>All on</button>
+							<button class="fbtn" onclick={() => onparkingtype('none')}>All off</button>
+						</div>
+						<ul class="type-list">
+							{#each pk.meta.descriptors as d}
+								<li><label><input type="checkbox" checked={!pk.off.includes(d.descriptor)} onchange={() => onparkingtype(d.descriptor)} /> {d.descriptor}</label></li>
+							{/each}
+						</ul>
+					</details>
+					<p class="msg small">A 311 complaint is a report, not a proven violation. Source: <a href="https://data.cityofnewyork.us/d/erm2-nwe9">311 Service Requests</a> (erm2-nwe9), NYC 311 via NYC Open Data. Modified by BetaNYC through <a href="https://www.beta.nyc/boardstat/">BoardStat</a>: Illegal Parking only, January 2020 through {pk.meta.through}, placed in the map's areas.</p>
+				{/if}
+			{/if}
+		</div>
+	</details>
+
 	<details class="acc">
 		<summary>Data</summary>
 		<div class="body">
@@ -227,6 +262,30 @@
 	.msg.custom { margin: 12px 10px 8px 0; color: var(--yellow-orange); }
 	.draw-btns { display: flex; gap: 8px; }
 
+	/* #36 illegal parking switch, legend and types */
+	.pk-switch { display: flex; align-items: center; gap: 8px; width: 190px; text-transform: none; }
+	.knob { width: 22px; height: 12px; border-radius: 6px; background: #b9b9b9; position: relative; flex: 0 0 22px; }
+	.knob::after { content: ''; position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+	.pk-switch.active .knob { background: #2359a8; }
+	.pk-switch.active .knob::after { left: 11px; }
+	.pk-line { margin: 8px 10px 6px 0; }
+	.pk-legend { display: flex; flex-direction: column; gap: 4px; font-size: 12px; margin: 0 10px 8px 0; }
+	.pk-legend span { display: flex; align-items: center; gap: 6px; }
+	.pk-legend i { display: inline-block; flex: 0 0 auto; }
+	.pk-legend .pkchip { width: 7px; height: 7px; border-radius: 50%; background: #2359a8; box-shadow: 0 0 0 .75px #fff; }
+	.pk-legend .pkchip.up { margin-left: -6px; transform: translateY(-3px); }
+	.pk-legend .ring { width: 14px; height: 14px; border-radius: 50%; background: rgba(35, 89, 168, .45); border: 1px solid #163a70; background-clip: padding-box; box-shadow: 0 0 0 1px #fff; }
+	details.types { margin: 0 10px 6px 0; }
+	details.types summary { text-transform: none; font-size: 12px; min-height: 28px; }
+	/* its own +/– (the outer section's open state must not flip it) */
+	details.types:not([open]) > summary::after { content: '+'; }
+	details.types[open] > summary::after { content: '–'; }
+	.type-btns { display: flex; gap: 8px; margin: 4px 0 6px; }
+	.type-btns .fbtn { width: auto; }
+	.type-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+	.type-list label { display: flex; align-items: center; gap: 6px; font-weight: 400; cursor: pointer; }
+	.type-list input { margin: 0; accent-color: #2359a8; }
+
 	/* phone: bigger touch targets */
 	:global(.phone) .fbtn, :global(.phone) select, :global(.phone) input[type='search'] { height: 44px; line-height: 44px; font-size: 14px; }
 	:global(.phone) .fbtn { width: 100%; }
@@ -236,5 +295,8 @@
 	:global(.phone) details.acc { margin-right: 0; }
 	:global(.phone) .body { padding-left: 0; }
 	:global(.phone) .chip { min-height: 44px; }
+	:global(.phone) .pk-switch { width: 100%; }
+	:global(.phone) .type-list label { min-height: 36px; font-size: 14px; }
+	:global(.phone) .type-list input { width: 20px; height: 20px; }
 	:global(.phone) .result { margin-right: 0; }
 </style>

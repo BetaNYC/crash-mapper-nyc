@@ -12,7 +12,7 @@
  "window_start": "2024-11-01",
  "window_end": "2026-10-31",
  "months": 24,
- "crash_data_through": "2026-11-15",
+ "crash_data_through": "2026-11-17",
  "crashcount_range": [
   11,
   44
@@ -25,8 +25,18 @@
  "circles": "45,447 intersections from LION 26D",
  "places": 44529,
  "lion_release": "26D",
- "built": "2026-11-20",
- "rebuild": "every two years (#64)",
+ "built": "2026-11-21",
+ "rebuild": "every year (#64, #83)",
+ "per_board": {
+  "what": "The top 50 in each of the 59 community districts, with the same places, counts, window and tie rule",
+  "file": "nyc_highcrash_intersections_cd.csv",
+  "districts": 59,
+  "rows": 2950,
+  "districts_with_fewer": 0,
+  "lowest_count_at_rank_50": 2,
+  "on_a_line": 396,
+  "rule": "a place belongs to every community district its corner is inside or within 1 ft of (NYC Planning's community districts, data/reference/boundaries_wkb/nyc_community_board.csv); the crashes counted are every crash inside its circle; Joint Interest Areas get no list"
+ },
  "sources": [
   {
    "name": "Motor Vehicle Collisions - Crashes (h9gi-nx95)",

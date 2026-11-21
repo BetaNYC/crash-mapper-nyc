@@ -49,8 +49,8 @@
 			CHEKPEDS's tool running without CARTO. It reads NYC Open Data
 			(<a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>, NYPD) every night and
 			currently holds crashes from {since} on.{#if w}{' '}The 500 intersections are picked by BetaNYC from NYPD crash data and
-			NYC Planning's LION street map, release {w.release}, with the original Crash Mapper's method. They are rebuilt every two
-			years; this list was built {w.built}.{/if}{#if ix.b}{' '}Community boards, council, Assembly and State Senate districts,
+			NYC Planning's LION street map, release {w.release}, with the original Crash Mapper's method, along with the top 50 in each
+			community board. Both are rebuilt every year; these lists were built {w.built}.{/if}{#if ix.b}{' '}Community boards, council, Assembly and State Senate districts,
 			neighborhoods (2020 Neighborhood Tabulation Areas) and police precincts use NYC Planning's
 			release {ix.b.release} lines, published on NYC Open Data, and
 			every crash since 2012 is placed in today's lines. The original used older lines, so district numbers can differ from
@@ -101,11 +101,17 @@
 						place BetaNYC counts the crashes that injured or killed at least one person in the 24 months from {w.start} to
 						{w.end}, and keeps the 500 with the most. This is the original Crash Mapper's method. GreenInfo Network, which built
 						it for CHEKPEDS, planned to refresh the list by hand every year or two.</p>
-					<p><strong>When it changes.</strong> The list was built {w.built} and is rebuilt every two years, next around {w.next}.
+					<p><strong>When it changes.</strong> The list was built {w.built} and is rebuilt every year, next around {w.next}.
 						Between rebuilds the same 500 stay on the map, and their crash numbers update every night.</p>
 					<p><strong>What the numbers mean.</strong> The numbers on the map and charts are for the dates you choose. The list was
 						picked from {w.start} to {w.end}, so an intersection can show fewer crashes for other dates. A crash within 90 feet
 						of two intersections on the list counts for both.</p>
+					<p><strong>The top 50 in each community board.</strong> Pick a community board on the map or on the chart pages to
+						see its own list: the 50 intersections in that board with the most crashes that injured or killed someone, counted the
+						same way over the same 24 months, with the people injured and killed (pedestrians, cyclists, motorists). An
+						intersection on the line between two boards is in both boards' lists. Boards use NYC Planning's community district
+						lines{#if ix.b} (release {ix.b.release}){/if}. Parks and airports outside every board have no list. It is rebuilt with
+						the 500 every year.</p>
 					<p><strong>Sources.</strong> Crashes: NYPD, <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions –
 						Crashes</a>, on NYC Open Data. Street corners: NYC Department of City Planning,
 						<a href="https://www.nyc.gov/content/planning/pages/resources/datasets/lion">LION single-line street base map</a>,

@@ -3,6 +3,9 @@
 	// sections, labels, order and two-column lists. Desktop shows it in the right-hand panel;
 	// phones show it in a bottom sheet with each section folded (details).
 	import AddressSearch from './AddressSearch.svelte';
+	import BoardIx from './BoardIx.svelte';
+	import { areaLabel } from './areas.js';
+	import { boardId } from './boardix.js';
 	import { BORO_NAME } from './address.js';
 	import { listMatches, typeName } from './chart/names.js';
 	import { ixWords } from './ixlist.js';
@@ -26,10 +29,12 @@
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
 	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void,
 	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
-	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void }} */
+	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void,
+	 *   onfly?: (r: any) => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
 		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
-		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {} } = $props();
+		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onfly } = $props();
+	let board = $derived(f.geo === 'community_board' ? boardId(f.identifier) : '');
 	let w = $derived(ixWords(ix.m));
 
 	let years = $derived.by(() => {
@@ -131,7 +136,7 @@
 				<!-- #65: what the list is. Not CHEKPEDS's text; theirs said "The 500 most dangerous intersections over last 2 years." -->
 				<p class="msg small ix-note">The 500 intersections with the most crashes that injured or killed someone, {w.start} to {w.end}.
 					Each one covers the street within 90 feet of the corner; zoom in to see the circles. The crash numbers shown are for the
-					dates you pick above, not for the dates used to pick the list. List built {w.built}, rebuilt every two years.
+					dates you pick above, not for the dates used to pick the list. List built {w.built}, rebuilt every year.
 					<button class="linkish" onclick={onhelp}>About this list</button></p>
 			{/if}
 			{#if f.geo === 'custom'}
@@ -154,6 +159,10 @@
 						{#each shown as a}<option value={a.id}>{a.label}</option>{/each}
 					</select>
 				</label>
+				{#if board}
+					<!-- #83: the board's own top 50 -->
+					<BoardIx cd={board} label={areaLabel('community_board', { identifier: board })} {onfly} />
+				{/if}
 			{/if}
 		</div>
 	</details>

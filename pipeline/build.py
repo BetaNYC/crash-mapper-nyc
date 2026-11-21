@@ -409,6 +409,25 @@ def main() -> None:
     ix = json.loads((REF / "boundaries_wkb" / "nyc_highcrash_intersections.json").read_text())
     meta["intersections"] = {k: ix[k] for k in ("window_start", "window_end", "built", "lion_release")}
     meta["intersections"]["corners"] = ix["circles"].split(" ")[0]  # "45,473 intersections from LION 26D"
+    # The top 50 per community district (#83), for the list shown when a board is picked:
+    # one small file, read only then. Rows as arrays under `cols` to keep it small.
+    cd_csv = REF / "boundaries_wkb" / "nyc_highcrash_intersections_cd.csv"
+    if cd_csv.exists():
+        cols = ["cd_rank", "name", "crashcount", "persons_injured", "persons_killed", "pedestrians_injured",
+                "pedestrians_killed", "cyclists_injured", "cyclists_killed", "motorists_injured", "motorists_killed",
+                "citywide_rank", "boards", "lon", "lat"]
+        rows = con.execute(f"""
+          SELECT CAST(community_district AS VARCHAR), {', '.join(cols)}
+          FROM read_csv('{cd_csv}') ORDER BY community_district, cd_rank""").fetchall()
+        boards: dict[str, list] = {}
+        for cd, *vals in rows:
+            boards.setdefault(cd, []).append(vals)
+        pb = ix.get("per_board", {})
+        (SITE / "ix_cd.json").write_text(json.dumps({
+            "window_start": ix["window_start"], "window_end": ix["window_end"], "built": ix["built"],
+            "lion_release": ix["lion_release"], "cols": cols, "boards": boards}, separators=(",", ":")))
+        meta["intersections"]["per_board"] = {k: pb[k] for k in ("districts", "on_a_line") if k in pb}
+        print(f"wrote {SITE / 'ix_cd.json'}: {len(rows)} rows in {len(boards)} community districts")
     # Which release the district lines come from, for the About page (#82).
     bnd = json.loads((REF / "boundaries_wkb" / "boundaries.json").read_text())
     meta["boundaries"] = {"release": bnd["release"], "publisher": bnd["publisher"],

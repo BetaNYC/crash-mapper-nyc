@@ -16,7 +16,7 @@ export function ixWords(m) {
 		start: monthYear(m.window_start),
 		end: monthYear(m.window_end),
 		built: longDate(m.built),
-		next: `${MONTHS[+m.built.slice(5, 7) - 1]} ${+m.built.slice(0, 4) + 2}`, // rebuilt every two years (#64)
+		next: `${MONTHS[+m.built.slice(5, 7) - 1]} ${+m.built.slice(0, 4) + 1}`, // rebuilt every year (#64, #83)
 		release: m.lion_release,
 		corners: m.corners
 	};

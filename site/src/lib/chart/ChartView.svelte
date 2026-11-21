@@ -1,6 +1,8 @@
 <script>
 	import NavExtras from '../NavExtras.svelte';
 	import { ixWords } from '../ixlist.js';
+	import BoardIx from '../BoardIx.svelte';
+	import { boardId } from '../boardix.js';
 	import { ix } from '../ixstate.svelte.js';
 	// The chart views' frame (nyc-crash-mapper-chart-view src/containers/App.jsx and
 	// components/Sidebar): header, timeline, chart area and legend on the left; Chart Options on
@@ -150,6 +152,12 @@
 			{/each}
 		</ul>
 	</div>
+	{#if c.geo === 'community_board'}
+		<!-- #83: each picked board's own top 50 -->
+		{#each [c.primary, c.secondary].filter((k) => boardId(k)) as key (key)}
+			<BoardIx cd={boardId(key)} label={label(c.geo, key)} />
+		{/each}
+	{/if}
 {/snippet}
 
 <div class="chart-app" class:phone>

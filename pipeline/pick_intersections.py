@@ -19,8 +19,8 @@ update_intersections_crashcount() and highcrash_intersections/refresh_intersecti
      a slip lane), and each would count the same crashes and take its own spot in the 500.
      Rule (ours; the original had nothing like it):
        - Corners less than TWIN_FT (50 ft) apart are one place. So are corners joined by a chain
-         of such gaps (A-B 40 ft and B-C 40 ft: A, B and C are one place). LION 26D has 856
-         such groups: 797 of 2 corners, the largest 7.
+         of such gaps (A-B 40 ft and B-C 40 ft: A, B and C are one place). LION 26D has 850
+         such groups: 794 of 2 corners, the largest 7.
        - The place's shape is the union of its corners' 90-ft circles. Its crashes are the
          crashes inside that shape: a crash inside one, two or all of the circles counts once.
        - The place keeps one corner's ID, name, borough and point: the corner with the most

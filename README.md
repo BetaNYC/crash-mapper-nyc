@@ -172,7 +172,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
 - `pipeline/fetch_boundaries.py`: current City Council lines from NYC Planning.
-- `pipeline/fetch_intersections.py`: a 90-foot circle at every street intersection (45,473 in
+- `pipeline/fetch_intersections.py`: a 90-foot circle at every street intersection (45,447 in
   LION 26D), from NYC Planning's LION street map (#62). What counts as an intersection, and what
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
 - `pipeline/pick_intersections.py`: the 500 most dangerous intersections, with the original

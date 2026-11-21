@@ -31,6 +31,8 @@ What counts as an intersection (codes from DCP's lion_metadata.pdf, 26D)
       RW_TYPE 3, e.g. "WILLIAMSBURG BR BIKE AND PED PTH"), and its codes cannot tell them from the
       roadway, so these are dropped by name: BIKE, PED or PEDESTRIAN, ending in PATH, PTH, OVPS
       or OVERPASS (pedestrian overpasses).
+  A node counts only if two of its pieces share no name: two pieces of one street that LION gives
+  two names ("78 STREET" and "SAPPHIRE STREET") meet at a node but do not cross anything.
   Left out: railroads, shorelines, boundaries, paper (unbuilt) and demapped streets, alleys,
   walking paths, boardwalks, step streets, driveways, ferry routes, the separate carriageways of
   divided streets, and nodes where a street only bends or changes nothing but its piece (one name).
@@ -42,7 +44,11 @@ What counts as an intersection (codes from DCP's lion_metadata.pdf, 26D)
   e.g. "3 AVENUE & CROSS BRONX EXPRESSWAY") are streets and stay.
 
 Names are LION's own street names, joined with " & " in alphabetical order
-("BRUCKNER BOULEVARD & LONGWOOD AVENUE"). CHEKPEDS's names used short forms
+("BRUCKNER BOULEVARD & LONGWOOD AVENUE"). LION can store one piece (one SegmentID) twice with
+two names; 56 pieces in 26D. When one of the names is a highway exit or entrance route that runs
+along a street (ET, EN, EXIT or ENTRANCE, e.g. "MAJOR DEEGAN EXPWY SB ET 3" on a piece of Exterior
+Street), the name is dropped from that piece and the street's own name is kept (#79). Other
+second names stay, e.g. "QUEENS MIDTOWN EXPRESSWAY SR S", a service road at street level. CHEKPEDS's names used short forms
 ("BRUCKNER BLVD & LONGWOOD AVE"); the map's search box reads both. The borough is LION's; a
 node on a borough line takes the first borough in alphabetical order and is flagged.
 
@@ -89,7 +95,7 @@ USER_AGENT = "BetaNYC-crash-mapper/0.1 (+https://github.com/BetaNYC/crash-mapper
 RADIUS_FT = 90  # the original circles: 89.7 ft measured on CHEKPEDS's 500, 90 by design
 CARTO_CORNERS = 40202  # rows in CHEKPEDS's nyc_intersections (GreenInfo's ETL README)
 
-SEGMENT_COLUMNS = ["Street", "FeatureTyp", "Status", "RW_TYPE", "SegmentTyp", "RB_Layer", "NonPed",
+SEGMENT_COLUMNS = ["SegmentID", "Street", "FeatureTyp", "Status", "RW_TYPE", "SegmentTyp", "RB_Layer", "NonPed",
                    "NodeIDFrom", "NodeIDTo", "LBoro", "RBoro"]
 STREET_FILTER = """
       trim(FeatureTyp) IN ('0', '6', 'C')
@@ -100,6 +106,31 @@ STREET_FILTER = """
   AND trim(RB_Layer) IN ('G', 'B')
   AND trim(coalesce(Street, '')) <> ''
   AND NOT regexp_matches(upper(trim(Street)), '\\b(BIKE|PED|PEDESTRIAN)\\b.* (PATH|PTH|OVPS|OVERPASS)$')"""
+# A highway exit or entrance route's name, e.g. "MAJOR DEEGAN EXPWY SB ET 3", "VAN WYCK EXPWY SB EN
+# 138 ST", "BQE EB ENTRANCE QUEENS BLVD WB", "LA GUARDIA AIRPORT EXIT" (every such name in 26D).
+EXIT_NAME = r"\b(ET|EN|EXIT|ENTRANCE)\b"
+
+# From `street` (sid, node_from, node_to, name, lboro, rboro; one row per LION record) to one row
+# per corner: node_id, name, n_streets, boros (#79).
+CORNERS_SQL = f"""
+  WITH named AS (  -- drop an exit route's name from a piece that has another name
+    SELECT s.* FROM street s
+    WHERE NOT regexp_matches(s.name, '{EXIT_NAME}')
+       OR NOT EXISTS (SELECT 1 FROM street o WHERE o.sid = s.sid AND NOT regexp_matches(o.name, '{EXIT_NAME}'))),
+  piece AS (  -- one row per piece at each of its two ends, with all its names
+    SELECT node_id, sid, list(DISTINCT name) AS names, list(lboro) || list(rboro) AS boros
+    FROM (SELECT node_from AS node_id, sid, name, lboro, rboro FROM named
+          UNION ALL SELECT node_to, sid, name, lboro, rboro FROM named)
+    GROUP BY node_id, sid),
+  crossing AS (  -- two pieces at the node that share no name
+    SELECT DISTINCT a.node_id FROM piece a JOIN piece b ON a.node_id = b.node_id AND a.sid < b.sid
+    WHERE NOT list_has_any(a.names, b.names))
+  SELECT node_id,
+         array_to_string(list_sort(list_distinct(flatten(list(names)))), ' & ') AS name,
+         len(list_distinct(flatten(list(names)))) AS n_streets,
+         list_sort(list_distinct(list_filter(flatten(list(boros)), lambda b: b IS NOT NULL))) AS boros
+  FROM piece WHERE node_id IN (SELECT node_id FROM crossing)
+  GROUP BY node_id"""
 
 
 def download(release: str) -> pathlib.Path:
@@ -151,20 +182,12 @@ def build(zip_path: pathlib.Path, release: str) -> duckdb.DuckDBPyConnection:
     con.register("nodes", nodes)
     con.execute(f"""
       CREATE TABLE street AS
-      SELECT CAST(NodeIDFrom AS INTEGER) AS node_from, CAST(NodeIDTo AS INTEGER) AS node_to,
+      SELECT trim(SegmentID) AS sid, CAST(NodeIDFrom AS INTEGER) AS node_from, CAST(NodeIDTo AS INTEGER) AS node_to,
              upper(trim(Street)) AS name, CAST(LBoro AS VARCHAR) AS lboro, CAST(RBoro AS VARCHAR) AS rboro
       FROM segments WHERE {STREET_FILTER}""")
     con.execute(f"""
       CREATE TABLE intersections AS
-      WITH ends AS (
-        SELECT node_from AS node_id, name, lboro, rboro FROM street
-        UNION ALL SELECT node_to, name, lboro, rboro FROM street),
-      corner AS (
-        SELECT node_id,
-               string_agg(DISTINCT name, ' & ' ORDER BY name) AS name,
-               count(DISTINCT name) AS n_streets,
-               list_sort(list_distinct(list_filter(flatten(list([lboro, rboro])), lambda b: b IS NOT NULL))) AS boros
-        FROM ends GROUP BY node_id HAVING count(DISTINCT name) >= 2),
+      WITH corner AS ({CORNERS_SQL}),
       pt AS (
         SELECT c.*, ST_GeomFromWKB(n.wkb) AS g
         FROM corner c JOIN nodes n ON n.NODEID = c.node_id)

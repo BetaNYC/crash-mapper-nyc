@@ -33,7 +33,10 @@ update_intersections_crashcount() and highcrash_intersections/refresh_intersecti
      killed in the window ranks higher; then the lower LION node ID.
 
 Inputs
-  data/crashes_all_prod_v2.parquet                 pipeline/build.py
+  data/crashes_all_prod_v2.parquet                 pipeline/build.py, or with --crashes the site's
+                                                   own yearly files (data/crashes/<year>.parquet), which
+                                                   carry the same fields; the rebuild (#64) reads those
+                                                   from the published site instead of asking the City
   data/cache/lion/intersections_<release>.parquet  pipeline/fetch_intersections.py
 
 Output, in the shape build.py reads (the_geom as hex WKB in WGS 84, cartodb_id, name, borough,
@@ -78,6 +81,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--release", default="26d", help="LION release of the circles, e.g. 26d")
     ap.add_argument("--through", help="last month of the window, YYYY-MM (default: last complete month of data)")
+    ap.add_argument("--crashes", default=str(CRASHES),
+                    help="crash Parquet file(s), a path or glob: build.py's table or the site's yearly files")
     ap.add_argument("--out", type=pathlib.Path, default=OUT)
     ap.add_argument("--compare", type=pathlib.Path, nargs="?", const=CHEKPEDS_500,
                     help="another list of 500 to compare with (default: CHEKPEDS's)")
@@ -89,7 +94,11 @@ def main() -> None:
 
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
-    newest = con.execute(f"SELECT max(date_val) FROM '{CRASHES}'").fetchone()[0].date()
+    src = f"read_parquet('{args.crashes}')"
+    cols = {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()}
+    # build.py's table has the_geom; the site's files say has_geom (the_geom IS NOT NULL there).
+    mapped = "has_geom" if "has_geom" in cols else "the_geom IS NOT NULL"
+    newest = con.execute(f"SELECT max(date_val) FROM {src}").fetchone()[0].date()
     if args.through:
         y, m = map(int, args.through.split("-"))
         end_month = dt.date(y, m, 1)
@@ -108,8 +117,8 @@ def main() -> None:
       CREATE TABLE crash AS
       SELECT ST_Point(longitude, latitude) AS g,
              coalesce(number_of_persons_injured, 0) + coalesce(number_of_persons_killed, 0) AS hurt
-      FROM '{CRASHES}'
-      WHERE the_geom IS NOT NULL AND date_val >= DATE '{start}' AND date_val < DATE '{stop}'
+      FROM {src}
+      WHERE {mapped} AND date_val >= DATE '{start}' AND date_val < DATE '{stop}'
         AND (number_of_persons_injured > 0 OR number_of_persons_killed > 0)""")
     con.execute(f"""
       CREATE TABLE circle AS
@@ -276,9 +285,21 @@ def compare(con: duckdb.DuckDBPyConnection, old_csv: pathlib.Path, meta: dict) -
         (SELECT borough b, count(*) n FROM ranked WHERE rank <= {HOWMANY} GROUP BY 1) USING (b) ORDER BY 1""").fetchall()
 
     old_lo, old_hi = con.execute("SELECT min(old_count), max(old_count) FROM old").fetchone()
+    prev = con.execute(f"""SELECT any_value(window_start), any_value(window_end), any_value(lion_release), any_value(built)
+      FROM read_csv('{old_csv}', all_varchar = true)""").fetchone() if "window_start" in [
+        r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_csv('{old_csv}', all_varchar = true)").fetchall()] else None
+    if prev:  # our own previous list (#64)
+        them, short, title = "the previous list's", "previous", "new vs previous"
+        about = (f"- Previous: built {prev[3]}, crashes {prev[0]} to {prev[1]}, LION {prev[2]}. Counts {old_hi} down to {old_lo}. "
+                 '"Now" below is the new count for the old circle in the new window.')
+    else:
+        them, short, title = "CHEKPEDS's", "CHEKPEDS", "ours vs CHEKPEDS's"
+        about = (f"- CHEKPEDS's: `nyc_highcrash_intersections` as copied from CARTO. Their counts run {old_hi} down to {old_lo}, "
+                 'from whenever GreenInfo last refreshed the list (the date is not recorded). "Now" below is our count for '
+                 "their own circle in our window.")
     t = lambda rows: "\n".join("| " + " | ".join(str(x) for x in r) + " |" for r in rows)  # noqa: E731
     w = f"{meta['window_start']} to {meta['window_end']}"
-    return f"""# Top 500 intersections: ours vs CHEKPEDS's (#63)
+    return f"""# Top 500 intersections: {title}
 
 **Report generated:** {meta['built']}
 **Data current as of:** crashes through {meta['crash_data_through']} (NYC Open Data h9gi-nx95); LION {meta['lion_release']}
@@ -286,37 +307,37 @@ def compare(con: duckdb.DuckDBPyConnection, old_csv: pathlib.Path, meta: dict) -
 Made by `pipeline/pick_intersections.py --compare`.
 
 
-- Ours: crashes that injured or killed someone, {w}, in 90-ft circles around {meta['circles']}. Counts {meta['crashcount_range'][1]} down to {meta['crashcount_range'][0]}. Tie at the cutoff: {meta['tied_at_cutoff']['kept']} of {meta['tied_at_cutoff']['of']} intersections with {meta['tied_at_cutoff']['crashcount']} crashes kept ({meta['tie_rule']}).
+- New: crashes that injured or killed someone, {w}, in 90-ft circles around {meta['circles']}. Counts {meta['crashcount_range'][1]} down to {meta['crashcount_range'][0]}. Tie at the cutoff: {meta['tied_at_cutoff']['kept']} of {meta['tied_at_cutoff']['of']} intersections with {meta['tied_at_cutoff']['crashcount']} crashes kept ({meta['tie_rule']}).
 - Twin corners: {meta['twins_merged']['corners']} corners less than {TWIN_FT} ft apart were merged into {meta['twins_merged']['groups']} places before ranking ({meta['twins_merged']['pairs']} of them pairs), so one crossing takes one spot. {meta['twins_merged']['in_top']} of the 500 are merged places; a crash inside two of a place's circles counts once.
-- CHEKPEDS's: `nyc_highcrash_intersections` as copied from CARTO. Their counts run {old_hi} down to {old_lo}, from whenever GreenInfo last refreshed the list (the date is not recorded). "Now" below is our count for their own circle in our window.
+{about}
 
-**Overlap: {kept} of {n_old} of CHEKPEDS's circles are in our 500** (their center within {MATCH_FT} ft of one of our 500 corners; {kept_nodes} distinct places). {n_added} of ours are new.
+**Overlap: {kept} of {n_old} of {them} circles are in the new 500** (center within {MATCH_FT} ft of one of the new 500 corners; {kept_nodes} distinct places). {n_added} of the new 500 are new.
 
-By borough (theirs / ours):
+By borough:
 
-| borough | theirs | ours |
+| borough | {short} | new |
 |---|---|---|
 {t(by_boro)}
 
-### Top 10, ours
+### Top 10, new
 
 | rank | intersection | borough | crashes |
 |---|---|---|---|
 {t(top10)}
 
-### Top 10, CHEKPEDS's
+### Top 10, {short}
 
-| intersection | borough | their count | now |
+| intersection | borough | count then | now |
 |---|---|---|---|
 {t(old10)}
 
-### Biggest drops: their highest-count circles not in our 500
+### Biggest drops: {them} highest-count circles not in the new 500
 
-| intersection | borough | their count | now | our rank |
+| intersection | borough | count then | now | new rank |
 |---|---|---|---|---|
 {t(dropped)}
 
-### Biggest additions: our highest-ranked that were not in theirs
+### Biggest additions: the new list's highest-ranked that were not in {short}
 
 | rank | intersection | borough | crashes |
 |---|---|---|---|

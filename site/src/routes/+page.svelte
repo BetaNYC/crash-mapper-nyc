@@ -19,7 +19,7 @@
 	import Rank from '#lib/chart/Rank.svelte';
 	import Compare from '#lib/chart/Compare.svelte';
 	import Vehicle from '#lib/chart/Vehicle.svelte';
-	import { addMonths, GEO_LABELS } from '#lib/chart/data.js';
+	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
 	import { setCustomArea } from '#lib/custom.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
@@ -42,9 +42,14 @@
 		view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide', lngLats: /** @type {number[][]} */ ([]),
 		p1start: addMonths(thisMonth, -12), p1end: thisMonth, p2start: addMonths(thisMonth, -24), p2end: addMonths(thisMonth, -12),
 		trendAggMonths: 1,
-		filterType: { injury: { cyclist: true, motorist: true, pedestrian: true }, fatality: { cyclist: false, motorist: false, pedestrian: false }, noInjuryFatality: false },
+		// unknown: NYPD's people of no stated type, counted like the map does (#74)
+		filterType: { injury: { cyclist: true, motorist: true, pedestrian: true, unknown: true }, fatality: { cyclist: false, motorist: false, pedestrian: false, unknown: false }, noInjuryFatality: false },
 		filterVehicle: { car: true, truck: true, motorcycle: true, bicycle: true, suv: true, busvan: true, scooter: true, other: true }
 	});
+	// Our own link keys for Unknown; vis.crashmapper.org had none.
+	const UNKNOWN_KEYS = [['uinj', 'injury'], ['ufat', 'fatality']];
+	/** The map counts Unknown people for a harm when all three types of it are on (sql.js typeWhere). */
+	const unknownLikeMap = (ft, g) => ft[g].cyclist && ft[g].motorist && ft[g].pedestrian;
 	const CHART_GEOS = GEO_LABELS.map(([k]) => k);
 	const REFS = ['citywide', 'custom', 'manhattan', 'bronx', 'queens', 'brooklyn', 'staten island'];
 
@@ -60,6 +65,8 @@
 		if (+q.get('trendAggMonths')) c.trendAggMonths = +q.get('trendAggMonths');
 		try { const ll = JSON.parse(decodeURIComponent(q.get('lngLats') ?? '[]')); if (Array.isArray(ll) && ll.length > 2) c.lngLats = ll; } catch {}
 		if (TYPE_KEYS.every(([k]) => bool(k) !== undefined)) for (const [k, g, t] of TYPE_KEYS) c.filterType[g][t] = bool(k);
+		// A link without uinj/ufat (an older one, or vis.crashmapper.org's) counts Unknown as the map would.
+		for (const [k, g] of UNKNOWN_KEYS) c.filterType[g].unknown = bool(k) ?? unknownLikeMap(c.filterType, g);
 		for (const v of VEH_KEYS) if (bool(`v${v}`) !== undefined) c.filterVehicle[v] = bool(`v${v}`);
 	}
 	function writeChart() {
@@ -69,6 +76,7 @@
 		if (c.secondary) q.set('secondary', c.secondary);
 		if (c.lngLats.length) q.set('lngLats', encodeURIComponent(JSON.stringify(c.lngLats)));
 		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(c.filterType[g][t]));
+		for (const [k, g] of UNKNOWN_KEYS) q.set(k, String(c.filterType[g].unknown));
 		for (const v of VEH_KEYS) q.set(`v${v}`, String(c.filterVehicle[v]));
 		history.replaceState(null, '', `${location.pathname}#/?${q}`);
 	}
@@ -329,6 +337,21 @@
 			if (f.identifier) c.pendingId = String(f.identifier);
 			// a drawn Custom Area goes with you, as the original's lngLats link key did
 			c.lngLats = f.geo === 'custom' ? $state.snapshot(f.lngLats) : c.lngLats;
+			// CHANGED (Noel, 2026-11-20, #74): the map's dates and filters go with you too. The original
+			// reset to its own defaults (injuries only, the past year), so Compare could read "0 killed".
+			// Period A is the map's dates; Period B is the same months a whole number of years earlier,
+			// so the two periods start in the same month, last as long, and never overlap.
+			if (f.startDate && f.endDate) {
+				const years = Math.ceil((monthsBetween(f.startDate, f.endDate).length) / 12);
+				c.p1start = f.startDate; c.p1end = f.endDate;
+				c.p2start = addMonths(f.startDate, -12 * years); c.p2end = addMonths(f.endDate, -12 * years);
+			}
+			for (const g of ['injury', 'fatality']) {
+				for (const t of ['cyclist', 'motorist', 'pedestrian']) c.filterType[g][t] = f.filterType[g][t];
+				c.filterType[g].unknown = unknownLikeMap(f.filterType, g);
+			}
+			c.filterType.noInjuryFatality = f.filterType.noInjuryFatality;
+			c.filterVehicle = { ...$state.snapshot(f.filterVehicle) };
 		}
 		if (CHART_VIEWS.includes(v)) c.view = v;
 		view = v;

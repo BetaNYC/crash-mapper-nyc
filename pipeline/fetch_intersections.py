@@ -62,7 +62,7 @@ Output (not committed; data/cache is git-ignored)
 Usage
   uv run pipeline/fetch_intersections.py [--release 26d] [--zip PATH] [--compare]
     --zip PATH   use a LION zip already on disk instead of downloading it
-    --compare    compare with CHEKPEDS's 500 (data/reference/boundaries_wkb/nyc_highcrash_intersections.csv)
+    --compare    compare with CHEKPEDS's 500 (data/reference/chekpeds/nyc_highcrash_intersections.csv)
 """
 import argparse
 import json
@@ -75,7 +75,7 @@ import pyogrio
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data/cache/lion"
-OLD_500 = ROOT / "data/reference/boundaries_wkb/nyc_highcrash_intersections.csv"
+OLD_500 = ROOT / "data/reference/chekpeds/nyc_highcrash_intersections.csv"
 
 LION_RELEASE = "26d"  # newest release on 2026-11-20 (zip dated 2026-11-12)
 LION_PAGE = "https://www.nyc.gov/content/planning/pages/resources/datasets/lion"

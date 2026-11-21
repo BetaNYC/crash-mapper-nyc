@@ -23,11 +23,17 @@ export const REFERENCE_NAMES = {
 	brooklyn: 'Brooklyn', queens: 'Queens', 'staten island': 'Staten Island'
 };
 
-let loading;
+let loading, loadingIx;
 /** Load chart.parquet once into the table `chart`. */
 export function loadChart(url) {
 	loading ??= registerExtra('chart.parquet', url, 'chart');
 	return loading;
+}
+/** The intersections' monthly sums, one row per crash and circle, so a crash inside two
+ * overlapping circles counts for both (#63). Loaded only when Intersection is chosen. */
+export function loadChartIx(url) {
+	loadingIx ??= registerExtra('chart_ix.parquet', url, 'chart_ix');
+	return loadingIx;
 }
 
 /** vehicleFilterClause, line for line. */
@@ -65,7 +71,7 @@ export const citywideSQL = (vehicle) =>
 /** sqlByGeo: one row per area per month; the area name is in the column named after the geo. */
 export function byGeoSQL(geo, vehicle) {
 	const nf = nameField(geo);
-	return `SELECT ${nf} AS ${geo}, ${SUMS} FROM chart
+	return `SELECT ${nf} AS ${geo}, ${SUMS} FROM ${geo === 'intersection' ? 'chart_ix' : 'chart'}
     WHERE has_geom AND ${geo} IS NOT NULL AND CAST(${geo} AS VARCHAR) != '' AND ${excludeNoBorough(geo)} AND ${vehicleClause(vehicle)}
     GROUP BY year, month, ${nf} ORDER BY year_month, ${nf}`;
 }

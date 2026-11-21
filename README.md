@@ -57,7 +57,13 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   were desktop-only; here phones get the same chart pages too (#30, below).
 - The charts hold only the months we hold (now from November 2023). They read the data's own
   range, so adding history shows up in every view with no code change.
-- Intersection uses CHEKPEDS's `nyc_highcrash_intersections` (500 circles), copied from CARTO.
+- Intersection: the 500 intersections with the most crashes that injured or killed someone,
+  2024-11-01 to 2026-10-31, picked by `pipeline/pick_intersections.py` with the original method
+  (#63) from NYC Planning's LION street map (`fetch_intersections.py`, #62), with twin corners
+  (less than 50 ft apart) merged into one place first. Written to
+  `data/reference/boundaries_wkb/nyc_highcrash_intersections.csv` (+ `.json`: window, sources,
+  tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
+  `data/validation/intersections-2026-11.md` compares the two.
 - The original's funder logos are shown as text only.
 - Changed from the original after Noel's review (2026-11-19, #19): Share, Disclaimer and
   Copyright moved from the foot of Map Options into the top menu (About ▾, Help, Share), and
@@ -99,6 +105,7 @@ uv run pipeline/fetch_pad.py                            # City address file; 709
 uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
 uv run pipeline/fetch_intersections.py --compare        # street corners from LION; 46 MB download, once per release
+uv run pipeline/pick_intersections.py --compare         # the top 500 (rerun build.py after); every two years, #64
 cd site && npm install && npm run build && npx vite preview --port 4317
 ```
 
@@ -139,9 +146,13 @@ Data files the pipeline writes for them (`site/static/data/`):
   pages loads every year.
 - `chart.parquet` (9 MB): monthly sums per area, with the vehicle flags and the `*_by<vehicle>`
   blame columns.
+- `chart_ix.parquet` (0.5 MB): the same monthly sums for the 500 intersections, one row per crash
+  and circle, so a crash inside two overlapping circles counts for both, as on the original and in
+  the list. Kept apart so it never counts twice in any other area. Loaded only for Intersection.
 - `blame.parquet` (10 MB): the blame columns per crash, for a drawn Custom Area.
-- Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only;
-  `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
+- Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only:
+  `intersection` (the first circle) and `intersections` (every circle it is in, which the map's
+  filter uses). `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
 
 Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS).
 
@@ -154,6 +165,10 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/fetch_intersections.py`: a 90-foot circle at every street intersection (45,473 in
   LION 26D), from NYC Planning's LION street map (#62). What counts as an intersection, and what
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
+- `pipeline/pick_intersections.py`: the 500 most dangerous intersections, with the original
+  method (crashes with an injury or death in 24 full months, inside each circle; top 500).
+  Twin corners (less than 50 ft apart, one real crossing) are merged into one place first, so
+  one crossing takes one spot; the rule is written at the top of the script.
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/validate.py`: compares with the live CARTO table.
 - `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.

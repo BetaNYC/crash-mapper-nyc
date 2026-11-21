@@ -73,7 +73,8 @@ export function areaWhere(geo, identifier) {
 	if (!identifier) return '';
 	if (geo === 'borough') return `AND borough ILIKE ${q('%' + identifier + '%')}`;
 	// CHANGED: the original joins to nyc_highcrash_intersections by cartodb_id; the pipeline stores the key.
-	if (geo === 'intersection') return `AND intersection = ${q(identifier)}`;
+	// A crash inside two overlapping circles is in both (#63): `intersections` lists every circle.
+	if (geo === 'intersection') return `AND list_contains(intersections, ${q(identifier)})`;
 	const col = {
 		community_board: 'CAST(community_board AS INTEGER)',
 		city_council: 'city_council',

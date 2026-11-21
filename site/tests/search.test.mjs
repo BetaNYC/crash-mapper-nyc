@@ -57,6 +57,16 @@ test('map list search: intersections', async () => {
 	assert.ok(!listMatches('intersection', key, shown, '12'), 'the id after | is not searchable');
 });
 
+// #63: names from NYC Planning's LION are spelled out (BOULEVARD, EAST 138 STREET); short forms still find them.
+test('map list search: LION intersection names', async () => {
+	const { listMatches } = await import('../src/lib/chart/names.js');
+	const key = 'BRONX, BRUCKNER BOULEVARD & EAST 138 STREET|99005', shown = key.split('|')[0];
+	for (const t of ['bruckner blvd', 'Bruckner Boulevard', 'E 138 St', 'east 138th', 'bruckner and 138'])
+		assert.ok(listMatches('intersection', key, shown, t), t);
+	assert.ok(!listMatches('intersection', key, shown, 'E 13th'));
+	assert.ok(!listMatches('intersection', key, shown, '99005'), 'the LION node id is not searchable');
+});
+
 test('map list search: other lists use the chart search text', async () => {
 	const { listMatches } = await import('../src/lib/chart/names.js');
 	assert.ok(listMatches('community_board', '401', 'Queens 1 (QN01)', 'qn1'));

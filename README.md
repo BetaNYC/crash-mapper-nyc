@@ -58,9 +58,14 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - The charts hold only the months we hold (now from November 2023). They read the data's own
   range, so adding history shows up in every view with no code change.
 - Intersection: the 500 intersections with the most crashes that injured or killed someone,
-  2024-11-01 to 2026-10-31, picked by `pipeline/pick_intersections.py` with the original method
-  (#63) from NYC Planning's LION street map (`fetch_intersections.py`, #62), with twin corners
-  (less than 50 ft apart) merged into one place first. Written to
+  2024-11-01 to 2026-10-31, inside 90-foot circles around NYC Planning's LION street corners
+  (release 26D; `fetch_intersections.py`, #62), with twin corners (less than 50 ft apart) merged
+  into one place first. Picked by `pipeline/pick_intersections.py` with the original method (#63)
+  and rebuilt every two years by pull request (#64). The list is modified by BetaNYC, not an
+  official City list. NYPD crashes: https://data.cityofnewyork.us/d/h9gi-nx95. LION:
+  https://www.nyc.gov/content/planning/pages/resources/datasets/lion. The site explains the list
+  under Intersection on the map, on the chart pages, in About and in Help (#65), with dates and
+  counts read from the list's `.json` through `meta.json`, so they change at each rebuild. Written to
   `data/reference/boundaries_wkb/nyc_highcrash_intersections.csv` (+ `.json`: window, sources,
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
   `data/validation/intersections-2026-11.md` compares the two.

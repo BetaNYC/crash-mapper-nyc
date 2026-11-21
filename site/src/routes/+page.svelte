@@ -18,6 +18,7 @@
 	import ChartView from '#lib/chart/ChartView.svelte';
 	import Trend from '#lib/chart/Trend.svelte';
 	import Rank from '#lib/chart/Rank.svelte';
+	import { ix } from '#lib/ixstate.svelte.js';
 	import Compare from '#lib/chart/Compare.svelte';
 	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
@@ -85,6 +86,8 @@
 	const DATA = asset('/data/');
 	let modal = $state(''); // about, help, disclaimer, copyright, share-url, share-fb, share-tw
 	const openModal = (t) => { modal = t; menuOpen = false; };
+	// [About this list] under Intersection (#65): Help, scrolled to the entry on the 500.
+	const helpIx = () => { openModal('help'); setTimeout(() => document.getElementById('help-intersections')?.scrollIntoView(), 50); };
 
 	let f = $state({
 		startDate: '', endDate: '', geo: 'citywide', identifier: '', lngLats: /** @type {number[][]} */ ([]),
@@ -668,6 +671,7 @@
 			// The date range comes from meta.json, so no crash file has to load before the page can start.
 			const meta = await (await fetch(`${DATA}meta.json`)).json();
 			minMonth = meta.min_month; maxMonth = meta.max_month; maxDate = meta.max_date.slice(0, 10);
+			ix.m = meta.intersections ?? null; // #65
 			// Default like crashmapper.org: one month, last month (the current month is still filling in).
 			const now = new Date();
 			const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
@@ -735,7 +739,7 @@
 				<summary>Map Options</summary>
 				<div class="scroll">
 					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
-						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} />
+						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} />
 				</div>
 			</details>
 		</aside>
@@ -799,7 +803,7 @@
 	{#if phone && sheetOpen}
 		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
 			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
-				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} />
+				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} />
 		</Sheet>
 	{/if}
 

@@ -2,6 +2,8 @@
 	// The original pop-up pages (nyc-crash-mapper src/components/Modal/, AboutCopy.js, HelpCopy.js).
 	// Titles from ModalContent.js; text copied word for word, CHEKPEDS's own copy. The one
 	// addition is the prototype note at the top of About, which says how this rebuild differs.
+	import { ixWords } from './ixlist.js';
+	import { ix } from './ixstate.svelte.js';
 	/** @type {{ type: string, minDate?: string, onclose: () => void }} */
 	let { type, minDate = '', onclose } = $props();
 
@@ -18,6 +20,7 @@
 		['414577873', 'Crashmapper Vehicle Filter', 'Do many crashes involve certain type of vehicles? Is there a category of vehicles more dangerous to vulnerable users as they cause more fatalities and injuries? Is it specific to an area when enforcement should be increased?']
 	];
 
+	const w = $derived(ixWords(ix.m));
 	const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 	const since = minDate ? `${MONTHS[+minDate.slice(5, 7) - 1]} ${minDate.slice(0, 4)}` : 'November 2023';
 	let copied = $state(false);
@@ -45,7 +48,9 @@
 			<strong>About this prototype.</strong> This is an open source rebuild of NYC Crash Mapper by BetaNYC, made to keep
 			CHEKPEDS's tool running without CARTO. It reads NYC Open Data
 			(<a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>, NYPD) every night and
-			currently holds crashes from {since} on. Everything below is CHEKPEDS's text from crashmapper.org.
+			currently holds crashes from {since} on.{#if w}{' '}The 500 intersections are picked by BetaNYC from NYPD crash data and
+			NYC Planning's LION street map, release {w.release}, with the original Crash Mapper's method. They are rebuilt every two
+			years; this list was built {w.built}.{/if}{' '}Everything below is CHEKPEDS's text from crashmapper.org.
 		</div>
 		<h6>TAKE ACTION</h6>
 		<ul>
@@ -82,6 +87,28 @@
 					<div><h6>{title}</h6><p>{text}</p></div>
 				</div>
 			{/each}
+			<!-- Added in this rebuild (#65): not CHEKPEDS's copy. -->
+			{#if w}
+				<div class="added" id="help-intersections">
+					<h6>The 500 intersections</h6>
+					<p><strong>How they are picked.</strong> BetaNYC draws a circle with a 90-foot radius around every street corner in NYC
+						Planning's LION street map ({w.release}): {w.corners} corners where two or more streets meet. Highways, ramps and
+						paths are left out. Corners less than 50 feet apart, often one crossing drawn twice, count as one place. For each
+						place BetaNYC counts the crashes that injured or killed at least one person in the 24 months from {w.start} to
+						{w.end}, and keeps the 500 with the most. This is the original Crash Mapper's method. GreenInfo Network, which built
+						it for CHEKPEDS, planned to refresh the list by hand every year or two.</p>
+					<p><strong>When it changes.</strong> The list was built {w.built} and is rebuilt every two years, next around {w.next}.
+						Between rebuilds the same 500 stay on the map, and their crash numbers update every night.</p>
+					<p><strong>What the numbers mean.</strong> The numbers on the map and charts are for the dates you choose. The list was
+						picked from {w.start} to {w.end}, so an intersection can show fewer crashes for other dates. A crash within 90 feet
+						of two intersections on the list counts for both.</p>
+					<p><strong>Sources.</strong> Crashes: NYPD, <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions –
+						Crashes</a>, on NYC Open Data. Street corners: NYC Department of City Planning,
+						<a href="https://www.nyc.gov/content/planning/pages/resources/datasets/lion">LION single-line street base map</a>,
+						release {w.release}. BetaNYC built the list from these; it is not an official City list. NYC Planning makes no claim
+						about LION's accuracy.</p>
+				</div>
+			{/if}
 			<!-- Added in this rebuild (#36): not CHEKPEDS's copy. -->
 			<div class="added" id="help-parking">
 				<h6>Illegal parking (311)</h6>

@@ -1,5 +1,7 @@
 <script>
 	import NavExtras from '../NavExtras.svelte';
+	import { ixWords } from '../ixlist.js';
+	import { ix } from '../ixstate.svelte.js';
 	// The chart views' frame (nyc-crash-mapper-chart-view src/containers/App.jsx and
 	// components/Sidebar): header, timeline, chart area and legend on the left; Chart Options on
 	// the right. Trend, Vehicle, Compare and Rank render inside it.
@@ -106,6 +108,12 @@
 </script>
 
 {#snippet options()}
+	{#if c.geo === 'intersection' && ixWords(ix.m)}
+		{@const w = ixWords(ix.m)}
+		<!-- #65 -->
+		<p class="ix-note">Intersections: the 500 with the most crashes that injured or killed someone, {w.start} to {w.end} (list built
+			{w.built}). The charts count crashes for the dates you choose.</p>
+	{/if}
 	<details open={!phone}>
 		<summary>Filter By Crash Type</summary>
 		<div class="cols">
@@ -234,6 +242,7 @@
 	@media (max-width: 1180px) {
 		.header .title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 	}
+	.ix-note { margin: 0 0 10px; padding: 0 12px; font-size: 12px; line-height: 1.4; opacity: .9; }
 	.timeline-row { border-bottom: 2px solid #989898; min-width: 0; }
 	.detailchart { position: relative; overflow: auto; min-height: 0; }
 	.message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 22px; margin: 0; display: flex; gap: 12px; align-items: center; }

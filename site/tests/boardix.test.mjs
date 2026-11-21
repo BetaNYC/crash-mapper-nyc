@@ -2,15 +2,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { boardId, boardPoints, boardRows } from '../src/lib/boardix.js';
+import { areaTitle, boardId, boardPoints, boardRows, coverageLine } from '../src/lib/boardix.js';
 
-test('boardId: the 59 districts get a list; Joint Interest Areas and others do not', () => {
+test('boardId: districts and Joint Interest Areas (parks, airports) both get a list', () => {
 	assert.equal(boardId('306'), '306');
 	assert.equal(boardId(306), '306');
 	assert.equal(boardId('Brooklyn, Community Board 306'), '306'); // chart page key
-	assert.equal(boardId('318'), '318');
-	assert.equal(boardId('503'), '503');
-	for (const k of ['164', '226', '355', '480', '595', '319', '613', '', null, 'Brooklyn']) assert.equal(boardId(k), '', String(k));
+	assert.equal(boardId('Manhattan, Community Board 164'), '164');
+	for (const k of ['318', '503', '164', '226', '355', '480', '595']) assert.equal(boardId(k), k);
+	for (const k of ['613', '100', '1306', '', null, 'Brooklyn']) assert.equal(boardId(k), '', String(k));
+});
+
+test('areaTitle and coverageLine: parks and airports by name, and an honest sentence', () => {
+	const d = { areas: {
+		164: { jia: true, name: 'Central Park', corners: 160, crashes: 134, crashes_off_corner: 18 },
+		483: { jia: true, name: 'JFK International Airport', corners: 60, crashes: 0, crashes_off_corner: 0 },
+		306: { jia: false, corners: 900, crashes: 2000, crashes_off_corner: 40 } } };
+	assert.equal(areaTitle(d, '164', 'Manhattan Joint Interest Area (164)'), 'Central Park (Joint Interest Area 164)');
+	assert.equal(areaTitle(d, '306', 'Brooklyn 6 (BK06)'), 'Brooklyn 6 (BK06)');
+	assert.match(coverageLine(d, '164', 50), /^Central Park: 160 street corners .* 134 crashes .* 18 of them were more than 90 feet/);
+	assert.equal(coverageLine(d, '483', 0), 'JFK International Airport: no crash that injured or killed someone was mapped here in these 24 months.');
+	assert.equal(coverageLine(d, '306', 50), ''); // a district with a full list needs no sentence
+	assert.match(coverageLine(d, '306', 12), /^This area: /);
 });
 
 const data = {
@@ -33,11 +46,19 @@ test('boardPoints: one numbered point per intersection', () => {
 	assert.equal(fc.features[1].properties.rank, 2);
 });
 
-// The real file, when a build has made it: 59 boards, 1 to 50 rows each, ranks 1..n in order.
+// The real file, when a build has made it: 59 boards and 12 parks and airports, 0 to 50 rows each,
+// ranks 1..n in order, every park and airport named, every one with its coverage.
 const real = new URL('../static/data/ix_cd.json', import.meta.url);
-test('real data: every board has at most 50, ranked 1..n by count', { skip: !existsSync(real) }, () => {
+test('real data: every board and park has 0 to 50, ranked 1..n by count', { skip: !existsSync(real) }, () => {
 	const d = JSON.parse(readFileSync(real, 'utf8'));
-	assert.equal(Object.keys(d.boards).length, 59);
+	const ids = Object.keys(d.areas);
+	assert.equal(ids.length, 71);
+	assert.equal(ids.filter((k) => d.areas[k].jia).length, 12);
+	for (const k of ids.filter((k) => d.areas[k].jia)) assert.ok(d.areas[k].name, `name for ${k}`);
+	for (const id of ids) {
+		assert.ok(boardRows(d, id).length <= 50, id);
+		assert.ok(d.areas[id].crashes_off_corner <= d.areas[id].crashes, id);
+	}
 	for (const id of Object.keys(d.boards)) {
 		assert.ok(boardId(id), id);
 		const rows = boardRows(d, id);

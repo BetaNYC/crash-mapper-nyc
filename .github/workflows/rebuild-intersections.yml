@@ -109,7 +109,7 @@ jobs:
           {
             echo "Yearly rebuild of the 500 most dangerous intersections and the top 50 in each community district (#64, #83, epic #$EPIC): $window."
             echo
-            jq -r '.per_board | "Per board: \(.rows) rows in \(.districts) community districts (\(.districts_with_fewer) with fewer than 50); \(.on_a_line) places on a line between two boards are in both lists."' "$LIST.json"
+            jq -r '.per_board | "Per area: \(.rows) rows; \(.areas_with_a_list) of \(.districts + .jias) areas have a list (\(.districts) community districts, \(.jias) parks and airports); fewer than 50 in: \(.areas_with_fewer | join(", ") | if . == "" then "none" else . end); \(.on_a_line) places on a line between two areas are in both lists."' "$LIST.json"
             echo
             echo "A person reviews and merges this. Before merging, run **PR check** on this branch by hand (Actions > PR check > Run workflow): pull requests opened by a workflow do not start it."
             echo

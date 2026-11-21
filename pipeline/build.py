@@ -423,11 +423,16 @@ def main() -> None:
         for cd, *vals in rows:
             boards.setdefault(cd, []).append(vals)
         pb = ix.get("per_board", {})
+        # Every area (59 districts and the Joint Interest Areas): its coverage, and for a park or
+        # airport its name from NYC Planning (boundaries.json, #82), so the site can say what it is
+        # and why a list is short or missing.
+        names = json.loads((REF / "boundaries_wkb" / "boundaries.json").read_text()).get("jia_names", {})
+        areas = {k: {**v, **({"name": names[k]["name"]} if k in names else {})} for k, v in pb.get("coverage", {}).items()}
         (SITE / "ix_cd.json").write_text(json.dumps({
             "window_start": ix["window_start"], "window_end": ix["window_end"], "built": ix["built"],
-            "lion_release": ix["lion_release"], "cols": cols, "boards": boards}, separators=(",", ":")))
-        meta["intersections"]["per_board"] = {k: pb[k] for k in ("districts", "on_a_line") if k in pb}
-        print(f"wrote {SITE / 'ix_cd.json'}: {len(rows)} rows in {len(boards)} community districts")
+            "lion_release": ix["lion_release"], "cols": cols, "boards": boards, "areas": areas}, separators=(",", ":")))
+        meta["intersections"]["per_board"] = {k: pb[k] for k in ("districts", "jias", "on_a_line") if k in pb}
+        print(f"wrote {SITE / 'ix_cd.json'}: {len(rows)} rows in {len(boards)} areas (districts and Joint Interest Areas)")
     # Which release the district lines come from, for the About page (#82).
     bnd = json.loads((REF / "boundaries_wkb" / "boundaries.json").read_text())
     meta["boundaries"] = {"release": bnd["release"], "publisher": bnd["publisher"],

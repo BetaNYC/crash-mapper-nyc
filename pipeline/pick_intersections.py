@@ -31,7 +31,8 @@ update_intersections_crashcount() and highcrash_intersections/refresh_intersecti
   4. Keep the 500 with the highest count (HOWMANY_INTERSECTIONS = 500). The original had no tie
      rule (ORDER BY crashcount DESC LIMIT 500). Ours: on a tied count, more people injured or
      killed in the window ranks higher; then the lower LION node ID.
-  5. The top 50 in each of the 59 community districts (#83; ours, the original had no such list).
+  5. The top 50 in each of the 59 community districts and each of the 12 Joint Interest Areas
+     (parks, airports: numbers above 18) (#83; ours, the original had no such list).
      The same places, counts, window and tie rule as steps 1-4, ranked within each community
      district of NYC Planning's lines (data/reference/boundaries_wkb/nyc_community_board.csv,
      release 26c since #82). A place belongs to a district when its corner (the kept corner's LION
@@ -39,8 +40,10 @@ update_intersections_crashcount() and highcrash_intersections/refresh_intersecti
      down the middle of streets, so about 2,300 of LION 26D's 45,447 corners sit on a line between
      two districts; such a place is in both lists, so neither board loses its border streets. The
      crashes counted are every crash inside the place's circle, whichever district the crash
-     itself is in. Joint Interest Areas (parks, airports: numbers above 18) get no list, and a
-     corner inside one counts for no board (a corner on its edge counts for the board next to it).
+     itself is in. A Joint Interest Area is ranked like a district (Noel, 2026-11-21), so a corner on
+     its edge is in its list and the neighboring board's. LION has few corners inside some parks and
+     airports, so their lists can be short; the .json reports each area's coverage (corners, crashes,
+     and crashes in no circle).
 
 Inputs
   data/crashes_all_prod_v2.parquet                 pipeline/build.py, or with --crashes the site's
@@ -234,13 +237,14 @@ def main() -> None:
 
 def per_board(con: duckdb.DuckDBPyConnection, out: pathlib.Path, window: tuple[str, str], built: str,
               cd_lines: pathlib.Path = CD_LINES) -> dict:
-    """Step 5: the top PER_BOARD places in each community district (#83). Needs `ranked`."""
+    """Step 5: the top PER_BOARD places in each community district and Joint Interest Area (#83),
+    and how well LION's corners cover each area. Needs `ranked`, `place`, `circle` and `crash`."""
     con.execute(f"""
       CREATE TABLE cd AS
-      SELECT CAST(identifier AS INTEGER) AS cd,
+      SELECT CAST(identifier AS INTEGER) AS cd, CAST(identifier AS INTEGER) % 100 > 18 AS jia,
+             ST_GeomFromHEXEWKB(the_geom) AS g84,
              ST_Transform(ST_GeomFromHEXEWKB(the_geom), 'EPSG:4326', 'EPSG:2263', always_xy := true) AS g
-      FROM read_csv('{cd_lines}', all_varchar = true)
-      WHERE CAST(identifier AS INTEGER) % 100 <= 18  -- the 59 districts; not the Joint Interest Areas""")
+      FROM read_csv('{cd_lines}', all_varchar = true)""")
     con.execute(f"""
       CREATE TABLE place_cd AS
       SELECT r.node_id, cd.cd FROM ranked r JOIN cd ON ST_DWithin(ST_Point(r.x, r.y), cd.g, {BOARD_TOL_FT})""")
@@ -260,23 +264,51 @@ def per_board(con: duckdb.DuckDBPyConnection, out: pathlib.Path, window: tuple[s
                '{window[0]}' AS window_start, '{window[1]}' AS window_end, lion_release, '{built}' AS built
         FROM board ORDER BY community_district, cd_rank
       ) TO '{out}' (HEADER, DELIMITER ',')""")
-    n_cd, n_rows, short, lo = con.execute(f"""
-      SELECT count(DISTINCT community_district), count(*),
-             (SELECT count(*) FROM cd) - count(*) FILTER (WHERE cd_rank = {PER_BOARD}),
-             min(crashcount) FILTER (WHERE cd_rank = {PER_BOARD})
+    # Coverage, per area: LION corners on or inside it, places with a counted crash, the crashes
+    # in the window that injured or killed someone with a point inside it, and how many of those
+    # fall in no place's circle (so no list, citywide or per area, can count them).
+    con.execute("CREATE TABLE crash_n AS SELECT row_number() OVER () AS cid, g FROM crash")
+    con.execute("""
+      CREATE TABLE crash_near AS
+      SELECT DISTINCT c.cid FROM crash_n c JOIN place p ON ST_Within(c.g, p.geom)""")
+    cover = con.execute(f"""
+      SELECT cd.cd, cd.jia,
+        (SELECT count(*) FROM circle ci WHERE ST_DWithin(ST_Point(ci.x, ci.y), cd.g, {BOARD_TOL_FT})) AS corners,
+        (SELECT count(*) FROM place_cd pc WHERE pc.cd = cd.cd) AS places,
+        (SELECT count(*) FROM crash_n c WHERE ST_Intersects(c.g, cd.g84)) AS crashes,
+        (SELECT count(*) FROM crash_n c WHERE ST_Intersects(c.g, cd.g84) AND c.cid NOT IN (SELECT cid FROM crash_near)) AS off_corner
+      FROM cd ORDER BY cd.cd""").fetchall()
+    coverage = {str(cd): {"jia": jia, "corners": k, "places": pl, "crashes": n, "crashes_off_corner": off}
+                for cd, jia, k, pl, n, off in cover}
+    n_cd, n_rows, lo = con.execute(f"""
+      SELECT count(DISTINCT community_district), count(*), min(crashcount) FILTER (WHERE cd_rank = {PER_BOARD})
       FROM board""").fetchone()
+    full = {str(r[0]) for r in con.execute(f"SELECT community_district FROM board WHERE cd_rank = {PER_BOARD}").fetchall()}
+    short = sorted(k for k in coverage if k not in full)
     shared = con.execute("SELECT count(DISTINCT node_id) FROM board WHERE boards LIKE '% %'").fetchone()[0]
-    print(f"wrote {out}: top {PER_BOARD} in {n_cd} community districts ({n_rows} rows; {short} districts have "
-          f"fewer than {PER_BOARD}); {shared} places sit on a line and are listed in two districts")
+    n_areas, n_jia = len(coverage), sum(v["jia"] for v in coverage.values())
+    print(f"wrote {out}: top {PER_BOARD} in {n_cd} of {n_areas} areas ({n_areas - n_jia} community districts, "
+          f"{n_jia} Joint Interest Areas; {n_rows} rows); fewer than {PER_BOARD}: {' '.join(short) or 'none'}; "
+          f"{shared} places sit on a line and are listed in two areas")
+    for k, v in coverage.items():
+        if v["jia"]:
+            print(f"  JIA {k}: {v['corners']} corners, {v['places']} places with a crash, {v['crashes']} crashes, "
+                  f"{v['crashes_off_corner']} of them in no circle")
     return {
-        "what": f"The top {PER_BOARD} in each of the {n_cd} community districts, with the same places, counts, window and tie rule",
+        "what": f"The top {PER_BOARD} in each community district and Joint Interest Area (park or airport), "
+                "with the same places, counts, window and tie rule",
         "file": out.name,
-        "districts": n_cd, "rows": n_rows, "districts_with_fewer": short,
+        "districts": n_areas - n_jia, "jias": n_jia, "areas_with_a_list": n_cd, "rows": n_rows,
+        "areas_with_fewer": short,
         "lowest_count_at_rank_50": lo,
         "on_a_line": shared,
-        "rule": f"a place belongs to every community district its corner is inside or within {BOARD_TOL_FT} ft of "
-                "(NYC Planning's community districts, data/reference/boundaries_wkb/nyc_community_board.csv); "
-                "the crashes counted are every crash inside its circle; Joint Interest Areas get no list",
+        "rule": f"a place belongs to every community district or Joint Interest Area its corner is inside or within "
+                f"{BOARD_TOL_FT} ft of (NYC Planning's community districts, "
+                "data/reference/boundaries_wkb/nyc_community_board.csv); the crashes counted are every crash inside its circle",
+        "coverage_note": "per area: LION corners on or inside it; places with a counted crash; crashes in the window that "
+                         "injured or killed someone with a point inside it; and how many of those are in no place's circle. "
+                         "Crashes with no location are in no area.",
+        "coverage": coverage,
     }
 
 

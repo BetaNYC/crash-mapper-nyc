@@ -3,7 +3,7 @@
 	// the map (Map Options) and on the chart pages (Chart Options). Counts are for the list's own
 	// 24 months, from data/ix_cd.json; not for the dates picked.
 	import { asset } from '$app/paths';
-	import { boardRows, loadBoardIx } from './boardix.js';
+	import { areaTitle, boardRows, coverageLine, loadBoardIx } from './boardix.js';
 	import { longDate, monthYear } from './ixlist.js';
 
 	/** @type {{ cd: string, label: string, onfly?: (r: any) => void }} */
@@ -15,6 +15,9 @@
 		loadBoardIx(asset('/data/ix_cd.json')).then((d) => (data = d)).catch(() => (failed = true));
 	});
 	let rows = $derived(boardRows(data, cd));
+	let area = $derived(data?.areas?.[cd]);
+	let title = $derived(areaTitle(data, cd, label));
+	let cover = $derived(coverageLine(data, cd, rows.length));
 
 	const n = (v) => Number(v ?? 0).toLocaleString('en-US');
 	/** "7 pedestrians, 3 cyclists, 9 motorists" (only the ones above zero; the rest of the total is "other"). */
@@ -32,14 +35,18 @@
 
 {#if failed}
 	<p class="bix-msg">The list of this board's intersections did not load.</p>
-{:else if data && rows.length}
+{:else if data && area}
 	<details class="bix" open>
-		<summary>Top {rows.length} intersections in {label}</summary>
-		<p class="bix-note">The {rows.length} intersections in this board with the most crashes that injured or killed someone, from
-			{monthYear(data.window_start)} to {monthYear(data.window_end)}, counting every crash within 90 feet of the corner. The numbers
-			below are for those 24 months, not for the dates picked. An intersection on the board's edge is listed for both boards.
-			BetaNYC built this list from NYPD crash data on NYC Open Data and NYC Planning's LION street map. It is not an
-			official City list. Built {longDate(data.built)}, rebuilt every year.</p>
+		<summary>{rows.length ? `Top ${rows.length} intersections in ${title}` : `Intersections in ${title}`}</summary>
+		{#if rows.length}
+			<p class="bix-note">The {rows.length} intersections in this {area.jia ? 'park or airport' : 'board'} with the most crashes
+				that injured or killed someone, from {monthYear(data.window_start)} to {monthYear(data.window_end)}, counting every crash
+				within 90 feet of the corner. The numbers below are for those 24 months, not for the dates picked. An intersection on
+				the edge is listed for both areas. BetaNYC built this list from NYPD crash data on NYC Open Data and NYC Planning's
+				LION street map. It is not an official City list. Built {longDate(data.built)}, rebuilt every year.</p>
+		{/if}
+		{#if cover}<p class="bix-note cover">{cover}</p>{/if}
+		{#if rows.length}
 		<ol class="bix-list">
 			{#each rows as r (r.cd_rank)}
 				<li>
@@ -57,6 +64,7 @@
 				</li>
 			{/each}
 		</ol>
+		{/if}
 	</details>
 {/if}
 
@@ -74,4 +82,5 @@
 		cursor: pointer; text-decoration: underline; text-decoration-color: rgba(128, 128, 128, .6); }
 	button.name:hover { text-decoration-color: currentColor; }
 	.counts { display: block; opacity: .9; }
+	.cover { font-style: italic; }
 </style>

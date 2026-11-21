@@ -28,14 +28,528 @@
  "built": "2026-11-21",
  "rebuild": "every year (#64, #83)",
  "per_board": {
-  "what": "The top 50 in each of the 59 community districts, with the same places, counts, window and tie rule",
+  "what": "The top 50 in each community district and Joint Interest Area (park or airport), with the same places, counts, window and tie rule",
   "file": "nyc_highcrash_intersections_cd.csv",
   "districts": 59,
-  "rows": 2950,
-  "districts_with_fewer": 0,
-  "lowest_count_at_rank_50": 2,
-  "on_a_line": 396,
-  "rule": "a place belongs to every community district its corner is inside or within 1 ft of (NYC Planning's community districts, data/reference/boundaries_wkb/nyc_community_board.csv); the crashes counted are every crash inside its circle; Joint Interest Areas get no list"
+  "jias": 12,
+  "areas_with_a_list": 71,
+  "rows": 3206,
+  "areas_with_fewer": [
+   "226",
+   "227",
+   "228",
+   "355",
+   "356",
+   "480",
+   "481",
+   "482",
+   "483",
+   "484",
+   "595"
+  ],
+  "lowest_count_at_rank_50": 1,
+  "on_a_line": 608,
+  "rule": "a place belongs to every community district or Joint Interest Area its corner is inside or within 1 ft of (NYC Planning's community districts, data/reference/boundaries_wkb/nyc_community_board.csv); the crashes counted are every crash inside its circle",
+  "coverage_note": "per area: LION corners on or inside it; places with a counted crash; crashes in the window that injured or killed someone with a point inside it; and how many of those are in no place's circle. Crashes with no location are in no area.",
+  "coverage": {
+   "101": {
+    "jia": false,
+    "corners": 401,
+    "places": 162,
+    "crashes": 521,
+    "crashes_off_corner": 180
+   },
+   "102": {
+    "jia": false,
+    "corners": 408,
+    "places": 262,
+    "crashes": 813,
+    "crashes_off_corner": 197
+   },
+   "103": {
+    "jia": false,
+    "corners": 351,
+    "places": 252,
+    "crashes": 1044,
+    "crashes_off_corner": 327
+   },
+   "104": {
+    "jia": false,
+    "corners": 232,
+    "places": 200,
+    "crashes": 1029,
+    "crashes_off_corner": 362
+   },
+   "105": {
+    "jia": false,
+    "corners": 328,
+    "places": 296,
+    "crashes": 1537,
+    "crashes_off_corner": 506
+   },
+   "106": {
+    "jia": false,
+    "corners": 255,
+    "places": 217,
+    "crashes": 1162,
+    "crashes_off_corner": 340
+   },
+   "107": {
+    "jia": false,
+    "corners": 321,
+    "places": 251,
+    "crashes": 753,
+    "crashes_off_corner": 205
+   },
+   "108": {
+    "jia": false,
+    "corners": 352,
+    "places": 259,
+    "crashes": 960,
+    "crashes_off_corner": 262
+   },
+   "109": {
+    "jia": false,
+    "corners": 249,
+    "places": 169,
+    "crashes": 693,
+    "crashes_off_corner": 206
+   },
+   "110": {
+    "jia": false,
+    "corners": 256,
+    "places": 195,
+    "crashes": 917,
+    "crashes_off_corner": 262
+   },
+   "111": {
+    "jia": false,
+    "corners": 347,
+    "places": 225,
+    "crashes": 1430,
+    "crashes_off_corner": 484
+   },
+   "112": {
+    "jia": false,
+    "corners": 416,
+    "places": 277,
+    "crashes": 1078,
+    "crashes_off_corner": 228
+   },
+   "164": {
+    "jia": true,
+    "corners": 160,
+    "places": 86,
+    "crashes": 134,
+    "crashes_off_corner": 18
+   },
+   "201": {
+    "jia": false,
+    "corners": 431,
+    "places": 266,
+    "crashes": 1210,
+    "crashes_off_corner": 343
+   },
+   "202": {
+    "jia": false,
+    "corners": 320,
+    "places": 177,
+    "crashes": 799,
+    "crashes_off_corner": 222
+   },
+   "203": {
+    "jia": false,
+    "corners": 328,
+    "places": 222,
+    "crashes": 786,
+    "crashes_off_corner": 207
+   },
+   "204": {
+    "jia": false,
+    "corners": 385,
+    "places": 262,
+    "crashes": 1038,
+    "crashes_off_corner": 248
+   },
+   "205": {
+    "jia": false,
+    "corners": 316,
+    "places": 193,
+    "crashes": 893,
+    "crashes_off_corner": 290
+   },
+   "206": {
+    "jia": false,
+    "corners": 386,
+    "places": 233,
+    "crashes": 923,
+    "crashes_off_corner": 301
+   },
+   "207": {
+    "jia": false,
+    "corners": 353,
+    "places": 232,
+    "crashes": 957,
+    "crashes_off_corner": 324
+   },
+   "208": {
+    "jia": false,
+    "corners": 493,
+    "places": 170,
+    "crashes": 593,
+    "crashes_off_corner": 262
+   },
+   "209": {
+    "jia": false,
+    "corners": 658,
+    "places": 318,
+    "crashes": 1164,
+    "crashes_off_corner": 419
+   },
+   "210": {
+    "jia": false,
+    "corners": 1018,
+    "places": 279,
+    "crashes": 1030,
+    "crashes_off_corner": 504
+   },
+   "211": {
+    "jia": false,
+    "corners": 716,
+    "places": 349,
+    "crashes": 951,
+    "crashes_off_corner": 240
+   },
+   "212": {
+    "jia": false,
+    "corners": 896,
+    "places": 425,
+    "crashes": 1319,
+    "crashes_off_corner": 382
+   },
+   "226": {
+    "jia": true,
+    "corners": 48,
+    "places": 30,
+    "crashes": 177,
+    "crashes_off_corner": 125
+   },
+   "227": {
+    "jia": true,
+    "corners": 31,
+    "places": 16,
+    "crashes": 173,
+    "crashes_off_corner": 134
+   },
+   "228": {
+    "jia": true,
+    "corners": 20,
+    "places": 8,
+    "crashes": 165,
+    "crashes_off_corner": 154
+   },
+   "301": {
+    "jia": false,
+    "corners": 1042,
+    "places": 589,
+    "crashes": 1907,
+    "crashes_off_corner": 445
+   },
+   "302": {
+    "jia": false,
+    "corners": 627,
+    "places": 334,
+    "crashes": 1476,
+    "crashes_off_corner": 394
+   },
+   "303": {
+    "jia": false,
+    "corners": 498,
+    "places": 406,
+    "crashes": 1472,
+    "crashes_off_corner": 182
+   },
+   "304": {
+    "jia": false,
+    "corners": 450,
+    "places": 351,
+    "crashes": 998,
+    "crashes_off_corner": 70
+   },
+   "305": {
+    "jia": false,
+    "corners": 1018,
+    "places": 629,
+    "crashes": 2232,
+    "crashes_off_corner": 416
+   },
+   "306": {
+    "jia": false,
+    "corners": 581,
+    "places": 311,
+    "crashes": 873,
+    "crashes_off_corner": 236
+   },
+   "307": {
+    "jia": false,
+    "corners": 443,
+    "places": 306,
+    "crashes": 1177,
+    "crashes_off_corner": 253
+   },
+   "308": {
+    "jia": false,
+    "corners": 265,
+    "places": 219,
+    "crashes": 921,
+    "crashes_off_corner": 126
+   },
+   "309": {
+    "jia": false,
+    "corners": 253,
+    "places": 206,
+    "crashes": 893,
+    "crashes_off_corner": 184
+   },
+   "310": {
+    "jia": false,
+    "corners": 625,
+    "places": 308,
+    "crashes": 1080,
+    "crashes_off_corner": 417
+   },
+   "311": {
+    "jia": false,
+    "corners": 660,
+    "places": 403,
+    "crashes": 1153,
+    "crashes_off_corner": 317
+   },
+   "312": {
+    "jia": false,
+    "corners": 620,
+    "places": 439,
+    "crashes": 1315,
+    "crashes_off_corner": 310
+   },
+   "313": {
+    "jia": false,
+    "corners": 457,
+    "places": 224,
+    "crashes": 823,
+    "crashes_off_corner": 236
+   },
+   "314": {
+    "jia": false,
+    "corners": 535,
+    "places": 353,
+    "crashes": 1191,
+    "crashes_off_corner": 289
+   },
+   "315": {
+    "jia": false,
+    "corners": 959,
+    "places": 459,
+    "crashes": 1448,
+    "crashes_off_corner": 423
+   },
+   "316": {
+    "jia": false,
+    "corners": 430,
+    "places": 326,
+    "crashes": 1109,
+    "crashes_off_corner": 200
+   },
+   "317": {
+    "jia": false,
+    "corners": 635,
+    "places": 459,
+    "crashes": 1626,
+    "crashes_off_corner": 277
+   },
+   "318": {
+    "jia": false,
+    "corners": 1191,
+    "places": 659,
+    "crashes": 2107,
+    "crashes_off_corner": 428
+   },
+   "355": {
+    "jia": true,
+    "corners": 87,
+    "places": 47,
+    "crashes": 125,
+    "crashes_off_corner": 35
+   },
+   "356": {
+    "jia": true,
+    "corners": 22,
+    "places": 1,
+    "crashes": 181,
+    "crashes_off_corner": 178
+   },
+   "401": {
+    "jia": false,
+    "corners": 904,
+    "places": 479,
+    "crashes": 1564,
+    "crashes_off_corner": 404
+   },
+   "402": {
+    "jia": false,
+    "corners": 888,
+    "places": 466,
+    "crashes": 1558,
+    "crashes_off_corner": 393
+   },
+   "403": {
+    "jia": false,
+    "corners": 570,
+    "places": 394,
+    "crashes": 1287,
+    "crashes_off_corner": 310
+   },
+   "404": {
+    "jia": false,
+    "corners": 621,
+    "places": 350,
+    "crashes": 971,
+    "crashes_off_corner": 264
+   },
+   "405": {
+    "jia": false,
+    "corners": 1408,
+    "places": 569,
+    "crashes": 1411,
+    "crashes_off_corner": 372
+   },
+   "406": {
+    "jia": false,
+    "corners": 661,
+    "places": 277,
+    "crashes": 781,
+    "crashes_off_corner": 211
+   },
+   "407": {
+    "jia": false,
+    "corners": 2047,
+    "places": 707,
+    "crashes": 2067,
+    "crashes_off_corner": 526
+   },
+   "408": {
+    "jia": false,
+    "corners": 1202,
+    "places": 453,
+    "crashes": 1572,
+    "crashes_off_corner": 571
+   },
+   "409": {
+    "jia": false,
+    "corners": 934,
+    "places": 418,
+    "crashes": 971,
+    "crashes_off_corner": 223
+   },
+   "410": {
+    "jia": false,
+    "corners": 1130,
+    "places": 465,
+    "crashes": 1395,
+    "crashes_off_corner": 431
+   },
+   "411": {
+    "jia": false,
+    "corners": 1739,
+    "places": 362,
+    "crashes": 1170,
+    "crashes_off_corner": 564
+   },
+   "412": {
+    "jia": false,
+    "corners": 2239,
+    "places": 1023,
+    "crashes": 2619,
+    "crashes_off_corner": 404
+   },
+   "413": {
+    "jia": false,
+    "corners": 2432,
+    "places": 825,
+    "crashes": 2381,
+    "crashes_off_corner": 787
+   },
+   "414": {
+    "jia": false,
+    "corners": 1226,
+    "places": 308,
+    "crashes": 681,
+    "crashes_off_corner": 117
+   },
+   "480": {
+    "jia": true,
+    "corners": 37,
+    "places": 9,
+    "crashes": 46,
+    "crashes_off_corner": 32
+   },
+   "481": {
+    "jia": true,
+    "corners": 71,
+    "places": 33,
+    "crashes": 398,
+    "crashes_off_corner": 331
+   },
+   "482": {
+    "jia": true,
+    "corners": 54,
+    "places": 25,
+    "crashes": 155,
+    "crashes_off_corner": 109
+   },
+   "483": {
+    "jia": true,
+    "corners": 60,
+    "places": 3,
+    "crashes": 24,
+    "crashes_off_corner": 20
+   },
+   "484": {
+    "jia": true,
+    "corners": 78,
+    "places": 9,
+    "crashes": 28,
+    "crashes_off_corner": 15
+   },
+   "501": {
+    "jia": false,
+    "corners": 2428,
+    "places": 554,
+    "crashes": 1404,
+    "crashes_off_corner": 410
+   },
+   "502": {
+    "jia": false,
+    "corners": 2224,
+    "places": 503,
+    "crashes": 1373,
+    "crashes_off_corner": 357
+   },
+   "503": {
+    "jia": false,
+    "corners": 2851,
+    "places": 436,
+    "crashes": 778,
+    "crashes_off_corner": 140
+   },
+   "595": {
+    "jia": true,
+    "corners": 124,
+    "places": 25,
+    "crashes": 23,
+    "crashes_off_corner": 12
+   }
+  }
  },
  "sources": [
   {

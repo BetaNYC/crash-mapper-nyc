@@ -92,11 +92,21 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   motorists) in the window. The map rings and numbers them; tap one in the list to go there.
   Boards are NYC Planning's 26c community districts (#82). A place belongs to every board whose
   line its corner is on or inside (within 1 ft): community district lines run down streets, so
-  396 places sit on a line and are in two lists. Joint Interest Areas (parks, airports) get no
-  list. Written by `pick_intersections.py` to
-  `data/reference/boundaries_wkb/nyc_highcrash_intersections_cd.csv` (2,950 rows, 59 boards, all
-  with 50) and by `build.py` to `site/static/data/ix_cd.json` (270 KB, loaded only when a board is
-  picked). Like the 500, it is BetaNYC's list built from City data, not an official City list,
+  places on a line are in two lists (Noel approved, 2026-11-21).
+  **Parks and airports** (NYC Planning's 12 Joint Interest Areas: 164, 226-228, 355, 356, 480-484,
+  595) get their own lists the same way (Noel, 2026-11-21), shown under their names (Central Park,
+  LaGuardia Airport...). The names come from NYC Planning's own Community District Tabulation Area
+  names in the 2020 NTA layer (`cdtaname`, e.g. "MN64 Central Park (JIA 64 Equivalent)"), recorded
+  by `fetch_boundaries.py` in `boundaries.json`. LION has few corners in some of them, and most of
+  their crashes are on highways and parkways, which have no corners (#62 leaves them out), so
+  their lists are short. The `.json` reports each area's coverage (corners, crashes that injured or
+  killed someone, and how many of those are in no circle), and the site says it in one sentence for
+  every park and airport. On the 2026-11-21 build: 1,163 of the 1,629 such crashes inside the 12
+  areas are in no circle, 939 of them on a road named as a highway, parkway, expressway or bridge.
+  Crashes with no location are in no list. Written by `pick_intersections.py` to
+  `data/reference/boundaries_wkb/nyc_highcrash_intersections_cd.csv` (3,206 rows: 59 boards with
+  50, Central Park with 50, 11 parks and airports with 1 to 47; 608 places on a line are in two
+  lists) and by `build.py` to `site/static/data/ix_cd.json` (loaded only when a board is picked). Like the 500, it is BetaNYC's list built from City data, not an official City list,
   and the site says so. Not compared with DOT's VZV Priority Intersections (`tmt9-43em`) on the
   site: that list ranks pedestrians killed or severely injured, from the Borough Pedestrian
   Safety Action Plans, and its date is not stated.

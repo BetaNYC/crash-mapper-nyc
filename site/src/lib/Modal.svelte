@@ -50,7 +50,7 @@
 			(<a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>, NYPD) every night and
 			currently holds crashes from {since} on.{#if w}{' '}The 500 intersections are picked by BetaNYC from NYPD crash data and
 			NYC Planning's LION street map, release {w.release}, with the original Crash Mapper's method, along with the top 50 in each
-			community board. Both are rebuilt every year; these lists were built {w.built}.{/if}{#if ix.b}{' '}Community boards, council, Assembly and State Senate districts,
+			community board and in each large park and airport. Both are rebuilt every year; these lists were built {w.built}.{/if}{#if ix.b}{' '}Community boards, council, Assembly and State Senate districts,
 			neighborhoods (2020 Neighborhood Tabulation Areas) and police precincts use NYC Planning's
 			release {ix.b.release} lines, published on NYC Open Data, and
 			every crash since 2012 is placed in today's lines. The original used older lines, so district numbers can differ from
@@ -110,8 +110,11 @@
 						see its own list: the 50 intersections in that board with the most crashes that injured or killed someone, counted the
 						same way over the same 24 months, with the people injured and killed (pedestrians, cyclists, motorists). An
 						intersection on the line between two boards is in both boards' lists. Boards use NYC Planning's community district
-						lines{#if ix.b} (release {ix.b.release}){/if}. Parks and airports outside every board have no list. It is rebuilt with
-						the 500 every year.</p>
+						lines{#if ix.b} (release {ix.b.release}){/if}. The large parks and airports that belong to no board (NYC Planning's
+						Joint Interest Areas, such as Central Park or LaGuardia Airport) get their own lists, picked the same way. NYC
+						Planning's street map has few corners inside some of them, so their lists can be short, and many of their crashes are
+						on highways and parkways, which have no corners on the map; each of those lists says how many crashes it cannot
+						count. Crashes without a location are in no list. It is rebuilt with the 500 every year.</p>
 					<p><strong>Sources.</strong> Crashes: NYPD, <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions –
 						Crashes</a>, on NYC Open Data. Street corners: NYC Department of City Planning,
 						<a href="https://www.nyc.gov/content/planning/pages/resources/datasets/lion">LION single-line street base map</a>,

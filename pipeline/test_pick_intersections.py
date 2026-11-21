@@ -1,10 +1,12 @@
-"""Tests for the top 50 per community district in pipeline/pick_intersections.py (#83): on a small
-made-up city, every district gets at most PER_BOARD places, and the lists match a brute-force
-recount in plain Python (counts, twin merge, corners on a line in both districts, Joint Interest
-Areas left out, the tie rule). Needs DuckDB.
+"""Tests for the top 50 per community district and Joint Interest Area in
+pipeline/pick_intersections.py (#83): on a small made-up city, every district and park gets at most
+PER_BOARD places, the lists match a brute-force recount in plain Python (counts, twin merge, corners
+on a line in both areas, a park's own list, the tie rule), and the coverage numbers (corners,
+crashes, crashes in no circle) match too. Needs DuckDB.
 Run: uv run --with duckdb python -m unittest pipeline/test_pick_intersections.py
 (site/tests/pipeline.test.mjs runs it as part of `npm test`)."""
 import csv
+import json
 import math
 import random
 import sys
@@ -49,6 +51,8 @@ def make_city(tmp: Path, seed: int = 7):
             date = rnd.choice(["2025-03-10", "2026-01-05", "2026-06-30", "2023-01-01"])  # the last is outside
             crashes.append((x + r * math.cos(a), y + r * math.sin(a), date, pi + ci + mi, k, pi, k, ci, 0, mi, 0))
         crashes.append((x + 10, y, "2025-05-05", 0, 0, 0, 0, 0, 0, 0, 0))  # no one hurt: never counted
+    # In the park, far from any corner (a park drive or highway): in its coverage, in no list.
+    crashes.append((X0 + 2 * SIDE + 500, Y0 + 2500, "2025-08-08", 1, 0, 0, 0, 0, 0, 1, 0))
 
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
@@ -101,8 +105,6 @@ def brute_force(corners, crashes, per_board, start="2024-07-01", stop="2026-07-0
             places[kept] = (len(inside), sum(c[3] + c[4] for c in inside), sum(c[5] for c in inside), sum(c[4] for c in inside))
     out = {}
     for cd, (x1, x2) in CDS.items():
-        if cd % 100 > 18:
-            continue
         mine = [n for n in places if x1 - 1 <= corners[n][0] <= x2 + 1 and Y0 - 1 <= corners[n][1] <= Y0 + SIDE + 1]
         mine.sort(key=lambda n: (-places[n][0], -places[n][1], n))
         out[cd] = [(n, *places[n]) for n in mine[:per_board]]
@@ -124,17 +126,37 @@ class PerBoard(unittest.TestCase):
                 pk.HOWMANY, pk.PER_BOARD, sys.argv = saved
             with open(tmp / "ix_cd.csv") as f:
                 got = list(csv.DictReader(f))
+            cover = json.loads((tmp / "ix.json").read_text())["per_board"]["coverage"]
             want = brute_force(corners, crashes, per_board=6)
 
         by_cd = {}
         for r in got:
             by_cd.setdefault(int(r["community_district"]), []).append(r)
-        self.assertEqual(set(by_cd), {101, 102})  # no list for the Joint Interest Area
+        self.assertEqual(set(by_cd), {101, 102, 164})  # the Joint Interest Area gets its own list (Noel, 2026-11-21)
         for cd, rows in by_cd.items():
             self.assertLessEqual(len(rows), 6)
             self.assertEqual([int(r["cd_rank"]) for r in rows], list(range(1, len(rows) + 1)))
             self.assertEqual([(int(r["node_id"]), int(r["crashcount"]), int(r["people_hurt"]), int(r["pedestrians_injured"]),
                                int(r["persons_killed"])) for r in rows], want[cd], f"district {cd}")
+        # Coverage, by hand: corners on or inside each area; crashes that hurt someone in the window
+        # inside it; and those in no circle (only the far one in the park).
+        start, stop = "2024-07-01", "2026-07-01"
+        hurt = [c for c in crashes if start <= c[2] < stop and (c[3] or c[4])]
+        for cd, (x1, x2) in CDS.items():
+            inside = lambda x, y, x1=x1, x2=x2: x1 <= x <= x2 and Y0 <= y <= Y0 + SIDE  # noqa: E731
+            k = sum(x1 - 1 <= x <= x2 + 1 and Y0 - 1 <= y <= Y0 + SIDE + 1 for x, y in corners.values())
+            n = [c for c in hurt if inside(c[0], c[1])]
+            off = [c for c in n if all(math.dist(c[:2], p) >= 91 for p in corners.values())]
+            self.assertEqual((cover[str(cd)]["corners"], cover[str(cd)]["crashes"], cover[str(cd)]["crashes_off_corner"]),
+                             (k, len(n), len(off)), f"coverage {cd}")
+        self.assertEqual(cover["164"]["crashes_off_corner"], 1)
+        self.assertTrue(cover["164"]["jia"])
+        # The corner on the edge of 102 and the park is in the park's list (the brute force above puts
+        # it in both areas; the park has room for all its places).
+        edge = max(corners)
+        if any(n == edge for n, *_ in want[164]):
+            self.assertIn("164", {r["community_district"] for r in got if r["node_id"] == str(edge)})
+        self.assertIn(edge, [n for n, *_ in want[164]], "fixture: the edge corner should have a crash")
         # The fixture's busy corners on the 101/102 line make both lists, and say so in `boards`.
         in_both = {r["node_id"] for r in by_cd[101]} & {r["node_id"] for r in by_cd[102]}
         self.assertTrue(in_both, "a busy corner on the line between 101 and 102 should be in both lists")

@@ -9,13 +9,13 @@ const CB_BORO = (id) => `CASE LEFT(${id}, 1) WHEN '1' THEN 'Manhattan' WHEN '2' 
       WHEN '3' THEN 'Brooklyn' WHEN '4' THEN 'Queens' WHEN '5' THEN 'Staten Island' END`;
 
 /** Borough of an NYPD precinct, from its number (Manhattan 1-34, Bronx 40-52, Brooklyn 60-94,
- * Queens 100-115, Staten Island 120-123). */
+ * Queens 100-116, Staten Island 120-123; the 116th opened in 2025 and is in NYC Planning's 26c lines, #82). */
 const PCT_BORO = (n) => `CASE WHEN ${n} <= 34 THEN 'Manhattan' WHEN ${n} <= 52 THEN 'Bronx'
-      WHEN ${n} <= 94 THEN 'Brooklyn' WHEN ${n} <= 115 THEN 'Queens' ELSE 'Staten Island' END`;
+      WHEN ${n} <= 94 THEN 'Brooklyn' WHEN ${n} <= 116 THEN 'Queens' ELSE 'Staten Island' END`;
 
 /** Precinct borough in JS, the same ranges as PCT_BORO. */
 export function precinctBorough(n) {
-	return n <= 34 ? 'Manhattan' : n <= 52 ? 'Bronx' : n <= 94 ? 'Brooklyn' : n <= 115 ? 'Queens' : 'Staten Island';
+	return n <= 34 ? 'Manhattan' : n <= 52 ? 'Bronx' : n <= 94 ? 'Brooklyn' : n <= 116 ? 'Queens' : 'Staten Island';
 }
 
 /**

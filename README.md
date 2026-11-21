@@ -22,6 +22,8 @@ no paid services. Every crash the City has published, 2012-07-01 to the latest C
 2. **Same answers.** The app runs the original app's SQL (`sql_queries.js`), ported to DuckDB,
    in the browser. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
    73 crashes, 74 pedestrians injured, 80 people injured: the same as the live site's query.
+   (Checked with CHEKPEDS's district lines. Since #82 the districts are NYC Planning's 26c lines,
+   so district numbers can differ from the live site's; see Known gaps.)
 3. **No server.** Each filter change is a local query, about 0.1 to 0.3 seconds.
 
 ## How it matches (checked row by row against the live CARTO table)
@@ -44,13 +46,27 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - `cartodb_id` is our own row number, not CARTO's.
 - `city_council_2015` and `assembly_2015` are empty (legacy columns, also empty in recent CARTO rows).
   The old 2015 council lines cannot be rebuilt from the City's data.
-- City Council districts use the current lines (redrawn after the 2020 Census, in use since the
-  2023 elections), from NYC Planning's `nycc_26c`, the same file BetaNYC's Boundaries Map uses
-  (`pipeline/fetch_boundaries.py`; the only change is the projection, to WGS 84). Every crash,
-  2012 on, is placed in today's districts. CHEKPEDS's CARTO copy had the older lines, so council
-  numbers no longer match crashmapper.org; the old table is in git history.
-- The other boundaries and the vehicle crosswalk are still CHEKPEDS's CARTO copies
-  (`data/reference/`). Swapping in City sources comes later.
+- **District lines are NYC Planning's release 26c** (#82), from NYC Open Data, the same datasets
+  BetaNYC's BoardStat uses (BoardStat#173): community districts `5crt-au7u`, City Council
+  `872g-cjhh`, neighborhoods (2020 Neighborhood Tabulation Areas) `9nt8-h7nd`, police precincts
+  `y76i-bdw7`, State Senate `afns-vxeu` and State Assembly `5yfv-9hkp`, all clipped to the
+  shoreline. `pipeline/fetch_boundaries.py` writes them, with `boundaries.json` recording the
+  release and each dataset's update time; the lines are not changed. Every crash, 2012 on, is
+  placed in today's districts, so district numbers no longer match crashmapper.org, which uses
+  CHEKPEDS's older CARTO copies (still in git history). What moved, against those copies, on the
+  2026-11-21 build (2,057,514 mapped crashes):
+  - State Senate: 28 districts, not 26. The 2022 lines, with districts 47 and 59 (about 76,000 crashes
+    each); 893,883 crashes changed district.
+  - Neighborhoods: the 262 NTAs of 2020 replace CHEKPEDS's 266 named neighborhoods, which were not
+    NTAs. Names change (e.g. "Bushwick (East)"), so an old link to a neighborhood finds nothing.
+  - Police precincts: 78, adding the 121st (Staten Island) and the 116th (Queens, 2025). 135,471
+    crashes changed precinct.
+  - Community boards 64,944 crashes changed, Assembly 106,920, council none (the same 26c lines
+    as before).
+  - 9,541 mapped crashes fall in no district (on the water, bridges or outside the city) and stay
+    blank, as before.
+- Boroughs (`nyc_borough`) and the vehicle crosswalk are still CHEKPEDS's CARTO copies
+  (`data/reference/`).
 - Basemap is OpenFreeMap "positron" (free, open). A self-hosted Protomaps basemap comes later.
 - All of crashmapper.org's pages are built (epic #1): Map, Trend, Vehicle, Compare, Rank, About,
   Help, Disclaimer, Copyright, Share, Intersection and Custom Area. The original's chart pages
@@ -109,7 +125,8 @@ uv run pipeline/build.py                                # about 1 minute with th
 uv run pipeline/build_parking.py                        # illegal parking (311) from BoardStat; reuses saved months (--full: all)
 uv run pipeline/fetch_pad.py                            # City address file; 709 MB download, skipped if unchanged
 uv run pipeline/build_addresses.py                      # about 15 seconds
-uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO
+uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO (districts differ since #82)
+uv run pipeline/fetch_boundaries.py                     # only when NYC Planning publishes a new release (--release 26d)
 uv run pipeline/fetch_intersections.py --compare        # street corners from LION; 46 MB download, once per release
 uv run pipeline/pick_intersections.py --compare         # the top 500 (rerun build.py after); every two years, #64
 cd site && npm install && npm run build && npx vite preview --port 4317
@@ -176,7 +193,9 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/fetch_soda.sh`: downloads crashes (h9gi-nx95) in pages.
 - `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
-- `pipeline/fetch_boundaries.py`: current City Council lines from NYC Planning.
+- `pipeline/fetch_boundaries.py`: the district lines from NYC Planning's release on NYC Open
+  Data (#82). Run by hand; it stops if the datasets are on different releases. The CSVs and
+  `boundaries.json` it writes are committed.
 - `pipeline/fetch_intersections.py`: a 90-foot circle at every street intersection (45,447 in
   LION 26D), from NYC Planning's LION street map (#62). What counts as an intersection, and what
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
@@ -248,6 +267,8 @@ Help say so.
   (https://opendatacommons.org/licenses/odbl/1-0/). The layer's files are **modified by
   BetaNYC** (filtered to Illegal Parking and dates, rounded, counted and placed in areas), so the
   same license and attribution apply to them; the City's dataset is the official record.
+- District lines: NYC Department of City Planning, release 26c, on NYC Open Data (the six
+  datasets listed under Known gaps). Not modified; crashes are placed in them by BetaNYC.
 - Street intersections: NYC Department of City Planning, LION single-line street base map,
   release 26D: https://www.nyc.gov/content/planning/pages/resources/datasets/lion
   ("freely available to the public"; DCP makes no claim about its accuracy). The intersection

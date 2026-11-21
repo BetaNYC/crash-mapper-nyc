@@ -19,3 +19,9 @@ test('corner rule (pipeline/test_fetch_intersections.py)', () => {
 		'python', '-m', 'unittest', '-v', 'pipeline/test_fetch_intersections.py'], { cwd: root, encoding: 'utf8' });
 	assert.equal(r.status, 0, r.stderr || r.stdout);
 });
+
+test('district tables from NYC Planning 26c (pipeline/test_fetch_boundaries.py)', () => {
+	const r = spawnSync('uv', ['run', '--quiet', '--with', 'duckdb', 'python', '-m', 'unittest', '-v',
+		'pipeline/test_fetch_boundaries.py'], { cwd: root, encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stderr || r.stdout);
+});

@@ -399,6 +399,10 @@ def main() -> None:
         "min_date": str(stats[1]), "max_date": str(stats[2]), "rows": stats[0],
         "min_month": str(stats[1])[:7], "max_month": str(stats[2])[:7], "years": years,
     }
+    # The 500 intersections' own metadata, for the words about the list on the site (#65).
+    ix = json.loads((REF / "boundaries_wkb" / "nyc_highcrash_intersections.json").read_text())
+    meta["intersections"] = {k: ix[k] for k in ("window_start", "window_end", "built", "lion_release")}
+    meta["intersections"]["corners"] = ix["circles"].split(" ")[0]  # "45,473 intersections from LION 26D"
     (SITE / "meta.json").write_text(json.dumps(meta, indent=2))
 
 

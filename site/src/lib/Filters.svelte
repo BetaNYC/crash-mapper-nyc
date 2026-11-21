@@ -5,6 +5,8 @@
 	import AddressSearch from './AddressSearch.svelte';
 	import { BORO_NAME } from './address.js';
 	import { listMatches, typeName } from './chart/names.js';
+	import { ixWords } from './ixlist.js';
+	import { ix } from './ixstate.svelte.js';
 
 	const AREAS = [
 		['citywide', 'Citywide'], ['borough', 'Borough'], ['community_board', 'Community Board'],
@@ -24,10 +26,11 @@
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
 	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void,
 	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
-	 *   onparking?: () => void, onparkingtype?: (t: string) => void }} */
+	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
 		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
-		onparking = () => {}, onparkingtype = () => {} } = $props();
+		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {} } = $props();
+	let w = $derived(ixWords(ix.m));
 
 	let years = $derived.by(() => {
 		if (!minMonth || !maxMonth) return [];
@@ -124,6 +127,13 @@
 				{/each}
 				<li><button class="fbtn" class:active={f.geo === 'custom'} onclick={() => onarea('custom')}>Custom</button></li>
 			</ul>
+			{#if f.geo === 'intersection' && w}
+				<!-- #65: what the list is. Not CHEKPEDS's text; theirs said "The 500 most dangerous intersections over last 2 years." -->
+				<p class="msg small ix-note">The 500 intersections with the most crashes that injured or killed someone, {w.start} to {w.end}.
+					Each one covers the street within 90 feet of the corner; zoom in to see the circles. The crash numbers shown are for the
+					dates you pick above, not for the dates used to pick the list. List built {w.built}, rebuilt every two years.
+					<button class="linkish" onclick={onhelp}>About this list</button></p>
+			{/if}
 			{#if f.geo === 'custom'}
 				<p class="msg custom">{drawing ? 'Click the map to add points. Click the first point, or double-click, to finish.' : f.lngLats?.length ? 'Showing crashes inside your area.' : ''}</p>
 				<div class="draw-btns">
@@ -259,6 +269,8 @@
 	input[type='search'] { display: block; width: 100%; box-sizing: border-box; height: 25px; margin-top: 4px; border: 0; border-radius: 4px;
 		background: var(--off-white); color: var(--marine); font: 500 12px var(--roboto); padding: 0 6px; }
 	.msg.count { margin: 4px 10px 0 0; }
+	.ix-note { margin: 10px 10px 8px 0; }
+	.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; }
 	.msg.custom { margin: 12px 10px 8px 0; color: var(--yellow-orange); }
 	.draw-btns { display: flex; gap: 8px; }
 

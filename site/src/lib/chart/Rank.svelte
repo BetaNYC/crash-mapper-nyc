@@ -4,6 +4,8 @@
 	// before the newest month in the data, with a sparkline. Click a card to select it for
 	// Trend and Compare.
 	import { scaleLinear, line, max, format } from 'd3';
+	import { ixWords } from '../ixlist.js';
+	import { ix } from '../ixstate.svelte.js';
 	import { fmtMonth, addMonths, label } from './data.js';
 
 	/** @type {{ ctx: any, c: any, slot: 'controls' | 'main' }} */
@@ -61,6 +63,12 @@
 			<p>We calculate rank by adding up the crashes based on the settings in the "Filter by Type" menu at right. Then we sort on the
 				number of injuries, then the number of fatalities, for each geographic area over the past 24 months, ending with the most
 				recently completed month. To see two areas on other chart views, select them and then click Trend or Compare.</p>
+			{#if c.geo === 'intersection'}
+				<!-- #65 -->
+				<p>Only the 500 intersections on the list are ranked, so "1 / 500" means first of those 500, not of every corner in the
+					city.{#if ixWords(ix.m)}{' '}The list itself was picked from crashes {ixWords(ix.m).start} to {ixWords(ix.m).end}.{/if}
+					A crash within 90 feet of two intersections on the list counts for both, as on the original Crash Mapper.</p>
+			{/if}
 		</div>
 		<div class="dates-sort">
 			<h6>{start ? `${fmtMonth(start)} — ${fmtMonth(end)}` : ''}</h6>

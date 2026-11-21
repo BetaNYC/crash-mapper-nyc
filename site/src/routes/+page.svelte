@@ -672,6 +672,7 @@
 			const meta = await (await fetch(`${DATA}meta.json`)).json();
 			minMonth = meta.min_month; maxMonth = meta.max_month; maxDate = meta.max_date.slice(0, 10);
 			ix.m = meta.intersections ?? null; // #65
+			ix.b = meta.boundaries ?? null; // #82
 			// Default like crashmapper.org: one month, last month (the current month is still filling in).
 			const now = new Date();
 			const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));

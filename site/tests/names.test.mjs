@@ -15,8 +15,12 @@ test('canonicalKey: split-off board and precinct names point at the real area', 
 });
 
 test('precinctBorough: NYPD ranges', () => {
-	assert.deepEqual([1, 34, 40, 52, 60, 94, 100, 115, 120, 123].map(precinctBorough),
-		['Manhattan', 'Manhattan', 'Bronx', 'Bronx', 'Brooklyn', 'Brooklyn', 'Queens', 'Queens', 'Staten Island', 'Staten Island']);
+	assert.deepEqual([1, 34, 40, 52, 60, 94, 100, 115, 116, 120, 121, 123].map(precinctBorough),
+		['Manhattan', 'Manhattan', 'Bronx', 'Bronx', 'Brooklyn', 'Brooklyn', 'Queens', 'Queens', 'Queens',
+			'Staten Island', 'Staten Island', 'Staten Island']);
+	// The 116th (Queens, 2025) is in NYC Planning's 26c precincts (#82); its key and label say Queens.
+	assert.equal(canonicalKey('nypd_precinct', 'Staten Island, NYPD Precinct 116'), 'Queens, NYPD Precinct 116');
+	assert.match(nameField('nypd_precinct'), /<= 116 THEN 'Queens'/);
 });
 
 test('label: the map menu labels', () => {

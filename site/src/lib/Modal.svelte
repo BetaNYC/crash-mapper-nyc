@@ -50,7 +50,11 @@
 			(<a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>, NYPD) every night and
 			currently holds crashes from {since} on.{#if w}{' '}The 500 intersections are picked by BetaNYC from NYPD crash data and
 			NYC Planning's LION street map, release {w.release}, with the original Crash Mapper's method. They are rebuilt every two
-			years; this list was built {w.built}.{/if}{' '}Everything below is CHEKPEDS's text from crashmapper.org.
+			years; this list was built {w.built}.{/if}{#if ix.b}{' '}Community boards, council, Assembly and State Senate districts,
+			neighborhoods (2020 Neighborhood Tabulation Areas) and police precincts use NYC Planning's
+			release {ix.b.release} lines, published on NYC Open Data, and
+			every crash since 2012 is placed in today's lines. The original used older lines, so district numbers can differ from
+			crashmapper.org.{/if}{' '}Everything below is CHEKPEDS's text from crashmapper.org.
 		</div>
 		<h6>TAKE ACTION</h6>
 		<ul>

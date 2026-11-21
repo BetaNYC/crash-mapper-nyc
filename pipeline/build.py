@@ -14,7 +14,9 @@ Inputs
   data/raw/crashes/part-*.csv        Motor Vehicle Collisions - Crashes (h9gi-nx95), recent (nightly)
   data/raw/history/crashes-history.parquet   the same dataset, 2012-07-01 to the history cutoff
                                      (pipeline/pack_history.py; optional, a GitHub Release in CI)
-  data/reference/boundaries_wkb/*.csv boundary tables, exported from the CARTO account
+  data/reference/boundaries_wkb/*.csv boundary tables: the districts from NYC Planning's release
+                                     on NYC Open Data (pipeline/fetch_boundaries.py, #82; boundaries.json
+                                     says which); boroughs and the vehicle table from the CARTO account
   data/reference/vehicletype_crosswalk_prod.csv   vehicle alias table, same source
 
 Output
@@ -81,6 +83,15 @@ def pg_array(prefix_cols: list[str]) -> str:
     return "flatten([" + ", ".join(parts) + "])"
 
 
+def assign_sql(points: str, tbl: str, cast: str) -> str:
+    """One district per point (socrata_id, v): inside a polygon first, then on its line; on a tie
+    the lowest cartodb_id. Shared with the tests (pipeline/test_fetch_boundaries.py)."""
+    return f"""
+        SELECT c.socrata_id,
+          arg_min({cast}, [CASE WHEN ST_Within(c.the_geom, t.geom) THEN 0 ELSE 1 END, t.cartodb_id]) AS v
+        FROM {points} c JOIN {tbl} t ON ST_Intersects(c.the_geom, t.geom) GROUP BY 1"""
+
+
 def main() -> None:
     files = sorted(RAW.glob("part-*.csv"))
     if not files:
@@ -103,7 +114,7 @@ def main() -> None:
     n_raw = con.execute("SELECT count(*), count(DISTINCT collision_id) FROM raw").fetchone()
     print(f"raw rows {n_raw[0]:,} (distinct collision_id {n_raw[1]:,})")
 
-    # ---- boundary tables, exactly as CARTO holds them
+    # ---- boundary tables, in the shape CARTO held them (districts: NYC Planning, fetch_boundaries.py)
     for t in ["nyc_borough", "nyc_highcrash_intersections", *[v[0] for v in BOUNDARIES.values()]]:
         # Full-precision WKB from CARTO's SQL API (its GeoJSON export rounds to 6 decimals,
         # which moved points onto district lines and changed ~0.5% of senate assignments).
@@ -178,12 +189,7 @@ def main() -> None:
     # exactly on a district line (common: lines follow streets) still counts; where two polygons
     # in CHEKPEDS's tables overlap, the one with the lowest cartodb_id wins.
     for col, (tbl, cast) in BOUNDARIES.items():
-        con.execute(f"""
-        CREATE TABLE j_{col} AS
-        SELECT c.socrata_id,
-          arg_min({cast}, [CASE WHEN ST_Within(c.the_geom, t.geom) THEN 0 ELSE 1 END, t.cartodb_id]) AS v
-        FROM c JOIN {tbl} t ON ST_Intersects(c.the_geom, t.geom) GROUP BY 1
-        """)
+        con.execute(f"CREATE TABLE j_{col} AS {assign_sql('c', tbl, cast)}")
 
     # ---- update_hasvehicle(): vehicle_type && crosswalk aliases (exact text match)
     hv = ",\n".join(
@@ -403,6 +409,10 @@ def main() -> None:
     ix = json.loads((REF / "boundaries_wkb" / "nyc_highcrash_intersections.json").read_text())
     meta["intersections"] = {k: ix[k] for k in ("window_start", "window_end", "built", "lion_release")}
     meta["intersections"]["corners"] = ix["circles"].split(" ")[0]  # "45,473 intersections from LION 26D"
+    # Which release the district lines come from, for the About page (#82).
+    bnd = json.loads((REF / "boundaries_wkb" / "boundaries.json").read_text())
+    meta["boundaries"] = {"release": bnd["release"], "publisher": bnd["publisher"],
+                          "datasets": {k.removeprefix("nyc_"): v["dataset"] for k, v in bnd["layers"].items()}}
     (SITE / "meta.json").write_text(json.dumps(meta, indent=2))
 
 

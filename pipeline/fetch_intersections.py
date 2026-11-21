@@ -58,11 +58,16 @@ Output (not committed; data/cache is git-ignored)
       node_id, name, n_streets, borough, on_borough_line, x, y (NY State Plane, EPSG:2263, feet),
       lon, lat (WGS 84), circle (90-ft circle as WKB, WGS 84), lion_release
   data/cache/lion/intersections_<release>.json  counts and the source, for the report
+  data/cache/lion/release.txt                   the release used, for the rebuild workflow (#64)
 
 Usage
-  uv run pipeline/fetch_intersections.py [--release 26d] [--zip PATH] [--compare]
+  uv run pipeline/fetch_intersections.py [--release 26d | --latest] [--zip PATH] [--compare]
+    --latest     use the newest release NYC Planning has posted: starting from --release, ask (HEAD
+                 only, no download) for the next letter in the same year and for the next year's
+                 "a", and move on while one exists. Releases are named year + letter, quarterly
+                 (26D is 2026's fourth; DCP's dataset page and node_metadata.pdf).
     --zip PATH   use a LION zip already on disk instead of downloading it
-    --compare    compare with CHEKPEDS's 500 (data/reference/boundaries_wkb/nyc_highcrash_intersections.csv)
+    --compare    compare with CHEKPEDS's 500 (data/reference/chekpeds/nyc_highcrash_intersections.csv)
 """
 import argparse
 import json
@@ -75,7 +80,7 @@ import pyogrio
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data/cache/lion"
-OLD_500 = ROOT / "data/reference/boundaries_wkb/nyc_highcrash_intersections.csv"
+OLD_500 = ROOT / "data/reference/chekpeds/nyc_highcrash_intersections.csv"
 
 LION_RELEASE = "26d"  # newest release on 2026-11-20 (zip dated 2026-11-12)
 LION_PAGE = "https://www.nyc.gov/content/planning/pages/resources/datasets/lion"
@@ -109,6 +114,25 @@ def download(release: str) -> pathlib.Path:
     part.rename(z)
     print(f"LION {release.upper()}: downloaded {url} ({z.stat().st_size / 1e6:.0f} MB)")
     return z
+
+
+def exists(release: str) -> bool:
+    """HEAD request only. NYC Planning answers 200 for a posted zip and 404 otherwise (checked 2026-11-20)."""
+    code = subprocess.run(["curl", "-s", "-o", "/dev/null", "-I", "-L", "-A", USER_AGENT, "-w", "%{http_code}",
+                           LION_ZIP.format(release=release)], capture_output=True, text=True).stdout
+    return code == "200"
+
+
+def latest(release: str) -> str:
+    """The newest posted release at or after `release` (e.g. 26d -> 27b)."""
+    for _ in range(12):  # at most three years of quarterly releases ahead
+        yy, letter = int(release[:2]), release[2]
+        nxt = [f"{yy}{chr(ord(letter) + 1)}", f"{yy + 1}a"]
+        found = next((r for r in nxt if exists(r)), None)
+        if not found:
+            return release
+        release = found
+    return release
 
 
 def build(zip_path: pathlib.Path, release: str) -> duckdb.DuckDBPyConnection:
@@ -179,10 +203,14 @@ def compare(con: duckdb.DuckDBPyConnection) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--release", default=LION_RELEASE, help="LION release, e.g. 26d")
+    ap.add_argument("--latest", action="store_true", help="use the newest release posted (HEAD requests only)")
     ap.add_argument("--zip", type=pathlib.Path, help="a LION zip already on disk")
     ap.add_argument("--compare", action="store_true", help="compare with CHEKPEDS's 500")
     args = ap.parse_args()
     release = args.release.lower()
+    if args.latest:
+        release = latest(release)
+        print(f"newest LION release: {release.upper()}")
     CACHE.mkdir(parents=True, exist_ok=True)
 
     con = build(args.zip or download(release), release)
@@ -208,6 +236,7 @@ def main() -> None:
     if args.compare:
         report["compare_chekpeds_500"] = compare(con)
     (CACHE / f"intersections_{release}.json").write_text(json.dumps(report, indent=1) + "\n")
+    (CACHE / "release.txt").write_text(release + "\n")  # for the rebuild workflow (#64)
     print(json.dumps(report, indent=1))
     print(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB)")
 

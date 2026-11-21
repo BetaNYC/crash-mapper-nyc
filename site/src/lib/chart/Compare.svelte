@@ -10,8 +10,10 @@
 	/** @type {{ ctx: any, c: any, slot?: string }} */
 	let { ctx, c, slot = 'main' } = $props();
 	const fmtN = format(',');
-	const COLOR = { pedestrian: '#FFDB65', cyclist: '#FF972A', motorist: '#D96246' };
+	// unknown: NYPD's people of no stated type (#74); grey, and no icon, since we cannot say who they were.
+	const COLOR = { pedestrian: '#FFDB65', cyclist: '#FF972A', motorist: '#D96246', unknown: '#BDBDBD' };
 	const ICON = { pedestrian: 'pedestrian', cyclist: 'bicycling', motorist: 'motorist' };
+	const PEOPLE = ['pedestrian', 'cyclist', 'motorist', 'unknown'];
 	const R = 5, SW = 2;
 
 	const inRange = (rows, a, b) => rows.filter((d) => d.year_month >= a && d.year_month <= b);
@@ -23,7 +25,7 @@
 		const sum = (k) => v.reduce((s, d) => s + (d[k] ?? 0), 0);
 		const has = (k) => ctx.fields.includes(k);
 		const out = { injured: 0, killed: 0 };
-		for (const t of ['pedestrian', 'cyclist', 'motorist']) {
+		for (const t of PEOPLE) {
 			out[t] = { injured: has(`${t}_injured`) ? sum(`${t}_injured`) : -1, killed: has(`${t}_killed`) ? sum(`${t}_killed`) : -1 };
 			out.injured += Math.max(0, out[t].injured);
 			out.killed += Math.max(0, out[t].killed);
@@ -65,9 +67,9 @@
 
 {#if slot === 'legend'}
 	<!-- CompareLegend.jsx -->
-	<svg class="clegend" viewBox="0 0 470 34" aria-label="Legend: filled circles are deaths, open circles are injuries">
+	<svg class="clegend" viewBox="0 0 600 34" aria-label="Legend: filled circles are deaths, open circles are injuries">
 		{#each ['fatality', 'injury'] as harm, r}
-			{#each ['pedestrian', 'cyclist', 'motorist'] as t, i}
+			{#each PEOPLE as t, i}
 				<g transform="translate({7 + i * 150},{8 + r * 17})">
 					<circle r="5" fill={harm === 'fatality' ? COLOR[t] : 'none'} stroke={harm === 'injury' ? COLOR[t] : 'none'} stroke-width="2" />
 					<text x="10" y="4">{t} {harm}</text>
@@ -81,7 +83,7 @@
 		{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
 			<div class="head">
 				<h5>{fmtMonth(c[`${p}start`])} – {fmtMonth(c[`${p}end`])}</h5>
-				<h6>{label} &nbsp;<span>({monthsDiff(c[`${p}start`], c[`${p}end`])} {monthsDiff(c[`${p}start`], c[`${p}end`]) > 1 ? 'months' : 'month'})</span></h6>
+				<h6>{label} &nbsp;<span>({monthsDiff(c[`${p}start`], c[`${p}end`]) + 1} {monthsDiff(c[`${p}start`], c[`${p}end`]) > 0 ? 'months' : 'month'})</span></h6>
 				{#if mismatch}<h6 class="warn">Select two periods with same start month and duration.</h6>{/if}
 			</div>
 		{/each}
@@ -96,13 +98,14 @@
 				</div>
 			{/each}
 		</div>
-		{#each ['pedestrian', 'cyclist', 'motorist'] as t, ti}
-			<div class="row" class:sectionbreak={ti === 2}>
+		{#each PEOPLE as t, ti}
+			<div class="row" class:sectionbreak={ti === PEOPLE.length - 1}>
 				{#each ['A', 'B'] as p}
 					{@const n = b[p][t]}
 					<div class="chart">
 						<div class="top">
-							<img class="icon" src={asset(`/img/icons/${ICON[t]}.svg`)} alt="" width="35" height="35" />
+							{#if ICON[t]}<img class="icon" src={asset(`/img/icons/${ICON[t]}.svg`)} alt="" width="35" height="35" />
+							{:else}<span class="icon unknown" aria-hidden="true">?</span>{/if}
 							<div>
 								<h6 style:visibility={n.killed >= 0 ? 'visible' : 'hidden'}>{t} killed: <strong>{fmtN(Math.max(0, n.killed))}</strong></h6>
 								<h6 style:visibility={n.injured >= 0 ? 'visible' : 'hidden'}>{t} injured: <strong>{fmtN(Math.max(0, n.injured))}</strong></h6>
@@ -118,7 +121,7 @@
 {/if}
 
 <style>
-	.clegend { width: 100%; max-width: 470px; height: auto; display: block; }
+	.clegend { width: 100%; max-width: 600px; height: auto; display: block; }
 	.clegend text { font: 11px var(--roboto); fill: var(--off-white); text-transform: capitalize; }
 	.compare { height: 100%; overflow-y: auto; padding: 10px 20px 30px; }
 	.row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
@@ -147,4 +150,5 @@
 		.icon { width: 28px; height: 28px; flex-basis: 28px; }
 		.top h6 { font-size: 12px; }
 	}
+	.icon.unknown { width: 35px; height: 35px; flex: 0 0 35px; display: grid; place-items: center; border: 2px solid #BDBDBD; border-radius: 50%; color: #BDBDBD; font: 700 18px var(--roboto); box-sizing: border-box; }
 </style>

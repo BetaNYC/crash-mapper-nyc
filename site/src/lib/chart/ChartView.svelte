@@ -8,7 +8,7 @@
 	import { asset } from '$app/paths';
 	import Sheet from '../Sheet.svelte';
 	import Timeline from './Timeline.svelte';
-	import { loadChart, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { loadChart, loadChartIx, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 	import { canonicalKey, matches, nextPicks, selectPrompt, typeName } from './names.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
@@ -39,6 +39,7 @@
 		const mine = ++seq;
 		loading = true;
 		await loadChart(asset('/data/chart.parquet'));
+		if (c.geo === 'intersection') await loadChartIx(asset('/data/chart_ix.parquet'));
 		const v = $state.snapshot(c.filterVehicle);
 		const lngLats = $state.snapshot(c.lngLats);
 		const [e, cw, b, cu] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v)),
@@ -108,8 +109,8 @@
 	<details open={!phone}>
 		<summary>Filter By Crash Type</summary>
 		<div class="cols">
-			<ul>{#each ['cyclist', 'motorist', 'pedestrian'] as t}<li><button class:active={c.filterType.fatality[t]} onclick={() => flip('fatality', t)}>{t} Fatality</button></li>{/each}</ul>
-			<ul>{#each ['cyclist', 'motorist', 'pedestrian'] as t}<li><button class:active={c.filterType.injury[t]} onclick={() => flip('injury', t)}>{t} Injury</button></li>{/each}</ul>
+			<ul>{#each TYPES as t}<li><button class:active={c.filterType.fatality[t]} onclick={() => flip('fatality', t)}>{t} Fatality</button></li>{/each}</ul>
+			<ul>{#each TYPES as t}<li><button class:active={c.filterType.injury[t]} onclick={() => flip('injury', t)}>{t} Injury</button></li>{/each}</ul>
 		</div>
 	</details>
 	<details open={!phone}>
@@ -187,7 +188,7 @@
 				{#each [['primary', c.primary], ['secondary', c.secondary]] as [which, key]}
 					<div class="entity">
 						<i class="key {c.view === 'trend' ? 'line' : 'square'}" style="background:{COLORS[which]}"></i>
-						<h6>{label(c.geo, key) || selectPrompt(c.geo)}</h6>
+						<h6 title={label(c.geo, key) || selectPrompt(c.geo)}>{label(c.geo, key) || selectPrompt(c.geo)}</h6>
 						{#if key}<button class="deselect" aria-label="Remove {key}" onclick={() => { c[which] = ''; onstate(); }}>×</button>{/if}
 					</div>
 				{/each}
@@ -221,7 +222,7 @@
 	/* nyc-crash-mapper-chart-view scss/_variables.scss, components/_app.scss */
 	.chart-app { position: fixed; inset: 0; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: 2px;
 		background: #989898; color: var(--off-white); font-family: var(--roboto); }
-	.grid-left { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 55px 100px minmax(0, 1fr) 65px; overflow: hidden; background: #3d3d3d; min-width: 0; min-height: 0; }
+	.grid-left { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 55px 100px minmax(0, 1fr) minmax(65px, auto); overflow: hidden; background: #3d3d3d; min-width: 0; min-height: 0; }
 	.header { display: flex; align-items: center; gap: 10px; padding: 0 20px; min-width: 0; background: #f6f5f6; border-bottom: 2px solid #989898; }
 	.logo { width: 33px; height: 33px; display: block; }
 	.title { font-size: clamp(16px, 1.9vw, 26px); font-weight: 400; color: rgba(23, 131, 143, .8); text-transform: uppercase; white-space: nowrap; margin: 0; }
@@ -238,14 +239,16 @@
 	.message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 22px; margin: 0; display: flex; gap: 12px; align-items: center; }
 	.spinner { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--yellow-orange); border-right-color: transparent; animation: spin 1s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
-	.legend { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; border-top: 2px solid #989898; gap: 10px; min-width: 0; }
-	.selections { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
-	.entity { display: flex; align-items: center; gap: 6px; padding: 5px; }
-	.entity h6 { margin: 0; font-size: 13px; text-transform: uppercase; font-weight: 500; white-space: nowrap; }
+	.legend { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 20px; border-top: 2px solid #989898; gap: 4px 10px; min-width: 0; }
+	/* Names wrap rather than being cut off; when the chart's own legend no longer fits beside
+	   them, it moves to the next line (a narrow desktop, about 900 px, cut the second name off). */
+	.selections { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; }
+	.entity { display: flex; align-items: center; gap: 6px; padding: 5px; min-width: 0; max-width: 100%; }
+	.entity h6 { margin: 0; font-size: 13px; text-transform: uppercase; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.key { display: inline-block; width: 15px; flex: 0 0 15px; }
 	.key.line { height: 3px; }
 	.key.square { height: 15px; }
-	.deselect { border: 0; background: none; color: var(--off-white); font-size: 18px; cursor: pointer; padding: 0 4px; }
+	.deselect { border: 0; background: none; color: var(--off-white); font-size: 18px; cursor: pointer; padding: 0 4px; width: auto; flex: 0 0 auto; }
 	.credits { margin: 0; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; opacity: .85; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 	.sidebar { background: #3d3d3d; padding: 10px 10px 10px 20px; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }

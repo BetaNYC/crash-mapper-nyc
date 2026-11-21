@@ -12,7 +12,10 @@
 	let { ctx, c, slot = 'main' } = $props();
 	const fmtN = format(',');
 	const PERSONS = ['motorist', 'cyclist', 'pedestrian'];
-	const PERSON_COLOR = { motorist: '#D96246', cyclist: '#FF972A', pedestrian: '#FFDB65' };
+	// The bar and the totals also count NYPD's people of no stated type (#74). They get no pie:
+	// NYPD's data does not say which vehicle hurt them.
+	const BAR_PEOPLE = [...PERSONS, 'unknown'];
+	const PERSON_COLOR = { motorist: '#D96246', cyclist: '#FF972A', pedestrian: '#FFDB65', unknown: '#BDBDBD' };
 	// order of VEHICLES: bike, scooter (e-bike), motorcycle, busvan, car, suv, truck, other
 	const VEHICLE_COLOR = ['#A1CA5D', '#69B883', '#89CCBC', '#7CC5DB', '#349093', '#51787C', '#4A94CA', '#898989'];
 	const VEHICLE_NAME = { bike: 'Bike', scooter: 'E-Bike/Scooter', motorcycle: 'Motorcycle', busvan: 'Bus-Van', car: 'Car', suv: 'SUV', truck: 'Truck', other: 'Other' };
@@ -30,7 +33,7 @@
 		for (const d of v) for (const k of ctx.fields) t[k] = (t[k] ?? 0) + (d[k] ?? 0);
 		return t;
 	}
-	const total = (t, dmg) => PERSONS.reduce((s, p) => s + (t[`${p}_${dmg}`] ?? 0), 0);
+	const total = (t, dmg) => BAR_PEOPLE.reduce((s, p) => s + (t[`${p}_${dmg}`] ?? 0), 0);
 
 	// PieChartsContainer: Citywide only when nothing else is chosen; the custom area comes last
 	let blocks = $derived((!c.primary && !c.secondary && !ctx.hasCustom
@@ -44,7 +47,7 @@
 </script>
 
 {#snippet bar(t, dmg, rate)}
-	{@const segs = PERSONS.filter((p) => t[`${p}_${dmg}`] !== undefined).map((p) => [p, t[`${p}_${dmg}`]])}
+	{@const segs = BAR_PEOPLE.filter((p) => t[`${p}_${dmg}`] !== undefined).map((p) => [p, t[`${p}_${dmg}`]])}
 	{@const tot = segs.reduce((s, [, v]) => s + v, 0)}
 	{@const h = BAR_H * rate}
 	<svg class="bar" width={BAR_W} height={BAR_H} aria-label="{fmtN(tot)} {dmg}">
@@ -96,7 +99,7 @@
 			{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
 				<div class="head">
 					<h5>{fmtMonth(c[`${p}start`])} – {fmtMonth(c[`${p}end`])}</h5>
-					<h6>{label} &nbsp;<span>({monthsDiff(c[`${p}start`], c[`${p}end`])} {monthsDiff(c[`${p}start`], c[`${p}end`]) > 1 ? 'months' : 'month'})</span></h6>
+					<h6>{label} &nbsp;<span>({monthsDiff(c[`${p}start`], c[`${p}end`]) + 1} {monthsDiff(c[`${p}start`], c[`${p}end`]) > 0 ? 'months' : 'month'})</span></h6>
 				</div>
 			{/each}
 		</div>
@@ -118,6 +121,9 @@
 				</div>
 			{/each}
 		{/each}
+		{#if c.filterType.injury.unknown || c.filterType.fatality.unknown}
+			<p class="note">Unknown: people NYPD did not list as a pedestrian, cyclist or motorist. They are in the totals and the grey part of each bar, but not in the pies, because the data does not say which vehicle hurt them.</p>
+		{/if}
 		{#if tip}<div class="tip" role="status">{tip}</div>{/if}
 	</div>
 {/if}
@@ -157,4 +163,5 @@
 		.vicon { width: 26px; height: 26px; }
 		.vicon img { width: 19px; }
 	}
+	.note { font-size: 12px; opacity: .85; max-width: 60ch; margin: 0 0 20px; }
 </style>

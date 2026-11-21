@@ -23,11 +23,17 @@ export const REFERENCE_NAMES = {
 	brooklyn: 'Brooklyn', queens: 'Queens', 'staten island': 'Staten Island'
 };
 
-let loading;
+let loading, loadingIx;
 /** Load chart.parquet once into the table `chart`. */
 export function loadChart(url) {
 	loading ??= registerExtra('chart.parquet', url, 'chart');
 	return loading;
+}
+/** The intersections' monthly sums, one row per crash and circle, so a crash inside two
+ * overlapping circles counts for both (#63). Loaded only when Intersection is chosen. */
+export function loadChartIx(url) {
+	loadingIx ??= registerExtra('chart_ix.parquet', url, 'chart_ix');
+	return loadingIx;
 }
 
 /** vehicleFilterClause, line for line. */
@@ -51,6 +57,10 @@ const SUMS = `
   SUM(number_of_pedestrian_injured) AS pedestrian_injured, SUM(number_of_pedestrian_killed) AS pedestrian_killed,
   SUM(number_of_pedestrian_injured + number_of_cyclist_injured + number_of_motorist_injured) AS persons_injured,
   SUM(number_of_pedestrian_killed + number_of_cyclist_killed + number_of_motorist_killed) AS persons_killed,
+  -- NYPD's people of no stated type ("Unknown" on the map): its person total minus the three types.
+  -- CHANGED: the original chart view left them out, so its totals read lower than the map (#74).
+  SUM(number_of_persons_injured - (number_of_pedestrian_injured + number_of_cyclist_injured + number_of_motorist_injured)) AS unknown_injured,
+  SUM(number_of_persons_killed - (number_of_pedestrian_killed + number_of_cyclist_killed + number_of_motorist_killed)) AS unknown_killed,
   year || '-' || LPAD(CAST(month AS VARCHAR), 2, '0') AS year_month,
   ${BLAME.map((c) => `SUM(${c}) AS ${c}`).join(',\n  ')}`;
 
@@ -61,7 +71,7 @@ export const citywideSQL = (vehicle) =>
 /** sqlByGeo: one row per area per month; the area name is in the column named after the geo. */
 export function byGeoSQL(geo, vehicle) {
 	const nf = nameField(geo);
-	return `SELECT ${nf} AS ${geo}, ${SUMS} FROM chart
+	return `SELECT ${nf} AS ${geo}, ${SUMS} FROM ${geo === 'intersection' ? 'chart_ix' : 'chart'}
     WHERE has_geom AND ${geo} IS NOT NULL AND CAST(${geo} AS VARCHAR) != '' AND ${excludeNoBorough(geo)} AND ${vehicleClause(vehicle)}
     GROUP BY year, month, ${nf} ORDER BY year_month, ${nf}`;
 }
@@ -79,12 +89,16 @@ export const loadBlame = (url) => registerExtra('blame.parquet', url, 'blame');
 /** Run a chart query; SUM() comes back as numbers. */
 export const run = (sql) => query(sql);
 
-/** filterTypeFieldsSelector: the columns that count for the chosen crash types. */
+/** The person types, as Chart Options lists them. "unknown" is NYPD's people of no stated type (#74). */
+export const TYPES = ['cyclist', 'motorist', 'pedestrian', 'unknown'];
+
+/** filterTypeFieldsSelector: the columns that count for the chosen crash types. Unknown people
+ * have no *_by<vehicle> columns: NYPD's data does not say which vehicle hurt them. */
 export function typeFields(filterType) {
 	const out = [];
 	for (const [harm, h] of [['injury', 'injured'], ['fatality', 'killed']])
-		for (const p of ['cyclist', 'motorist', 'pedestrian'])
-			if (filterType[harm][p]) out.push(`${p}_${h}`, ...VEHICLES.map((v) => `${p}_${h}_by${v}`));
+		for (const p of TYPES)
+			if (filterType[harm][p]) out.push(`${p}_${h}`, ...(p === 'unknown' ? [] : VEHICLES.map((v) => `${p}_${h}_by${v}`)));
 	return out;
 }
 

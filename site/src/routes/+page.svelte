@@ -1,5 +1,5 @@
 <script>
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import * as maplibregl from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	// MapLibre 6 runs its worker as a separate module; same fix as SLAM-v2's map page.
@@ -9,6 +9,7 @@
 	import * as P from '#lib/parking.js';
 	import * as SM from '#lib/summons.js';
 	import * as ST from '#lib/stations.js';
+	import * as PN from '#lib/panels.js';
 	import { createOverlay } from '#lib/overlay.svelte.js';
 	import * as S from '#lib/sql.js';
 	import Filters from '#lib/Filters.svelte';
@@ -162,6 +163,7 @@
 		if (Math.round(map.getPitch())) q.set('pitch', String(Math.round(map.getPitch())));
 		if (Math.round(map.getBearing())) q.set('bearing', String(Math.round(map.getBearing())));
 		if (view !== 'map') q.set('view', view);
+		PN.writePanels(q, pn, compact); // full-screen map and folded panels (#102)
 		history.replaceState(null, '', `#/?${q}`);
 	}
 	let status = $state('Loading crashes…');
@@ -180,6 +182,20 @@
 	let menuOpen = $state(false);
 	let sheetOpen = $state(false);
 	let statsOpen = $state(false);
+	// Full-screen map and folded panels (#102; src/lib/panels.js). true = open.
+	let pn = $state(PN.defaults());
+	let compact = false; // a phone or a short screen: the legend starts folded
+	/** Fold or open one panel, or the whole full-screen map; keep it in the link; resize the map. */
+	function setPanel(/** @type {'full' | 'options' | 'stats' | 'legend'} */ k, /** @type {boolean} */ v) {
+		if (pn[k] === v) return;
+		pn[k] = v;
+		if (k === 'full' && v) sheetOpen = statsOpen = false;
+		writeHash();
+		// The panels sit over the map, so its size does not change; resize anyway, after the DOM
+		// has changed, so the canvas always matches its box (a phone toolbar can move as well).
+		tick().then(() => map?.resize());
+	}
+	const showStats = $derived(PN.shown(pn, 'stats'));
 
 	/** @type {maplibregl.Map} */
 	let map;
@@ -469,6 +485,9 @@
 		const mq = matchMedia('(max-width: 767px)');
 		phone = mq.matches;
 		mq.addEventListener('change', (e) => (phone = e.matches));
+		// a phone, or a phone turned sideways (short), starts with the legend folded (#102)
+		compact = phone || innerHeight < PN.SHORT_PX;
+		pn = PN.readPanels(new URLSearchParams(location.hash.replace(/^#\/?\??/, '')), compact);
 		// A link to another view on this page (a board's link, an edited address) only changes the
 		// hash, so the browser does not reload and readHash() never runs again. Reload so the link
 		// opens what it names. writeHash() uses replaceState, which does not fire this event.
@@ -601,11 +620,19 @@
 
 <svelte:head><title>NYC Crash Mapper (open source prototype)</title></svelte:head>
 
-<div class="app" class:phone>
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && pn.full && !modal) setPanel('full', false); }} />
+
+<div class="app" class:phone class:full={pn.full} class:nostats={!showStats}>
 	<div class="map" bind:this={mapEl}></div>
-	{#if (pk.s.on || sm.s.on || sh.on) && view === 'map'}
-		<!-- #36, #84, #99: what the marks are, always in sight while a layer is on -->
-		<div class="pk-key" role="note" aria-label="Map layers legend">
+	{#if (pk.s.on || sm.s.on || sh.on) && view === 'map' && !pn.full && !pn.legend}
+		<!-- #102: the legend folded (a phone starts this way): one small button brings it back -->
+		<button class="pk-key-btn" aria-expanded="false" aria-controls="pk-key" onclick={() => setPanel('legend', true)}>
+			{#if sm.s.on}<i class="sq" style:background={SM.GROUPS[0].color} aria-hidden="true"></i>{:else if pk.s.on}<i aria-hidden="true"></i>{/if}Legend
+		</button>
+	{:else if (pk.s.on || sm.s.on || sh.on) && view === 'map' && !pn.full}
+		<!-- #36, #84, #99: what the marks are, in sight while a layer is on; folds away (#102) -->
+		<div class="pk-key" id="pk-key" role="note" aria-label="Map layers legend">
+			<button class="fold" aria-expanded="true" aria-controls="pk-key" aria-label="Fold the legend" title="Fold the legend" onclick={() => setPanel('legend', false)}>–</button>
 			{#if pk.s.on}<strong><i aria-hidden="true"></i>Illegal parking reports (311)</strong>
 				<span>Reports, not proven violations.</span>{/if}
 			{#if sm.s.on}<strong><i class="sq" aria-hidden="true"></i>Traffic summonses (NYPD)</strong>
@@ -642,21 +669,28 @@
 		<div class="zoom-controls">
 			<button aria-label="Zoom in" onclick={() => map.zoomIn()}>+</button>
 			<button aria-label="Zoom out" onclick={() => map.zoomOut()}>−</button>
+			<button class="full-btn" aria-pressed={pn.full} title={pn.full ? 'Show the panels again' : 'Full-screen map: hide the panels'}
+				aria-label="Full-screen map" onclick={() => setPanel('full', !pn.full)}>{pn.full ? '⤡' : '⤢'}</button>
 		</div>
-		<p class="map-stats-disclaimer"><strong>Note:</strong> Map data may differ from stats below due to lack of location information provided by the NYPD.</p>
+		{#if showStats}<p class="map-stats-disclaimer"><strong>Note:</strong> Map data may differ from stats below due to lack of location information provided by the NYPD.</p>{/if}
 
-		<aside class="ui app-options-filters" aria-label="Map Options">
-			<details class="map-options" open>
+		{#if !pn.full}<aside class="ui app-options-filters" class:folded={!pn.options} aria-label="Map Options">
+			<details class="map-options" open={pn.options} ontoggle={(e) => setPanel('options', e.currentTarget.open)}>
 				<summary>Map Options</summary>
 				<div class="scroll">
 					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
 						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
 				</div>
 			</details>
-		</aside>
-		<section class="ui app-stats-legend" aria-label="Stats">
-			{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else}<p class="loading">{status}</p>{/if}
-		</section>
+		</aside>{/if}
+		{#if showStats}
+			<section class="ui app-stats-legend" aria-label="Stats">
+				{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else}<p class="loading">{status}</p>{/if}
+				<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => setPanel('stats', false)}>Hide stats ▾</button>
+			</section>
+		{:else if !pn.full}
+			<button class="show-stats" aria-expanded="false" onclick={() => setPanel('stats', true)}>Show stats ▴</button>
+		{/if}
 		<p class="speed">{note}</p>
 	{/if}
 
@@ -713,8 +747,11 @@
 					</dl>
 				{/each}
 			</section>
-		{:else}
+		{:else if !pn.full}
 			<button class="fab" onclick={() => (sheetOpen = true)}>⚲ Map Options</button>
+			{#if !pn.stats}
+				<button class="show-stats" aria-expanded="false" onclick={() => setPanel('stats', true)}>Show stats ▴</button>
+			{:else}
 			<button class="statsbar" aria-expanded={statsOpen} onclick={() => (statsOpen = true)}>
 				{#if stats}
 					<span class="txt">
@@ -725,7 +762,11 @@
 					<span class="chev" aria-hidden="true">▲</span>
 				{:else}<span class="txt">{status}</span>{/if}
 			</button>
+			<button class="iconbtn light fold-bar" aria-label="Hide the stats bar" title="Hide the stats bar" onclick={() => setPanel('stats', false)}>▾</button>
+			{/if}
 		{/if}
+		<button class="full-btn phone-full" aria-pressed={pn.full} aria-label="Full-screen map"
+			title={pn.full ? 'Show the panels again' : 'Full-screen map: hide the panels'} onclick={() => setPanel('full', !pn.full)}>{pn.full ? '⤡' : '⤢'}</button>
 	{/if}
 
 	{#if phone && (sheetOpen || statsOpen || menuOpen)}
@@ -890,6 +931,40 @@
 	.phone .pk-key { left: 8px; top: 64px; max-width: calc(100% - 80px); }
 	:global(.pop.pk ul) { margin: 0 0 4px; padding-left: 16px; font-size: 11px; }
 	:global(.pop .pk-note) { margin-top: 6px; font-style: italic; }
+	/* #102: full-screen map, folded panels */
+	.pk-key { padding-right: 30px; }
+	.pk-key .fold { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: none;
+		color: #163a70; font-size: 18px; line-height: 22px; text-decoration: none; cursor: pointer; }
+	.pk-key .fold:hover { background: #e8eef7; }
+	.key-groups { list-style: none; margin: 0 0 2px 15px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
+	.key-groups li { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+	.pk-key i.sq, .pk-key-btn i.sq { box-shadow: 0 0 0 1px #1b1b1b; }
+	.pk-key-btn { position: absolute; z-index: 4; left: 50px; top: 66px; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+		border: 0; border-radius: 4px; background: rgba(255, 255, 255, .94); color: #163a70; font: 500 12px var(--roboto); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); cursor: pointer; }
+	.pk-key-btn i { width: 9px; height: 9px; border-radius: 50%; background: #2359a8; }
+	.pk-key-btn i.sq { border-radius: 0; }
+	.phone .pk-key { padding-right: 44px; }
+	.phone .pk-key .fold { width: 40px; height: 40px; top: 0; right: 0; font-size: 22px; }
+	.phone .pk-key-btn { left: 8px; top: 64px; min-height: 44px; font-size: 13px; }
+	.zoom-controls .full-btn { margin-top: 6px; border-bottom: 1px solid var(--marine-light) !important; font-size: 18px; }
+	.full-btn[aria-pressed='true'] { background: var(--marine); color: var(--off-white); }
+	.app-options-filters.folded { bottom: auto; padding-bottom: 0; }
+	.app-options-filters.folded .map-options { border-bottom: 0; }
+	.fold-stats { position: absolute; top: -24px; right: 0; height: 24px; border: 0; border-radius: 4px 4px 0 0; background: var(--ui-grey); color: var(--off-white);
+		font: 500 11px var(--roboto); text-transform: uppercase; cursor: pointer; padding: 0 10px; }
+	.fold-stats:hover { text-decoration: underline; }
+	.show-stats { position: absolute; z-index: 3; left: 10px; bottom: 26px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 4px;
+		background: var(--ui-grey); color: var(--off-white); font: 500 12px var(--roboto); text-transform: uppercase; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
+	.phone .show-stats { left: 12px; bottom: 16px; min-height: 44px; z-index: 6; }
+	.nostats :global(.maplibregl-ctrl-bottom-right) { bottom: 0; }
+	.app:not(.phone):not(.full).nostats :global(.maplibregl-ctrl-bottom-right) { left: 140px; }
+	.app.phone.nostats :global(.maplibregl-ctrl-bottom-right) { bottom: 64px; }
+	.app.phone.full :global(.maplibregl-ctrl-bottom-right) { bottom: 0; }
+	.phone.nostats .fab { bottom: 16px; }
+	.statsbar { padding-right: 56px; }
+	.fold-bar { position: absolute; z-index: 7; right: 6px; bottom: 18px; }
+	.phone-full { position: absolute; z-index: 6; right: 10px; top: 158px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 4px;
+		background: #fff; color: #333; font-size: 22px; box-shadow: 0 0 0 2px rgba(0, 0, 0, .1); cursor: pointer; }
 	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; max-height: 60%; overflow-y: auto; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
 	.crash-card .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.crash-card h6 { font-size: 15px; font-weight: 700; }

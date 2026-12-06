@@ -12,6 +12,7 @@ A working prototype of NYC Crash Mapper (crashmapper.org, run by CHEKPEDS) with 
 no paid services. Every crash the City has published, 2012-07-01 to the latest City data (#33).
 
 **Report generated:** 2026-11-18
+**Last revised:** 2026-12-06 (summonses, station houses, district release 26d, NYSDS; epic #102)
 **Data current as of:** 2026-11-18 (NYC Open Data pull; latest crash 2026-11-15)
 
 ## What it proves
@@ -22,7 +23,7 @@ no paid services. Every crash the City has published, 2012-07-01 to the latest C
 2. **Same answers.** The app runs the original app's SQL (`sql_queries.js`), ported to DuckDB,
    in the browser. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
    73 crashes, 74 pedestrians injured, 80 people injured: the same as the live site's query.
-   (Checked with CHEKPEDS's district lines. Since #82 the districts are NYC Planning's 26c lines,
+   (Checked with CHEKPEDS's district lines. Since #82 the districts are NYC Planning's lines (26d since #101),
    so district numbers can differ from the live site's; see Known gaps.)
 3. **No server.** Each filter change is a local query, about 0.1 to 0.3 seconds.
 
@@ -46,25 +47,34 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - `cartodb_id` is our own row number, not CARTO's.
 - `city_council_2015` and `assembly_2015` are empty (legacy columns, also empty in recent CARTO rows).
   The old 2015 council lines cannot be rebuilt from the City's data.
-- **District lines are NYC Planning's release 26c** (#82), from NYC Open Data, the same datasets
-  BetaNYC's BoardStat uses (BoardStat#173): community districts `5crt-au7u`, City Council
-  `872g-cjhh`, neighborhoods (2020 Neighborhood Tabulation Areas) `9nt8-h7nd`, police precincts
-  `y76i-bdw7`, State Senate `afns-vxeu` and State Assembly `5yfv-9hkp`, all clipped to the
-  shoreline. `pipeline/fetch_boundaries.py` writes them, with `boundaries.json` recording the
-  release and each dataset's update time; the lines are not changed. Every crash, 2012 on, is
-  placed in today's districts, so district numbers no longer match crashmapper.org, which uses
-  CHEKPEDS's older CARTO copies (still in git history). What moved, against those copies, on the
-  2026-11-21 build (2,057,514 mapped crashes):
-  - State Senate: 28 districts, not 26. The 2022 lines, with districts 47 and 59 (about 76,000 crashes
-    each); 893,883 crashes changed district.
-  - Neighborhoods: the 262 NTAs of 2020 replace CHEKPEDS's 266 named neighborhoods, which were not
-    NTAs. Names change (e.g. "Bushwick (East)"), so an old link to a neighborhood finds nothing.
-  - Police precincts: 78, adding the 121st (Staten Island) and the 116th (Queens, 2025). 135,471
-    crashes changed precinct.
-  - Community boards 64,944 crashes changed, Assembly 106,920, council none (the same 26c lines
-    as before).
+- **District lines are NYC Planning's release 26d** (#101; 26c from #82 until 2026-12-06), from
+  NYC Planning's Bytes of the Big Apple files, shoreline-clipped: community districts (`nycd`),
+  City Council (`nycc`), 2020 Neighborhood Tabulation Areas (`nynta2020`), police precincts
+  (`nypp`), State Senate (`nyss`) and State Assembly (`nyad`), each
+  `https://s-media.nyc.gov/agencies/dcp/assets/files/zip/data-tools/bytes/<folder>/<stem>_26d.zip`
+  (Last-Modified 2026-11-12). The same layers are on NYC Open Data (`5crt-au7u`, `872g-cjhh`,
+  `9nt8-h7nd`, `y76i-bdw7`, `afns-vxeu`, `5yfv-9hkp`). `pipeline/fetch_boundaries.py` downloads
+  each zip once into `data/cache/bytes/`, checks the release in each shapefile's own metadata
+  (`<resEd>26D</resEd>`) and the id field, and stops on anything else, so one build uses one
+  release. `boundaries.json` records the release, each file's URL, Last-Modified and ETag, the
+  neighborhoods' boroughs (`BoroName`, #95) and the Joint Interest Area names. BetaNYC turns each
+  file into the map's projection (EPSG:2263 to WGS 84) and uses the number or name as the
+  identifier; the lines are not otherwise changed. Every crash, 2012 on, is placed in today's
+  districts, so district numbers no longer match crashmapper.org, which uses CHEKPEDS's older
+  CARTO copies (still in git history).
+  - **26c to 26d** (2026-12-06, 2,057,146 crashes with a point): 1 crash changes council
+    district, 8 change neighborhood, 8 change State Senate district, none change community
+    board, precinct or Assembly district. The largest line changes are about 2,900 m² (Council
+    District 31 and the JFK Airport NTA). The top 50 per board did not need a rebuild.
+  - **Against CHEKPEDS's copies** (2026-11-21 build, 2,057,514 mapped crashes): State Senate has
+    28 districts, not 26 (893,883 crashes changed); the 262 NTAs of 2020 replace CHEKPEDS's 266
+    named neighborhoods (an old neighborhood link finds nothing); precincts add the 121st and
+    the 116th (135,471 changed); community boards 64,944 changed, Assembly 106,920, council none.
   - 9,541 mapped crashes fall in no district (on the water, bridges or outside the city) and stay
     blank, as before.
+  - **A newer release**: `rebuild-intersections.yml` runs `fetch_boundaries.py --check` every
+    month and puts in its run summary which release NYC Open Data and Bytes carry (#98). Moving
+    is a person's call: `fetch_boundaries.py --release <new>`, `fetch_pad.py`, then rebuild.
 - Boroughs (`nyc_borough`) and the vehicle crosswalk are still CHEKPEDS's CARTO copies
   (`data/reference/`).
 - Basemap is OpenFreeMap "positron" (free, open). A self-hosted Protomaps basemap comes later.
@@ -90,7 +100,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   crashes that injured or killed someone, with the same circles, twin rule, window and tie rule
   as the 500, and the crashes, people injured and people killed (pedestrians, cyclists,
   motorists) in the window. The map rings and numbers them; tap one in the list to go there.
-  Boards are NYC Planning's 26c community districts (#82). A place belongs to every board whose
+  Boards are NYC Planning's 26d community districts (#82, #101). A place belongs to every board whose
   line its corner is on or inside (within 1 ft): community district lines run down streets, so
   places on a line are in two lists (Noel approved, 2026-11-21).
   **Parks and airports** (NYC Planning's 12 Joint Interest Areas: 164, 226-228, 355, 356, 480-484,
@@ -133,10 +143,13 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   phones showed a blank map for Vehicle, Compare and Rank, and a simpler Trend.
 - **Colors** now come from the original app's `scss/_variables.scss` on desktop and phone.
 - **Address search** (desktop panel and phone sheet): type "250 Broadway". It reads the City's
-  address file (PAD 26c, normalized by NYC Planning) in the browser; no geocoding service is
+  address file (PAD, normalized by NYC Planning Labs, from the same release as the district
+  lines: 26d; #97) in the browser; no geocoding service is
   called. Pick a result and the map zooms there. Chips for its borough, community board and
   council district filter the crashes. Those districts come from the same boundary tables as
-  the crash data. Built by `pipeline/build_addresses.py` from SLAM v2's cached PAD Parquet
+  the crash data. Built by `pipeline/build_addresses.py` from the PAD Parquet `fetch_pad.py`
+  writes (it reads Planning Labs' `geosearch-data/<release>/` folder, never `latest`, and both
+  stop if the file's version is not the district release)
   (4.4 million addresses, 40 MB; the browser reads only the parts it needs).
 - Check: 250 Broadway → Manhattan, CB 101, Council District 1. CB 101, Dec 2025 to Nov 2026:
   724 crashes here, 721 on the live site (3 newer November crashes).
@@ -145,16 +158,20 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 
 ```bash
 gh release download history -D data/raw/history       # 2012-07 to 2023-10, 89 MB (or pack_history.py)
-./pipeline/fetch_soda.sh 2023-11-01 data/raw/crashes   # about 2 minutes, NYC Open Data
+uv run pipeline/fetch_crashes.py 2023-11-01 data/raw/crashes  # about 2 minutes, NYC Open Data, 2 s between pages
 uv run pipeline/build.py                                # about 1 minute with the history
 uv run pipeline/build_parking.py                        # illegal parking (311) from BoardStat; reuses saved months (--full: all)
+uv run pipeline/fetch_summons.py                        # NYPD summons counts; about 105 months, 10-60 min the first time; skips unchanged
+uv run pipeline/build_summons.py                        # about 10 seconds
+uv run pipeline/build_stations.py                       # NYPD station houses (--verify data/cache/pad/pad.parquet after a new PAD)
+uv run pipeline/check_no_plates.py                      # stops if a license plate column is in site/static/data
 uv run pipeline/fetch_pad.py                            # City address file; 709 MB download, skipped if unchanged
 uv run pipeline/build_addresses.py                      # about 15 seconds
 uv run pipeline/validate.py 2026-10                     # optional: compare with CARTO (districts differ since #82)
-uv run pipeline/fetch_boundaries.py                     # only when NYC Planning publishes a new release (--release 26d)
+uv run pipeline/fetch_boundaries.py                     # only when NYC Planning publishes a new release (--release 27a; --check reports)
 uv run pipeline/fetch_intersections.py --compare        # street corners from LION; 46 MB download, once per release
 uv run pipeline/pick_intersections.py --compare         # the top 500 and top 50 per board (rerun build.py after); every year, #64, #83
-cd site && npm install && npm run build && npx vite preview --port 4317
+cd site && npm install && npm run build && npx vite preview --port 4317 --host  # --host: reachable from other machines
 ```
 
 Open http://localhost:4317/.
@@ -216,12 +233,18 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 
 ## Layout
 
-- `pipeline/fetch_soda.sh`: downloads crashes (h9gi-nx95) in pages.
+- `pipeline/soda.py`: the polite NYC Open Data client (one request at a time, 2 s apart, app
+  token, Retry-After on 429 and 503), from BetaNYC/bikestat (#96).
+- `pipeline/fetch_crashes.py`: downloads crashes (h9gi-nx95) in pages and checks them against
+  `count(*)` (#96). `fetch_soda.sh` is a one-line shim that runs it.
+- `pipeline/fetch_summons.py`, `build_summons.py`: traffic summonses (#84); see below.
+- `pipeline/build_stations.py`: NYPD station houses (#99); see below.
+- `pipeline/check_no_plates.py`: the deploy's last guard against license plate columns.
 - `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
-- `pipeline/fetch_boundaries.py`: the district lines from NYC Planning's release on NYC Open
-  Data (#82). Run by hand; it stops if the datasets are on different releases. The CSVs and
-  `boundaries.json` it writes are committed.
+- `pipeline/fetch_boundaries.py`: the district lines from NYC Planning's Bytes of the Big Apple
+  files (#82, #101). Run by hand; it stops if a file is on another release. `--check` reports a
+  newer release (#98). The CSVs and `boundaries.json` it writes are committed.
 - `pipeline/fetch_intersections.py`: a 90-foot circle at every street intersection (45,447 in
   LION 26D), from NYC Planning's LION street map (#62). What counts as an intersection, and what
   is left out, is written at the top of the script. Writes to `data/cache/lion/` (not committed).
@@ -243,8 +266,13 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
   - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
-  - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`, and `parking_custom`).
+  - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`, and `<overlay>_custom`).
+  - `src/lib/overlay.svelte.js`: one engine for the map overlays (parking, summons): grid,
+    piles, 3D, side by side when both are on.
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
+  - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors.
+  - `src/lib/stations.js`: the NYPD station houses layer (from BikeStat).
+  - `src/app.css`, `src/routes/+layout.svelte`: NYSDS tokens with CHEKPEDS's colors (#100).
   - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
     frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.
     `names.js`: each area's key and label (boards and precincts take their borough from their
@@ -285,6 +313,56 @@ Help say so.
   untilted. Nothing loads until the switch is on, and then only the months the date filter
   covers. A tilt and turn are kept in the link (`pitch`, `bearing`).
 
+## Traffic summons layer (NYPD)
+
+Map Options > **Traffic summonses (NYPD)** puts NYPD's moving-violation (B) summonses, every
+vehicle category, on the crash map to compare by eye (#84; Noel's decisions, 2026-12-06). It
+follows the map's dates and area; a list switches vehicle types on and off (All on, All off,
+Bike types only, with a link to BikeStat). No scores or correlation numbers. A point is
+"NYPD's point for the block or corner, not the exact spot" (a LION 26D check put 85% of
+bike-type summons points on a street corner), and a summons is an enforcement record, not a
+crash; the legend, card and Help say so.
+
+- **Data**: `pipeline/fetch_summons.py` asks NYC Open Data to count the summonses per point,
+  vehicle category, law and code, one month at a time (`$group`; about 21,000 rows a month
+  instead of about 50,000 summonses), through `soda.py` (2 s apart, Retry-After honored), and
+  checks every month against `count(*)`. It never asks for `reg_plate_num` or `reg_state_cd`.
+  A dataset whose `rowsUpdatedAt` has not changed is not asked again; an interrupted pull
+  resumes. `pipeline/build_summons.py` takes a month in both datasets from Year to Date, leaves
+  points outside the city or at 0/0 off the map (counted), rounds each point to about 1 m,
+  joins points within about 3 m (BikeStat's `merge_points`), and places each point in the crash
+  map's own districts. One file per month in `site/static/data/summons/` plus `meta.json`.
+  2018-01 to 2026-09 as of 2026-12-06: 6,135,186 summonses (4,654 with no usable point), 11.6 MB.
+- **Nightly**: the deploy keeps the raw pulls in an Actions cache, so most nights it reads only
+  the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.
+  `check_no_plates.py` stops the deploy if a plate column name is anywhere in the built data.
+- **Drawing**: the same engine as parking (`overlay.svelte.js`, thresholds in `parking.js`).
+  Summons chips are small squares in CHEKPEDS's marine (#105b63), parking chips round and blue;
+  tilted, summons columns are square. With both on, the two piles at one spot stand side by
+  side (parking left, summons right), so each pile is its own count and neither hides the
+  other. One pile colored by layer was the other option; it was not picked because its height
+  would add up two different things.
+- **Link**: `summons=true`.
+
+## NYPD station houses
+
+Map Options > **NYPD station houses**: a blue shield (#2359a8, the NYSDS blue, never red) at
+each of NYPD's 78 precinct station houses, as in BikeStat (#99, BikeStat #8). Own switch, off by
+default, kept in the link as `sh=1`; it ignores every filter. The card shows the name, address
+and one source line, no numbers. Data: `data/reference/nypd_station_houses.json`, BikeStat's
+list (NYPD's precincts page, read 2026-12-04, placed with PAD), re-checked against PAD 26d by
+`build_stations.py --verify` (every building's BIN in PAD 26d, every point within 60 m of it).
+
+## Design (NYSDS)
+
+BetaNYC's version of the NYS Design System, as BikeStat and the POPS map use it (#100):
+`@nysds/styles` 1.24.0 tokens bundled (no CDN), CHEKPEDS's colors as the theme and the named
+tokens in `src/app.css`, Roboto (interface) and Poppins (About and Help text) loaded from Google
+Fonts, a 3px focus ring, and text at WCAG 2.2 AA (`--marine-light` #18868f → #13707a, `--title`
+#3f9aa1 → #2c7a80, drawer hints #888 → #595959, the map note on a white backing). No State
+header, footer, logo or fonts. Visits are counted with BetaNYC's GoatCounter script
+(`static/js/betanyc-count.js`, host and path only). `tests/nysds.test.mjs` checks all of it.
+
 ## Data sources
 
 - Crashes: NYC Open Data, Motor Vehicle Collisions - Crashes (h9gi-nx95), published by NYPD:
@@ -295,8 +373,24 @@ Help say so.
   (https://opendatacommons.org/licenses/odbl/1-0/). The layer's files are **modified by
   BetaNYC** (filtered to Illegal Parking and dates, rounded, counted and placed in areas), so the
   same license and attribution apply to them; the City's dataset is the official record.
-- District lines: NYC Department of City Planning, release 26c, on NYC Open Data (the six
-  datasets listed under Known gaps). Not modified; crashes are placed in them by BetaNYC.
+- District lines: NYC Department of City Planning, Bytes of the Big Apple, release 26d,
+  shoreline-clipped (the six files listed under Known gaps):
+  https://www.nyc.gov/content/planning/pages/resources/datasets . **Modified by BetaNYC**:
+  turned into WGS 84 and given an identifier; the lines are not otherwise changed. Crashes,
+  complaints and summonses are placed in them by BetaNYC. DCP's files are the official record.
+- Addresses: NYC Department of City Planning's Property Address Directory (PAD), release 26d, as
+  normalized by NYC Planning Labs for GeoSearch:
+  https://planninglabs.nyc3.digitaloceanspaces.com/geosearch-data/26d/labs-geosearch-pad-normalized.csv .
+  Modified by BetaNYC (columns kept, streets keyed, districts added).
+- Traffic summonses: NYPD, Moving Violation B Summons (Year to Date) (57p3-pdcj) and (Historic)
+  (bme5-7ty4), on NYC Open Data: https://data.cityofnewyork.us/d/57p3-pdcj ,
+  https://data.cityofnewyork.us/d/bme5-7ty4 . **Modified by BetaNYC** (counted per point,
+  category, law and code; no plates; rounded, joined and placed in areas). NYPD's datasets are
+  the official record.
+- NYPD station houses: NYPD, Precincts,
+  https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page , read 2026-12-04 by
+  BetaNYC's BikeStat; placed on the map by BetaNYC with PAD 26d. NYPD's page is the official
+  record.
 - Street intersections: NYC Department of City Planning, LION single-line street base map,
   release 26D: https://www.nyc.gov/content/planning/pages/resources/datasets/lion
   ("freely available to the public"; DCP makes no claim about its accuracy). The intersection

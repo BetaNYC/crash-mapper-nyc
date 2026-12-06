@@ -146,7 +146,7 @@
 			{#if ix.b?.layers}
 				<div class="added" id="help-districts">
 					<h6>District lines</h6>
-					<p>Every district on the map comes from one NYC Planning release, {ix.b.release.toUpperCase()}, shoreline-clipped, from {ix.b.publisher ?? "NYC Planning's Bytes of the Big Apple"}. BetaNYC turned each file into the map's projection and gave each district its number or name as the identifier; the lines are not otherwise changed. Neighborhoods show NYC Planning's own borough name.</p>
+					<p>Every district on the map comes from one NYC Planning release, {ix.b.release.toUpperCase()}, shoreline-clipped, from {ix.b.publisher ?? "NYC Planning's Bytes of the Big Apple"}. Modified by BetaNYC: each file turned into the map's projection, and each district given its number or name as the identifier; the lines are not otherwise changed. NYC Planning's files are the official record. Neighborhoods show NYC Planning's own borough name.</p>
 					<ul>
 						{#each Object.entries(ix.b.layers) as [k, l]}
 							<li><p>{LAYER_NAME[k] ?? k}: <a href={l.page}>dataset page</a>, <a href={l.url}>file</a>{#if l.open_data}, also on <a href="https://data.cityofnewyork.us/d/{l.open_data}">NYC Open Data</a>{/if}</p></li>

@@ -270,7 +270,9 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/overlay.svelte.js`: one engine for the map overlays (parking, summons): grid,
     piles, 3D, side by side when both are on.
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
-  - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors.
+  - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors by vehicle group.
+  - `src/lib/piles.js`: summons piles colored by group, and 3D columns as tall as their count (from BikeStat).
+  - `src/lib/panels.js`: full-screen map and folding panels, and their keys in the link.
   - `src/lib/stations.js`: the NYPD station houses layer (from BikeStat).
   - `src/app.css`, `src/routes/+layout.svelte`: NYSDS tokens with CHEKPEDS's colors (#100).
   - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
@@ -337,12 +339,31 @@ crash; the legend, card and Help say so.
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.
   `check_no_plates.py` stops the deploy if a plate column name is anywhere in the built data.
 - **Drawing**: the same engine as parking (`overlay.svelte.js`, thresholds in `parking.js`).
-  Summons chips are small squares in CHEKPEDS's marine (#105b63), parking chips round and blue;
-  tilted, summons columns are square. With both on, the two piles at one spot stand side by
+  Summons chips are small squares colored by vehicle group, with a dark outline (BikeStat's
+  approach, palettes.js set 8): car or SUV teal, truck or bus purple, bicycle light blue,
+  e-bike, e-scooter or moped pink, other or unclear codes (MCL, ZZZ, DBIKE, ATV) white
+  (`GROUPS` in `summons.js`; contrast and color-blind checks in `tests/piles.test.mjs`). Zoomed
+  out, the summons circles are CHEKPEDS's marine (#105b63). Parking chips are round and blue.
+  A flat pile stops at 12, its colors in proportion past that (`src/lib/piles.js`, from
+  BikeStat). Tilted, summons columns are square and as tall as their count, the tallest in view
+  scaled to 300 px (40% of the map's height on a short screen), one solid band per vehicle
+  group, a dark rim on each band. Before 2026-12-06 every pile was one dark color and every
+  column stopped at 12 discs, so a point with 1,103 summonses (6th Ave and W 23rd St, Nov 2025
+  to Sep 2026) looked the same as one with 27 (#102). With both on, the two piles at one spot stand side by
   side (parking left, summons right), so each pile is its own count and neither hides the
   other. One pile colored by layer was the other option; it was not picked because its height
   would add up two different things.
 - **Link**: `summons=true`.
+
+## Full-screen map (#102, 2026-12-06)
+
+The full-screen map button (⤢, under the zoom buttons; on a phone under MapLibre's zoom buttons)
+hides Map Options, the stats bar and the layer legend at once, and brings them back as they
+were; Escape also brings them back. Each panel folds on its own too: the legend's –, **Hide
+stats** above the stats bar (a **Show stats** button brings it back), and the Map Options
+heading (the sidebar shrinks to its heading). On a phone, or a screen under 500 px tall, the
+legend starts folded as a small **Legend** button. The link keeps it: `full=true`, and
+`hide=options,stats,legend` for the panels folded on their own (`src/lib/panels.js`).
 
 ## NYPD station houses
 

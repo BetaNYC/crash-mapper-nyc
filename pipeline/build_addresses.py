@@ -16,6 +16,7 @@ Each address carries the borough, community board and council district from the 
 boundary tables the crash data uses, with the same tie rules as build.py. So tapping
 "Community Board 101" filters exactly the crashes the map shows for 101.
 """
+import json
 import pathlib
 import re
 import sys
@@ -28,7 +29,6 @@ OUT = ROOT / "site/static/data/addresses.parquet"
 CANDIDATES = [
     ROOT / "data/cache/pad/pad.parquet",  # pipeline/fetch_pad.py
     pathlib.Path.home() / "Code/SLAM-v2/pipeline/.cache/pad/pad.parquet",
-    pathlib.Path.home() / ".cache/betanyc-pad/pad-26c.parquet",
 ]
 
 # Same rules as SLAM's normalize_address (pipeline/slam_pipeline/transform.py).
@@ -56,7 +56,13 @@ def main() -> None:
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
     con.execute(f"CREATE VIEW pad AS SELECT * FROM read_parquet('{pad}')")
-    version = con.execute("SELECT any_value(version) FROM pad").fetchone()[0]
+    versions = [r[0] for r in con.execute("SELECT DISTINCT version FROM pad").fetchall()]
+    release = json.loads((REF / "boundaries.json").read_text())["release"].lower()
+    if len(versions) != 1 or (versions[0] or "").lower() != release:
+        # Data SOP rule 2: an address's chips must come from the same release as the crash districts.
+        sys.exit(f"PAD {pad} is release {versions}, but the district lines are {release!r}; "
+                 "run pipeline/fetch_pad.py (it reads the matching release)")
+    version = versions[0]
 
     # normalize each distinct street once (tens of thousands, not millions)
     streets = [r[0] for r in con.execute("SELECT DISTINCT street FROM pad WHERE street IS NOT NULL").fetchall()]
@@ -103,6 +109,7 @@ def main() -> None:
     ) TO '{OUT}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 8192)
     """)
     n, nb = con.execute(f"SELECT count(*), count(community_board) FROM '{OUT}'").fetchone()
+    (OUT.parent / "addresses.json").write_text(json.dumps({"pad_version": version, "addresses": n}))
     print(f"PAD {version}: {n:,} addresses, {nb:,} with a community board; wrote {OUT} ({OUT.stat().st_size / 1e6:.1f} MB)")
 
 

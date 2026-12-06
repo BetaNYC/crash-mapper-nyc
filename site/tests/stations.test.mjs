@@ -59,3 +59,11 @@ test('built file: 78 houses, PAD 26d, nothing but the card fields', { skip: !exi
 	const ref = JSON.parse(readFileSync('../data/reference/nypd_station_houses.json', 'utf8'));
 	assert.equal(ref.pad_version, '26d');
 });
+
+test('safeUrl: only nyc.gov links reach a card, on the phone card too', () => {
+	assert.equal(SH.safeUrl('https://www.nyc.gov/site/nypd/bureaus/patrol/precincts/19th-precinct.page'), 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts/19th-precinct.page');
+	assert.equal(SH.safeUrl('javascript:alert(1)'), 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page');
+	assert.equal(SH.safeUrl(undefined), 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page');
+	const page = readFileSync(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
+	assert.doesNotMatch(page, /href=\{ovCard\.r\.source_url\}/);
+});

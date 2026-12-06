@@ -56,7 +56,8 @@ export function title(p) {
 }
 
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const safeUrl = (u) => (/^https:\/\/www\.nyc\.gov\//.test(u ?? '') ? u : 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page');
+/** NYPD's page for a house, or its precincts page when the file holds anything but an nyc.gov link. */
+export const safeUrl = (u) => (/^https:\/\/www\.nyc\.gov\//.test(u ?? '') ? u : 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page');
 
 /** Card: the house, its address, one source line. Nothing else (Noel, 2026-12-04). */
 export function popup(p) {

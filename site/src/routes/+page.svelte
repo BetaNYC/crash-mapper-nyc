@@ -728,7 +728,7 @@
 				<div class="ph"><h6>{ST.title(ovCard.r)}</h6>
 					<button class="iconbtn light" aria-label="Close" onclick={() => (ovCard = null)}>✕</button></div>
 				<p class="sub">{ovCard.r.address}{ovCard.r.borough ? `, ${ovCard.r.borough}` : ''}</p>
-				<p class="sub">Source: <a href={ovCard.r.source_url} target="_blank" rel="noopener">NYPD's precincts page</a>, read {ovCard.r.checked}; placed on the map by BetaNYC.</p>
+				<p class="sub">Source: <a href={ST.safeUrl(ovCard.r.source_url)} target="_blank" rel="noopener">NYPD's precincts page</a>, read {ovCard.r.checked}; placed on the map by BetaNYC.</p>
 			</section>
 		{:else if crash}
 			<section class="crash-card" aria-label="Crash details">
@@ -966,6 +966,8 @@
 	.phone-full { position: absolute; z-index: 6; right: 10px; top: 158px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 4px;
 		background: #fff; color: #333; font-size: 22px; box-shadow: 0 0 0 2px rgba(0, 0, 0, .1); cursor: pointer; }
 	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; max-height: 60%; overflow-y: auto; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+	/* a link on the dark card (the station house source): the yellow, not the browser's blue (1.6:1) */
+	.crash-card a { color: var(--yellow-orange); }
 	.crash-card .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.crash-card h6 { font-size: 15px; font-weight: 700; }
 	.crash-card .sub { font-size: 13px; margin: 0 0 8px; opacity: .9; }

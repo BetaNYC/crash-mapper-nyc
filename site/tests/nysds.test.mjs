@@ -80,3 +80,11 @@ test('head: description and social tags; visits counted with BetaNYC\'s script, 
 	const js = readFileSync('static/js/betanyc-count.js', 'utf8');
 	assert.match(js, /never the \?query or the #hash/);
 });
+
+test('links on the dark phone cards are readable (4.5:1), not the browser blue', () => {
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	const rule = page.match(/\.crash-card a \{ color: var\(--([\w-]+)\)/);
+	assert.ok(rule, 'a .crash-card a color rule');
+	// the card is --ui-grey: #3d3d3d at 94% over the map
+	assert.ok(contrast(token(rule[1]), '#3d3d3d') >= 4.5, `${rule[1]} on the card`);
+});

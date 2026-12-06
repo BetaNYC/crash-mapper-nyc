@@ -18,6 +18,12 @@ import duckdb
 PLATES = ("reg_plate_num", "reg_state_cd")
 
 
+def plate_like(col: str) -> bool:
+    """A column that may hold a plate under another name ("plate", "Plate_ID", "reg_state")."""
+    c = col.lower()
+    return c in PLATES or "plate" in c or "reg_state" in c
+
+
 def plate_hits(folder: pathlib.Path) -> list[str]:
     hits = []
     for f in sorted(folder.rglob("*")):
@@ -25,7 +31,7 @@ def plate_hits(folder: pathlib.Path) -> list[str]:
             continue
         if f.suffix == ".parquet":
             cols = [r[0] for r in duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{f}')").fetchall()]
-            hits += [f"{f}: column {c}" for c in cols if c in PLATES]
+            hits += [f"{f}: column {c}" for c in cols if plate_like(c)]
         else:
             text = f.read_bytes()
             hits += [f"{f}: text {p}" for p in PLATES if p.encode() in text]

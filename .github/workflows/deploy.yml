@@ -33,7 +33,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
 
@@ -158,13 +158,16 @@ jobs:
         id: summons_fetch
         if: steps.path.outputs.full == 'true'
         continue-on-error: true
-        timeout-minutes: 120
+        # Must fit inside the job's own limit (timeout-minutes above), or the whole deploy is
+        # cancelled. A pull that runs out of time keeps its finished months (the .tmp folder is
+        # saved below) and resumes on the next run (QA, 2026-12-06).
+        timeout-minutes: 25
         env:
           SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
         run: uv run pipeline/fetch_summons.py
 
       - name: Save summons pulls for the next run
-        if: always() && steps.path.outputs.full == 'true' && hashFiles('data/raw/summons/57p3-pdcj/fetch.json') != ''
+        if: always() && steps.path.outputs.full == 'true' && hashFiles('data/raw/summons/**') != ''
         uses: actions/cache/save@v4
         with:
           path: data/raw/summons
@@ -185,17 +188,17 @@ jobs:
           uv run pipeline/fetch_pad.py
           uv run pipeline/build_addresses.py data/cache/pad/pad.parquet
 
+      # License plates must never be published (Data SOP rule 7). The pipeline never downloads
+      # them; this stops the deploy if a plate column name ever shows up in the built data.
+      - name: No license plates in the built data
+        run: uv run pipeline/check_no_plates.py site/static/data
+
       - name: Save today's data for later pushes
         if: steps.path.outputs.full == 'true'
         uses: actions/cache/save@v4
         with:
           path: site/static/data
           key: ${{ steps.day.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-
-      # License plates must never be published (Data SOP rule 7). The pipeline never downloads
-      # them; this stops the deploy if a plate column name ever shows up in the built data.
-      - name: No license plates in the built data
-        run: uv run pipeline/check_no_plates.py site/static/data
 
       - name: Build site
         working-directory: site

@@ -11,6 +11,7 @@
 // shows only one pile. Grid circles are offset the same way.
 import * as maplibregl from 'maplibre-gl';
 import * as P from './parking.js';
+import * as PL from './piles.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 /** Screen pixels each pile moves sideways when both overlays are on: a chip is 7 px wide, so the
@@ -35,7 +36,9 @@ function squareImage(fill, edge, px = 7, ratio = 2) {
  *   side: -1 | 1, color: string, edge: string, disc: string, circleEdge: string,
  *   where: (p: any, off: string[]) => string, types: (meta: any) => string[],
  *   pointsSQL: (where: string, box: number[][]) => string, line: (o: any) => string,
- *   popup: (r: any) => string, stats: string, failText: string }} cfg
+ *   popup: (r: any) => string, stats: string, failText: string,
+ *   groups?: { order: string[], color: (g: string) => string, rowGroups: (r: any) => Record<string, number> } }} cfg
+ * `groups` (the summons layer): chips colored by group, and tilted columns as tall as their count (piles.js).
  * @param {{ map: () => maplibregl.Map, params: () => any, data: string, ready: () => boolean,
  *   onMap: () => boolean, phone: () => boolean, query: (sql: string) => Promise<any[]>,
  *   load: (dataDir: string, table: string, folder: string, months: string[]) => Promise<any>,
@@ -66,10 +69,17 @@ export function createOverlay(cfg, dep) {
 			layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
 				'text-allow-overlap': false },
 			paint: { 'text-color': '#fff', 'text-halo-color': cfg.circleEdge, 'text-halo-width': 1.4 } });
-		if (cfg.shape === 'square') map.addImage(id('square'), squareImage(cfg.color, cfg.edge), { pixelRatio: 2 });
+		const G = cfg.groups;
+		if (cfg.shape === 'square') {
+			if (G) for (const g of G.order) map.addImage(id(`square-${g}`), squareImage(G.color(g), cfg.edge), { pixelRatio: 2 });
+			else map.addImage(id('square'), squareImage(cfg.color, cfg.edge), { pixelRatio: 2 });
+		}
+		const icon = G ? ['concat', id('square-'), ['get', 'g']] : id('square');
+		/** @type {any} */
+		const discColor = G ? ['case', ['has', 'rim'], cfg.edge, ['match', ['get', 'g'], ...G.order.flatMap((g) => [g, G.color(g)]), cfg.disc]] : cfg.disc;
 		STACKS.forEach((lid, i) => map.addLayer(cfg.shape === 'square'
 			? { id: lid, type: 'symbol', source: id('chips'), filter: ['==', ['get', 'i'], i],
-				layout: { visibility: 'none', 'icon-image': id('square'), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+				layout: { visibility: 'none', 'icon-image': /** @type {any} */ (icon), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
 				paint: { 'icon-translate': [0, -i * P.STACK_STEP_PX], 'icon-translate-anchor': 'viewport' } }
 			: { id: lid, type: 'circle', source: id('chips'), filter: ['==', ['get', 'i'], i], layout: { visibility: 'none' },
 				paint: { 'circle-radius': P.CHIP_RADIUS, 'circle-color': cfg.color, 'circle-stroke-color': cfg.edge,
@@ -80,11 +90,11 @@ export function createOverlay(cfg, dep) {
 			paint: { 'text-color': cfg.circleEdge, 'text-halo-color': '#fff', 'text-halo-width': 1.5,
 				'text-translate': [0, -(P.STACK_CAP * P.STACK_STEP_PX + 8)], 'text-translate-anchor': 'viewport' } });
 		map.addLayer({ id: id('discs'), type: 'fill-extrusion', source: id('discs'), layout: { visibility: 'none' },
-			paint: { 'fill-extrusion-color': cfg.disc, 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'],
+			paint: { 'fill-extrusion-color': discColor, 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'],
 				'fill-extrusion-opacity': 1 } }, before);
 		map.addLayer({ id: id('col-label'), type: 'symbol', source: id('points'), filter: ['>', ['get', 'n'], P.STACK_CAP],
 			layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
-				'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-height-offset': P.columnTop(16) },
+				'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-height-offset': G ? ['coalesce', ['get', 'top'], 0] : P.columnTop(16) },
 			paint: { 'text-color': cfg.circleEdge, 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
 		for (const l of [id('circles'), ...STACKS, id('discs')]) {
 			map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
@@ -188,6 +198,7 @@ export function createOverlay(cfg, dep) {
 			drawn = fc.features.length;
 		} else {
 			const r = await dep.query(cfg.pointsSQL(where, box));
+			if (cfg.groups) for (const x of r) x.g = cfg.groups.rowGroups(x);
 			rows = r;
 			fc = P.pointFeatures(r);
 		}
@@ -204,7 +215,7 @@ export function createOverlay(cfg, dep) {
 		show();
 		last = { key, zb, box, mode: m };
 		map.once('idle', () => { stats.draw_ms = Math.round(performance.now() - t2); });
-		Object.assign(stats, { mode: m, view, drawn, total: cache.total, zoom: Math.round(zoom * 100) / 100, pitch: Math.round(map.getPitch()), side: dx });
+		Object.assign(stats, { box: box.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)), where, mode: m, view, drawn, total: cache.total, zoom: Math.round(zoom * 100) / 100, pitch: Math.round(map.getPitch()), side: dx });
 		/** @type {any} */ (window)[cfg.stats] = stats;
 		s.line = cfg.line({ mode: m, total: cache.total, shown, ...lineArgs });
 	}
@@ -221,6 +232,25 @@ export function createOverlay(cfg, dep) {
 	function drawStacks() {
 		const map = dep.map();
 		view = P.chipView(map.getPitch(), view);
+		const G = cfg.groups;
+		// for checking what is drawn against the data (window[cfg.stats]): piles, summonses, flat chips due
+		Object.assign(stats, { piles: rows.length, summed: rows.reduce((a, r) => a + r.n, 0), chips_due: rows.reduce((a, r) => a + Math.min(r.n, P.STACK_CAP), 0) });
+		if (G && view === '3d') {
+			const zoom = map.getZoom();
+			// the tallest column in view: BikeStat's 300 px, less on a short (phone) map
+			const maxPx = Math.min(PL.MAX_COLUMN_PX, Math.round(map.getCanvas().clientHeight * 0.4));
+			const c = PL.stackColumns(rows, zoom, { order: G.order, maxPx, sides: cfg.shape === 'square' ? 4 : P.DISC_SIDES, dxPx: dx * 1.6 });
+			set('discs', c.fc); set('chips', EMPTY); set('points', PL.labelFeatures(rows, c.tops));
+			Object.assign(stats, { scaled: c.scaled, unit_px: Math.round((c.unit / P.metersPerPixel(zoom)) * 100) / 100 });
+			discZoom = zoom;
+			return c.fc.features.length;
+		}
+		if (G) {
+			const chips = PL.stackChips(rows, G.order);
+			set('chips', chips); set('discs', EMPTY); set('points', PL.labelFeatures(rows));
+			discZoom = -1;
+			return chips.features.length;
+		}
 		if (view === '3d') {
 			const zoom = map.getZoom();
 			const discs = P.stackDiscs(rows, zoom, P.STACK_CAP, { dxPx: dx * 1.6, sides: cfg.shape === 'square' ? 4 : P.DISC_SIDES });

@@ -247,7 +247,10 @@
 			{#if sm.on}
 				<p class="msg small pk-line" aria-live="polite">{sm.busy ? 'Loading traffic summonses…' : sm.line}</p>
 				<div class="pk-legend" aria-label="Legend">
-					<span><i class="smchip" aria-hidden="true"></i><i class="smchip up" aria-hidden="true"></i>One summons each, piled up at its point</span>
+					<span><i class="smchip" aria-hidden="true"></i><i class="smchip up" aria-hidden="true"></i>One summons each, piled up at its point, colored by vehicle type:</span>
+					<ul class="sm-groups">
+						{#each SM.GROUPS as g}<li><i class="smchip" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
+					</ul>
 					<span><i class="ring sm" aria-hidden="true"></i>Summonses nearby, added up</span>
 				</div>
 				{#if sm.meta}
@@ -260,7 +263,7 @@
 						</div>
 						<ul class="type-list">
 							{#each sm.meta.categories as c}
-								<li><label><input type="checkbox" checked={!sm.off.includes(c.category)} onchange={() => onsummonstype(c.category)} /> {SM.categoryLabel(c.category)} <span class="n">{fmt(c.summonses)}</span></label></li>
+								<li><label><input type="checkbox" checked={!sm.off.includes(c.category)} onchange={() => onsummonstype(c.category)} /> <i class="smchip" style:background={SM.groupColor(SM.groupOf(c.category))} aria-hidden="true"></i>{SM.categoryLabel(c.category)} <span class="n">{fmt(c.summonses)}</span></label></li>
 							{/each}
 						</ul>
 						<p class="msg small">Bikes, e-bikes, e-scooters and mopeds have their own map: <a href={SM.BIKESTAT_URL}>BikeStat</a>.</p>
@@ -353,7 +356,9 @@
 	.pk-legend i { display: inline-block; flex: 0 0 auto; }
 	.pk-legend .pkchip { width: 7px; height: 7px; border-radius: 50%; background: #2359a8; box-shadow: 0 0 0 .75px #fff; }
 	.pk-legend .pkchip.up { margin-left: -6px; transform: translateY(-3px); }
-	.pk-legend .smchip { width: 7px; height: 7px; background: #105b63; box-shadow: 0 0 0 .75px #fff; }
+	.smchip { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; background: #2fb3a2; box-shadow: 0 0 0 1px #1b1b1b; }
+	.sm-groups { list-style: none; margin: 0 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+	.sm-groups li { display: flex; align-items: center; gap: 6px; }
 	.pk-legend .smchip.up { margin-left: -6px; transform: translateY(-3px); }
 	.pk-legend .ring.sm { background: rgba(16, 91, 99, .45); border-color: #062c30; }
 	.sm-switch.active .knob { background: #105b63 !important; }

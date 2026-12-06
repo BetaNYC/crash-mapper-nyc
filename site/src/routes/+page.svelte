@@ -250,7 +250,8 @@
 		color: SM.SUMMONS_COLOR, edge: SM.EDGE, disc: SM.DISC_COLOR, circleEdge: SM.CIRCLE_EDGE,
 		where: SM.summonsWhere, types: (m) => m.categories.map((c) => c.category),
 		pointsSQL: SM.pointsSQL, line: SM.statusLine, popup: SM.popupHTML, stats: '__crashmapperSummons',
-		failText: 'Traffic summonses could not load. Try again later.'
+		failText: 'Traffic summonses could not load. Try again later.',
+		groups: { order: SM.GROUP_ORDER, color: SM.groupColor, rowGroups: (r) => SM.groupCounts(r.cats) }
 	}, ovDeps('sm'));
 	const OVERLAYS = [pk, sm];
 
@@ -608,6 +609,9 @@
 			{#if pk.s.on}<strong><i aria-hidden="true"></i>Illegal parking reports (311)</strong>
 				<span>Reports, not proven violations.</span>{/if}
 			{#if sm.s.on}<strong><i class="sq" aria-hidden="true"></i>Traffic summonses (NYPD)</strong>
+				<ul class="key-groups" aria-label="Summons colors by vehicle type">
+					{#each SM.GROUPS as g}<li><i class="sq" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
+				</ul>
 				<span>{SM.POINT_NOTE}</span>{/if}
 			{#if sh.on}<strong><span class="shield" aria-hidden="true">{@html ST.shieldSVG(0.7)}</span>NYPD station houses</strong>{/if}
 			{#if pk.s.on && sm.s.on}<span>Both on: parking piles on the left, summons piles on the right.</span>{/if}

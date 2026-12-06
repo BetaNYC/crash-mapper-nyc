@@ -83,7 +83,7 @@ test('status line: says what the data covers when the dates go past it', () => {
 	assert.match(SM.statusLine({ ...base, startDate: '2026-10', endDate: '2026-11' }), /covers January 2018 to September 2026\. Pick dates/);
 	assert.match(SM.statusLine({ ...base, startDate: '2026-08', endDate: '2026-11' }), /^1,200 summonses \(summons data covers January 2018 to September 2026\)/);
 	assert.match(SM.statusLine({ ...base, startDate: '2026-08', endDate: '2026-09' }), /^1,200 summonses\. Circles/);
-	assert.match(SM.statusLine({ ...base, mode: 'stacks', startDate: '2026-08', endDate: '2026-09' }), /Each square is one summons; a pile stops at 12/);
+	assert.match(SM.statusLine({ ...base, mode: 'stacks', startDate: '2026-08', endDate: '2026-09' }), /Each square is one summons, colored by vehicle type; a pile stops at 12, its colors in proportion/);
 	assert.match(SM.statusLine({ ...base, total: 0, startDate: '2026-08', endDate: '2026-09' }), /^No summonses/);
 });
 

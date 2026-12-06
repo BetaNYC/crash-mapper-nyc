@@ -11,7 +11,8 @@
 // summonses apart from the parking reports, so the two read apart when both are on:
 // - shape: a summons chip is a small square (a ticket), a parking report a round chip; tilted, a
 //   summons column is square, a parking column round;
-// - color: CHEKPEDS's marine (#105b63, the site's own dark teal) against the parking blue;
+// - color: summons chips are colored by vehicle group (GROUPS below) with a dark outline, the
+//   parking chips one blue with a white edge; zoomed out, summons circles are CHEKPEDS's marine;
 // and when both are on, the two piles at one spot stand side by side (parking on the left,
 // summonses on the right) instead of one hiding the other. Contrast is tested in
 // tests/summons.test.mjs.
@@ -21,14 +22,42 @@ import { POINT_KEY, monthSpan } from './parking.js';
 export const TABLE = 'summons';
 export const FOLDER = 'summons';
 
-/** CHEKPEDS's marine: at least 3:1 on every basemap fill (WCAG 2.2 SC 1.4.11), darker than the
- * parking blue, and never one of the crash colors (red, orange, yellow). */
+/** CHEKPEDS's marine, for the grid circles (which add up every vehicle type) and the switch: at
+ * least 3:1 on every basemap fill (WCAG 2.2 SC 1.4.11), never one of the crash colors. */
 export const SUMMONS_COLOR = '#105b63';
-/** 3D columns: the map's light brightens tops, so the discs start darker (tests check 3:1). */
+/** 3D fallback (a disc with no group): darker, the map's light brightens tops. */
 export const DISC_COLOR = '#0b444a';
 /** Grid circles: see-through fill, dark edge carries the contrast. */
 export const CIRCLE_EDGE = '#062c30';
-export const EDGE = '#ffffff';
+
+/**
+ * Chip colors by vehicle group (Noel, 2026-12-06: chips like BikeStat's, colored by vehicle type).
+ * Ten NYPD codes are too many colors to tell apart on a phone, so five groups, piled bottom up in
+ * this order. BikeStat's approach (palettes.js set 8): bright fills with a dark outline that carries
+ * the 3:1 contrast, and a dark rim on every 3D disc. Tested in tests/summons.test.mjs: every pair
+ * apart (CIE76 deltaE >= 15) in normal vision, deuteranopia and protanopia, and apart from the crash
+ * dots (red, orange, yellow) and the parking blue; none red, orange or yellow.
+ * The "other" group is white: the codes NYPD does not define (MCL, ZZZ, DBIKE) and ATV.
+ */
+export const GROUPS = [
+	{ key: 'car', label: 'Car or SUV', cats: ['CAR/SUV'], color: '#2fb3a2' },
+	{ key: 'truck', label: 'Truck or bus', cats: ['TRUCK/BUS'], color: '#7b61ff' },
+	{ key: 'bike', label: 'Bicycle', cats: ['BIKE'], color: '#50e8f8' },
+	{ key: 'emob', label: 'E-bike, e-scooter or moped', cats: ['EBIKE', 'ESCOOTER', 'MOPED'], color: '#ff4fd8' },
+	{ key: 'other', label: 'Other or unclear codes', cats: [], color: '#ffffff' }
+];
+export const GROUP_ORDER = GROUPS.map((g) => g.key);
+/** The outline of every flat chip, and the rim of every 3D disc. */
+export const EDGE = '#1b1b1b';
+/** A category's group key; any code not listed is "other". */
+export const groupOf = (c) => GROUPS.find((g) => g.cats.includes(c))?.key ?? 'other';
+export const groupColor = (key) => GROUPS.find((g) => g.key === key)?.color ?? DISC_COLOR;
+/** A row's counts by group, from its "CATEGORY: n; ..." list. */
+export function groupCounts(cats) {
+	const out = Object.fromEntries(GROUP_ORDER.map((k) => [k, 0]));
+	for (const [c, k] of splitCounts(cats)) out[groupOf(c)] += k;
+	return out;
+}
 
 /** The words for a point, everywhere it is shown (Noel, 2026-12-06; #84, corrected wording). */
 export const POINT_NOTE = "NYPD's point for the block or corner, not the exact spot.";
@@ -142,5 +171,5 @@ export function statusLine({ mode, total, shown, firstMonth, lastMonth, startDat
 	if (!total) return `No summonses for these dates, area and vehicle types${part}.`;
 	if (mode === 'grid') return `${n} summonses${part}. Circles add up the summonses nearby; zoom in to see each pile.`;
 	if (mode === 'dense') return `${n} summonses${part}. Too many to pile up here (${shown.toLocaleString('en-US')} points in view), so circles add them up. Zoom in more, or pick fewer months.`;
-	return `${n} summonses${part}. Each square is one summons; a pile stops at ${capNote}, with the total above.`;
+	return `${n} summonses${part}. Each square is one summons, colored by vehicle type; a pile stops at ${capNote}, its colors in proportion, with the total above. Tilted, each column is as tall as its count.`;
 }

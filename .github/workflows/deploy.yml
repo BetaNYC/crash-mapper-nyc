@@ -104,7 +104,7 @@ jobs:
         run: |
           SINCE=$(date -u -d "$(jq -r .through data/raw/history/history.json) +1 day" +%F)
           echo "since $SINCE"
-          ./pipeline/fetch_soda.sh "$SINCE" data/raw/crashes
+          uv run pipeline/fetch_crashes.py "$SINCE" data/raw/crashes
 
       - name: Build crash data
         if: steps.path.outputs.full == 'true'
@@ -140,6 +140,45 @@ jobs:
           path: site/static/data/parking
           key: parking-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # Traffic summonses (NYPD), every vehicle category (#84). fetch_summons.py asks NYC Open Data
+      # for counts per point, category, law and code, one month at a time, 2 s apart, and never
+      # for a license plate. It skips a dataset whose rowsUpdatedAt has not changed since the
+      # saved pull (YTD changes about once a quarter, the historic once a year), so most nights
+      # it asks only for two small metadata files. A full pull is about 105 months, about an
+      # hour. If NYC Open Data is down the site still ships with the saved months.
+      - name: Restore saved summons pulls
+        if: steps.path.outputs.full == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw/summons
+          key: summons-raw-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: summons-raw-
+
+      - name: Download traffic summons counts (NYC Open Data)
+        id: summons_fetch
+        if: steps.path.outputs.full == 'true'
+        continue-on-error: true
+        timeout-minutes: 120
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: uv run pipeline/fetch_summons.py
+
+      - name: Save summons pulls for the next run
+        if: always() && steps.path.outputs.full == 'true' && hashFiles('data/raw/summons/57p3-pdcj/fetch.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw/summons
+          key: summons-raw-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Build traffic summons data
+        if: steps.path.outputs.full == 'true' && hashFiles('data/raw/summons/57p3-pdcj/fetch.json') != ''
+        continue-on-error: true
+        run: uv run pipeline/build_summons.py
+
+      - name: Build NYPD station houses layer
+        if: steps.path.outputs.full == 'true'
+        run: uv run pipeline/build_stations.py
+
       - name: Build address file
         if: steps.path.outputs.full == 'true'
         run: |
@@ -152,6 +191,11 @@ jobs:
         with:
           path: site/static/data
           key: ${{ steps.day.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+
+      # License plates must never be published (Data SOP rule 7). The pipeline never downloads
+      # them; this stops the deploy if a plate column name ever shows up in the built data.
+      - name: No license plates in the built data
+        run: uv run pipeline/check_no_plates.py site/static/data
 
       - name: Build site
         working-directory: site

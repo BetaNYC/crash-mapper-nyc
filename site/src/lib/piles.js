@@ -126,3 +126,15 @@ export function labelFeatures(rows, tops = null) {
 	features.sort((a, b) => b.properties.n - a.properties.n);
 	return { type: 'FeatureCollection', features };
 }
+
+/**
+ * Where a pile stands when several overlays are on (injury disks demo, 2026-12-06: three side by
+ * side). Overlays on are ordered by `side` (parking -1, injuries 0, summons 1), spread 2 * sidePx
+ * apart around the true point: two on are -sidePx and +sidePx as before, three are -2, 0, +2 sidePx.
+ * @param {number} sidePx overlay.svelte.js SIDE_PX  @param {number} side this overlay's `side`  @param {number[]} sidesOn the `side` of every overlay on, this one included
+ */
+export function sideOffset(sidePx, side, sidesOn) {
+	const on = [...new Set(sidesOn)].sort((a, b) => a - b);
+	if (on.length < 2) return 0;
+	return (on.indexOf(side) - (on.length - 1) / 2) * 2 * sidePx;
+}

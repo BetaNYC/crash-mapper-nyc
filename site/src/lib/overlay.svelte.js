@@ -18,6 +18,7 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
  * two piles sit 2 px apart. */
 export const SIDE_PX = 4.5;
 
+
 /** A square chip image for a symbol layer: `fill` with a 1.5 px `edge`, `px` CSS pixels wide. */
 function squareImage(fill, edge, px = 7, ratio = 2) {
 	const n = Math.round(px * ratio);
@@ -76,14 +77,20 @@ export function createOverlay(cfg, dep) {
 		}
 		const icon = G ? ['concat', id('square-'), ['get', 'g']] : id('square');
 		/** @type {any} */
-		const discColor = G ? ['case', ['has', 'rim'], cfg.edge, ['match', ['get', 'g'], ...G.order.flatMap((g) => [g, G.color(g)]), cfg.disc]] : cfg.disc;
+		const byGroup = (fn, other) => ['match', ['get', 'g'], ...G.order.flatMap((g) => [g, fn(g)]), other];
+		// a group's own rim color (the injury disks: deaths get a red rim), or one rim for every group
+		const rimColor = G?.edge ? byGroup(G.edge, cfg.edge) : cfg.edge;
+		/** @type {any} */
+		const discColor = G ? ['case', ['has', 'rim'], rimColor, byGroup(G.color, cfg.disc)] : cfg.disc;
 		STACKS.forEach((lid, i) => map.addLayer(cfg.shape === 'square'
 			? { id: lid, type: 'symbol', source: id('chips'), filter: ['==', ['get', 'i'], i],
 				layout: { visibility: 'none', 'icon-image': /** @type {any} */ (icon), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
 				paint: { 'icon-translate': [0, -i * P.STACK_STEP_PX], 'icon-translate-anchor': 'viewport' } }
 			: { id: lid, type: 'circle', source: id('chips'), filter: ['==', ['get', 'i'], i], layout: { visibility: 'none' },
-				paint: { 'circle-radius': P.CHIP_RADIUS, 'circle-color': cfg.color, 'circle-stroke-color': cfg.edge,
-					'circle-stroke-width': 0.75, 'circle-translate': [0, -i * P.STACK_STEP_PX], 'circle-translate-anchor': 'viewport' } }, before));
+				paint: { 'circle-radius': P.CHIP_RADIUS, 'circle-color': G ? /** @type {any} */ (byGroup(G.color, cfg.color)) : cfg.color,
+					'circle-stroke-color': /** @type {any} */ (rimColor),
+					'circle-stroke-width': G?.wide ? /** @type {any} */ (['match', ['get', 'g'], G.order.filter(G.wide), 1.5, 1]) : 0.75,
+					'circle-translate': [0, -i * P.STACK_STEP_PX], 'circle-translate-anchor': 'viewport' } }, before));
 		map.addLayer({ id: id('stack-label'), type: 'symbol', source: id('points'), filter: ['>', ['get', 'n'], P.STACK_CAP],
 			layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
 				'text-allow-overlap': true, 'text-ignore-placement': true },
@@ -110,7 +117,7 @@ export function createOverlay(cfg, dep) {
 	/** Move the piles sideways when another overlay is on, back to the middle when alone. */
 	function placeSide() {
 		const map = dep.map();
-		const want = dep.others().some((o) => o.s.on) ? cfg.side * SIDE_PX : 0;
+		const want = PL.sideOffset(SIDE_PX, cfg.side, [cfg.side, ...dep.others().filter((o) => o.s.on).map((o) => o.cfg.side)]);
 		if (want === dx) return false;
 		dx = want;
 		map.setPaintProperty(id('circles'), 'circle-translate', [dx * 2, 0]);
@@ -127,7 +134,7 @@ export function createOverlay(cfg, dep) {
 		dep.onCard(null);
 		if (s.on) {
 			if (!s.meta) {
-				try { s.meta = await (await fetch(`${dep.data}${cfg.folder}/meta.json`)).json(); }
+				try { s.meta = cfg.meta ? cfg.meta() : await (await fetch(`${dep.data}${cfg.folder}/meta.json`)).json(); }
 				catch { s.line = cfg.failText; return; }
 			}
 			placeSide();

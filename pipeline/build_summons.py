@@ -14,7 +14,9 @@ What BetaNYC changes (say so wherever this is shown):
 - the portal counts summonses per point, vehicle category, law and code, per month; no single
   summons, and never a license plate (reg_plate_num and reg_state_cd are never downloaded);
 - a month in both datasets is taken from Year to Date only (the newer one), and the historic
-  copy is counted in meta.json as dropped. On 2026-12-06 they did not overlap;
+  copy is counted in meta.json as dropped, unless Year to Date holds less than half as many (a few
+  late rows dated in an earlier year): then the historic month stays. On 2026-12-06 they did not
+  overlap. Months before 2018-01 (typo dates) are left out;
 - points outside NYC_BOX, or at 0/0, are counted as "not on the map" and left off;
 - each point is rounded to 5 decimals (about 1 m), and points within MERGE_LAT5 / MERGE_LON5 of
   each other (about 3 m north-south, 3.4 m east-west) are joined at the busiest one, as BikeStat
@@ -49,6 +51,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data/raw/summons"
 OUT = SITE / "summons"
 YTD, HIST = "57p3-pdcj", "bme5-7ty4"
+FIRST_MONTH = "2018-01"  # the historic dataset starts here; earlier months are typo dates
 PLATES = ("reg_plate_num", "reg_state_cd")
 COLUMNS = ["latitude", "longitude", "veh_category", "chg_law_cd", "violation_code", "n"]
 NYC_BOX = (-74.30, 40.45, -73.65, 40.95)  # BikeStat's
@@ -62,12 +65,26 @@ def law_group(law: str | None) -> str:
     return "NYC" if (law or "").upper() in NYC_RULES else (law or "")
 
 
-def pick_months(ytd: list[str], hist: list[str]) -> tuple[dict[str, str], list[str]]:
-    """{month: dataset} to build, and the historic months dropped because YTD has them too."""
-    use = {m: HIST for m in hist}
-    dropped = sorted(m for m in hist if m in ytd)
-    use.update({m: YTD for m in ytd})
-    return dict(sorted(use.items())), dropped
+def pick_months(ytd, hist) -> tuple[dict[str, str], list[str]]:
+    """{month: dataset} to build, and the months in both datasets whose historic copy was dropped.
+    `ytd` and `hist` are lists of months, or {month: summonses}. A month in both comes from Year to
+    Date, unless it holds less than half as many as the historic copy: a Year to Date dataset can
+    carry a few late rows dated in an earlier year, and those must not replace a whole historic
+    month (QA, 2026-12-06). Months
+    before FIRST_MONTH (typo dates) are left out."""
+    yc = ytd if isinstance(ytd, dict) else {m: None for m in ytd}
+    hc = hist if isinstance(hist, dict) else {m: None for m in hist}
+    use = {m: HIST for m in hc if m >= FIRST_MONTH}
+    dropped = []
+    for m in yc:
+        if m < FIRST_MONTH:
+            continue
+        if m in hc and yc[m] is not None and hc[m] is not None and yc[m] * 2 < hc[m]:
+            continue  # the historic copy is the whole month; keep it
+        if m in hc:
+            dropped.append(m)
+        use[m] = YTD
+    return dict(sorted(use.items())), sorted(dropped)
 
 
 def merge_points(points: list[tuple[int, int, int]]) -> dict[tuple[int, int], tuple[int, int]]:
@@ -133,7 +150,7 @@ def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.
     recs = {ds: read_fetch(ds, raw) for ds in (YTD, HIST)}
     if not recs[YTD]:
         sys.exit(f"no {raw / YTD / 'fetch.json'}; run pipeline/fetch_summons.py first")
-    use, dropped = pick_months(sorted(recs[YTD]["months"]), sorted((recs[HIST] or {}).get("months", {})))
+    use, dropped = pick_months(recs[YTD]["months"], (recs[HIST] or {}).get("months", {}))
     load_raw(con, use, raw)
     w, s, e, n = NYC_BOX
     con.execute(f"""CREATE OR REPLACE TABLE c AS
@@ -243,7 +260,7 @@ def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.
         "built": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "modified": "BetaNYC counted summonses per point, vehicle category, law and violation code, per month "
                     "(no single summons and no license plate is downloaded), took each month from one dataset "
-                    "(Year to Date when both have it), left off points outside New York City or at 0/0, "
+                    "(Year to Date when both have it, unless it has only a few late rows for that month), left off points outside New York City or at 0/0, "
                     "rounded each point to about 1 meter, joined points within about 3 meters of each other, "
                     "and placed each point in the crash map's own boundaries.",
         "point_note": "NYPD's point for the block or corner, not the exact spot.",

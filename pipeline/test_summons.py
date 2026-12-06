@@ -128,6 +128,15 @@ class BuildSummons(unittest.TestCase):
         self.assertEqual(use, {"2025-12": bs.HIST, "2026-01": bs.YTD, "2026-02": bs.YTD})
         self.assertEqual(dropped, ["2026-01"])
 
+    def test_pick_months_stray_ytd_rows_never_replace_a_historic_month(self):
+        # YTD carries 3 late rows dated 2025-12; the historic 2025-12 (50,000) stays.
+        use, dropped = bs.pick_months({"2025-12": 3, "2026-01": 55000}, {"2025-12": 50000, "2025-11": 49000})
+        self.assertEqual(use, {"2025-11": bs.HIST, "2025-12": bs.HIST, "2026-01": bs.YTD})
+        self.assertEqual(dropped, [])
+        # a typo date before the data starts is left out
+        use, _ = bs.pick_months({"1926-01": 1, "2026-01": 5}, {})
+        self.assertEqual(use, {"2026-01": bs.YTD})
+
     def test_merge_points_within_about_three_meters(self):
         moved = bs.merge_points([(4070000, -7400000, 5), (4070003, -7400004, 2), (4070010, -7400000, 1)])
         self.assertEqual(moved, {(4070003, -7400004): (4070000, -7400000)})
@@ -142,14 +151,14 @@ class BuildSummons(unittest.TestCase):
                            [40.676865, -73.99604, "BIKE", "NYCTRR", "406B1", 1],  # 0.5 m away: joined
                            [0, 0, "CAR/SUV", "VTL", "1110A", 4]]}  # 0/0: not on the map
         hist = {"2025-12": [[40.76989, -73.9278, "CAR/SUV", "NYC", "4-07", 3]],
-                "2026-01": [[40.76989, -73.9278, "CAR/SUV", "VTL", "1110A", 99]]}  # YTD has 2026-01
+                "2026-01": [[40.76989, -73.9278, "CAR/SUV", "VTL", "1110A", 4]]}  # YTD has 2026-01 too, and more than half as many
         with tempfile.TemporaryDirectory() as tmp:
             raw, out = Path(tmp) / "raw", Path(tmp) / "out"
             write_raw(raw, bs.YTD, ytd, "Moving Violation B Summons (Year to Date)")
             write_raw(raw, bs.HIST, hist, "Moving Violation B Summons (Historic)")
             meta = bs.build(duckdb.connect(), raw=raw, out=out)
             self.assertEqual(meta["historic_months_dropped"], ["2026-01"])
-            self.assertEqual(meta["summonses"], 10)
+            self.assertEqual(meta["summonses"], 10)  # YTD's 2026-01 (7) and the historic 2025-12 (3)
             self.assertEqual(meta["not_on_map"], 4)
             self.assertEqual(meta["on_map"], 6)
             self.assertEqual(meta["points_joined"], 1)
@@ -272,6 +281,12 @@ class NoPlates(unittest.TestCase):
             self.assertEqual(cnp.plate_hits(d), [])
             duckdb.sql(f"COPY (SELECT 'X' AS reg_plate_num) TO '{d / 'bad.parquet'}'")
             (d / "meta.json").write_text('{"reg_state_cd": 1}')
+            self.assertEqual(len(cnp.plate_hits(d)), 2)
+
+    def test_finds_a_renamed_plate_column(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            duckdb.sql(f"COPY (SELECT 'X' AS Plate_ID, 'NY' AS reg_state) TO '{d / 'renamed.parquet'}'")
             self.assertEqual(len(cnp.plate_hits(d)), 2)
 
 

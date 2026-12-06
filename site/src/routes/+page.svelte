@@ -482,7 +482,9 @@
 	}
 
 	onMount(() => {
-		const mq = matchMedia('(max-width: 767px)');
+		// A phone turned sideways is wide but short: the desktop bars overlapped there (QA, 2026-12-06),
+		// so a screen under PN.SHORT_PX tall gets the phone layout too.
+		const mq = matchMedia(`(max-width: 767px), (max-height: ${PN.SHORT_PX - 1}px)`);
 		phone = mq.matches;
 		mq.addEventListener('change', (e) => (phone = e.matches));
 		// a phone, or a phone turned sideways (short), starts with the legend folded (#102)

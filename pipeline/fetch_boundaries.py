@@ -181,9 +181,8 @@ def load(con: duckdb.DuckDBPyConnection, table: str, zpath: pathlib.Path, releas
     return path
 
 
-def write_table(con: duckdb.DuckDBPyConnection, table: str) -> dict:
-    """Write table `t` as data/reference/boundaries_wkb/<table>.csv; stops on a repeated or
-    empty id, or an empty shape."""
+def check_table(con: duckdb.DuckDBPyConnection, table: str) -> int:
+    """How many features table `t` has; stops on a repeated or empty id, or an empty shape."""
     n, ids, empty, bad = con.execute(
         "SELECT count(*), count(DISTINCT identifier), count(*) FILTER (WHERE geom IS NULL OR ST_IsEmpty(geom)),"
         " count(*) FILTER (WHERE identifier IS NULL OR identifier = '') FROM t").fetchone()
@@ -191,6 +190,12 @@ def write_table(con: duckdb.DuckDBPyConnection, table: str) -> dict:
         raise SystemExit(f"{table}: {n} features, {empty} without a shape, {bad} without an id; not writing")
     if ids != n:
         raise SystemExit(f"{table}: {n} features but {ids} distinct ids; one row per district was expected")
+    return n
+
+
+def write_table(con: duckdb.DuckDBPyConnection, table: str) -> dict:
+    """Write table `t` as data/reference/boundaries_wkb/<table>.csv, after check_table."""
+    n = check_table(con, table)
     out = OUT / f"{table}.csv"
     con.execute(f"""
       COPY (SELECT ST_AsHEXWKB(geom) AS the_geom,
@@ -291,18 +296,21 @@ def main() -> None:
     record = {"release": want, "publisher": PUBLISHER,
               "source": "NYC Planning's Bytes of the Big Apple district files (shoreline-clipped)",
               "fetched": dt.date.today().isoformat(), "layers": {}}
-    # Every layer is read and checked before any table is written, so a mixed release writes nothing.
+    # Every layer is read and checked (release, ids, shapes, NTA boroughs, JIA names) before any
+    # table is written, so a failed check writes nothing and the CSVs never mix releases (QA,
+    # 2026-12-06: the per-table checks used to run between writes).
     staged = {}
     for t, (z, info) in files.items():
         load(con, t, z, want)
+        check_table(con, t)
+        if t == "nyc_neighborhood":
+            record["jia_names"] = jia_names(con)
+            record["nta_boroughs"] = nta_boroughs(con)
         con.execute(f"CREATE OR REPLACE TABLE staged_{t} AS SELECT * FROM t")
         staged[t] = info
     for t, info in staged.items():
         con.execute(f"CREATE OR REPLACE TABLE t AS SELECT * FROM staged_{t}")
         res = write_table(con, t)
-        if t == "nyc_neighborhood":
-            record["jia_names"] = jia_names(con)
-            record["nta_boroughs"] = nta_boroughs(con)
         folder, stem, field, _ = LAYERS[t]
         record["layers"][t] = {
             "file": f"{stem}_{want}.zip", "url": info["url"], "page": PAGE_ROOT + PAGES[t],

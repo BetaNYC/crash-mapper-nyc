@@ -18,9 +18,10 @@ import { discSize, discRing, metersPerPixel, DISC_HEIGHT_PX, DISC_GAP_PX, DISC_S
 
 /** The tallest column in view is at most this many screen pixels (BikeStat's MAX_COLUMN_PX). */
 export const MAX_COLUMN_PX = 300;
-/** The shortest column, in screen pixels, so a one-summons point still shows when the tallest
- * pile in view scales the rest down. */
-export const MIN_COLUMN_PX = DISC_HEIGHT_PX;
+/** The shortest column, in screen pixels, so a one-item point still shows when the tallest
+ * pile in view scales the rest down (injury disks demo, 2026-12-06: one shared scale across every
+ * overlay, so a 1-person pile stands next to an 872-summons column; 2 px was too thin to see). */
+export const MIN_COLUMN_PX = 4;
 /** The dark rim on each 3D disc's top edge: `out` px wider than the disc, `thick` px tall. */
 export const RIM_3D = { out: 1, thick: 0.75 };
 
@@ -76,10 +77,12 @@ export function unitHeight(zoom, maxN, maxPx = MAX_COLUMN_PX) {
  * Tilted piles: features (discs, segments and rims) with base `b` and top `h` in meters, group
  * `g`, total `n`, row `k`, and `rim: 1` on rims; `tops` is each row's label height in meters.
  * @param {{ order: string[], cap?: number, maxPx?: number, rim?: { out: number, thick: number } | null,
- *   sides?: number, dxPx?: number }} o
+ *   sides?: number, dxPx?: number, maxN?: number | null }} o
  */
-export function stackColumns(rows, zoom, { order, cap = STACK_CAP, maxPx = MAX_COLUMN_PX, rim = RIM_3D, sides = DISC_SIDES, dxPx = 0 }) {
-	const maxN = rows.reduce((m, r) => Math.max(m, r.n), 0);
+export function stackColumns(rows, zoom, { order, cap = STACK_CAP, maxPx = MAX_COLUMN_PX, rim = RIM_3D, sides = DISC_SIDES, dxPx = 0, maxN = null }) {
+	// maxN: the tallest pile across every overlay in view (sharedMax), so all overlays share one
+	// height scale; this overlay's own tallest when not given
+	maxN = Math.max(maxN ?? 0, rows.reduce((m, r) => Math.max(m, r.n), 0));
 	const unit = unitHeight(zoom, maxN, maxPx);
 	const { r: radius, step } = discSize(zoom);
 	const scaled = unit < step - 1e-9;
@@ -137,4 +140,15 @@ export function sideOffset(sidePx, side, sidesOn) {
 	const on = [...new Set(sidesOn)].sort((a, b) => a - b);
 	if (on.length < 2) return 0;
 	return (on.indexOf(side) - (on.length - 1) / 2) * 2 * sidePx;
+}
+
+/**
+ * ONE height scale in 3D (Noel, 2026-12-06): summons, injury disks and parking columns all use the
+ * same meters per item, set by the tallest pile in view across every overlay drawn as piles, so
+ * piles can be compared by height. `piles` is each overlay's rows (empty when it is off, or drawn
+ * as grid circles). Returns that tallest count.
+ * @param {Array<Array<{ n: number }>>} piles
+ */
+export function sharedMax(piles) {
+	return piles.reduce((m, rows) => rows.reduce((a, r) => Math.max(a, r.n), m), 0);
 }

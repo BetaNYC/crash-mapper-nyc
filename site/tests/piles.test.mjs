@@ -168,7 +168,58 @@ test('wiring: the summons layer passes its groups; colors come from one place', 
 	const filters = readFileSync('src/lib/Filters.svelte', 'utf8');
 	assert.match(filters, /each SM\.GROUPS as g/);
 	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
-	assert.match(overlay, /'symbol-height-offset': G \? \['coalesce', \['get', 'top'\], 0\]/);
+	// every overlay's 3D label sits on its own column's top (parking too, since the shared scale)
+	assert.match(overlay, /'symbol-height-offset': \['coalesce', \['get', 'top'\], 0\]/);
 	assert.match(overlay, /\['concat', id\('square-'\), \['get', 'g'\]\]/);
 	assert.doesNotMatch(readFileSync('src/lib/piles.js', 'utf8'), /mid-?block/i);
+});
+
+// ---- one shared height scale in 3D (Noel, 2026-12-06)
+const colTop = (fc, k) => Math.max(...fc.features.filter((f) => f.properties.k === k).map((f) => f.properties.h));
+
+test('shared scale: sharedMax is the tallest pile across every overlay; empty overlays count 0', () => {
+	assert.equal(PL.sharedMax([]), 0);
+	assert.equal(PL.sharedMax([[], []]), 0);
+	assert.equal(PL.sharedMax([[{ n: 3 }, { n: 40 }], [], [{ n: 872 }, { n: 1 }]]), 872);
+});
+
+test('shared scale: same meters per item in every overlay, so equal counts stand equally tall', () => {
+	const zoom = 17;
+	const summons = [{ lon: -73.9927, lat: 40.7428, n: 872, g: { car: 872 } }, { lon: -73.993, lat: 40.743, n: 50, g: { car: 50 } }];
+	const injuries = [{ lon: -73.9928, lat: 40.7429, n: 50, g: { ped_i: 50 } }, { lon: -73.9929, lat: 40.7431, n: 1, g: { ped_i: 1 } }];
+	const parking = [{ lon: -73.9926, lat: 40.7427, n: 50, g: { _: 50 } }];
+	const maxN = PL.sharedMax([summons, injuries, parking]);
+	const a = PL.stackColumns(summons, zoom, { order: ['car'], maxN });
+	const b = PL.stackColumns(injuries, zoom, { order: ['ped_i'], maxN });
+	const c = PL.stackColumns(parking, zoom, { order: ['_'], maxN });
+	assert.equal(a.unit, b.unit);
+	assert.equal(a.unit, c.unit);
+	assert.ok(a.scaled && b.scaled && c.scaled, 'every overlay scaled by the 872 pile, not only its own');
+	// 50 summonses, 50 people, 50 reports: one height
+	assert.equal(colTop(a.fc, 1), colTop(b.fc, 0));
+	assert.equal(colTop(a.fc, 1), colTop(c.fc, 0));
+	// alone, the injury overlay would have scaled to its own 50: taller
+	const alone = PL.stackColumns(injuries, zoom, { order: ['ped_i'] });
+	assert.ok(colTop(alone.fc, 0) > colTop(b.fc, 0));
+	// the tallest column is at most MAX_COLUMN_PX
+	const mpp = P.metersPerPixel(zoom);
+	assert.ok(colTop(a.fc, 0) / mpp <= PL.MAX_COLUMN_PX + 0.01);
+});
+
+test('shared scale: a 1-item pile next to an 872-item column still shows (MIN_COLUMN_PX, at least 4 px)', () => {
+	const zoom = 17, mpp = P.metersPerPixel(zoom);
+	const one = [{ lon: -73.9929, lat: 40.7431, n: 1, g: { ped_k: 1 } }];
+	const c = PL.stackColumns(one, zoom, { order: ['ped_k'], maxN: 872 });
+	assert.ok(PL.MIN_COLUMN_PX >= 4);
+	assert.ok(colTop(c.fc, 0) / mpp >= PL.MIN_COLUMN_PX - 0.01);
+	// and its label height sits above that column
+	assert.ok(c.tops[0] > colTop(c.fc, 0));
+});
+
+test('shared scale: wiring: every overlay draws 3D through stackColumns with the shared max', () => {
+	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
+	assert.match(overlay, /PL\.sharedMax\(\[pileRows\(\), \.\.\.dep\.others\(\)\.map\(\(o\) => o\.pileRows\(\)\)\]\)/);
+	assert.match(overlay, /PL\.stackColumns\(rws, zoom, \{[^}]*maxN \}\)/);
+	assert.doesNotMatch(overlay, /P\.stackDiscs\(/, 'parking no longer stops at 12 discs in 3D');
+	assert.match(overlay, /function rescaleOthers\(\)/);
 });

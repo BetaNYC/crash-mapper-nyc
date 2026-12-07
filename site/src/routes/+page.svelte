@@ -283,6 +283,12 @@
 		failText: 'Injuries could not load. Try again later.',
 		groups: { order: IJ.GROUP_ORDER, color: IJ.groupColor, edge: IJ.groupEdge, wide: IJ.isDeath, rowGroups: IJ.rowGroups }
 	}, { ...ovDeps('ij'),
+		// disks on: the crash dots hide (they would sit on the disks); off: they come back
+		onToggle: () => {
+			map.setLayoutProperty('crashes', 'visibility', IJ.crashDotsVisibility(ij.s.on));
+			/** @type {any} */ (window).__crashmapperDots = map.getLayoutProperty('crashes', 'visibility'); // read back, for the browser checks
+			writeHash();
+		},
 		load: async () => { const p = params(); await loadYears(DATA, yearsBetween(p.startDate, p.endDate)); await query(IJ.viewSQL(p.filterType)); },
 		custom: async () => {} // the crashes' own drawn-area table (custom_ids), set by refresh()
 	});
@@ -592,7 +598,9 @@
 						.setLngLat([groups[0].longitude, groups[0].latitude]).setHTML(crashHTML(groups)).addTo(map);
 					return;
 				}
-				if (sm.click(e) || ij.click(e) || pk.click(e)) return;
+				// the nearest pile under the tap, of any layer (side-by-side piles are 9 px apart)
+				const near = OVERLAYS.map((o) => ({ o, d: o.distance(e) })).filter((x) => x.d < Infinity).sort((a, b) => a.d - b.d)[0];
+				if (near && near.o.click(e)) return;
 				crash = null;
 				if (area) setArea(f.geo, '');
 			});
@@ -669,7 +677,7 @@
 					<li class="death"><i class="ijd dead" aria-hidden="true"></i>Killed: dark, red rim</li>
 				</ul>
 				<span>One disk per person. {IJ.POINT_NOTE}</span>{/if}
-			{#if [pk.s.on, ij.s.on, sm.s.on].filter(Boolean).length > 1}<span>Side by side, left to right: {[pk.s.on && 'parking', ij.s.on && 'injuries', sm.s.on && 'summonses'].filter(Boolean).join(', ')}.</span>{/if}
+			{#if [pk.s.on, ij.s.on, sm.s.on].filter(Boolean).length > 1}<span>Side by side, left to right: {[pk.s.on && 'parking', ij.s.on && 'injuries', sm.s.on && 'summonses'].filter(Boolean).join(', ')}. Tilted, all piles share one height scale, so taller means more.</span>{/if}
 			<span><button onclick={() => openModal('help')}>More</button></span>
 		</div>
 	{/if}

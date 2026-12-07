@@ -171,5 +171,5 @@ export function statusLine({ mode, total, shown, firstMonth, lastMonth, startDat
 	if (!total) return `No summonses for these dates, area and vehicle types${part}.`;
 	if (mode === 'grid') return `${n} summonses${part}. Circles add up the summonses nearby; zoom in to see each pile.`;
 	if (mode === 'dense') return `${n} summonses${part}. Too many to pile up here (${shown.toLocaleString('en-US')} points in view), so circles add them up. Zoom in more, or pick fewer months.`;
-	return `${n} summonses${part}. Each square is one summons, colored by vehicle type; a pile stops at ${capNote}, its colors in proportion, with the total above. Tilted, each column is as tall as its count.`;
+	return `${n} summonses${part}. Each square is one summons, colored by vehicle type; a pile stops at ${capNote}, its colors in proportion, with the total above. Tilted, each column is as tall as its count, on one height scale shared with the other layers.`;
 }

@@ -141,8 +141,13 @@ export function statusLine({ mode, total, shown, capNote }) {
 	if (!total) return 'No one injured or killed for these dates, area and person types.';
 	if (mode === 'grid') return `${n} people injured or killed. Circles add them up; zoom in to see each pile.`;
 	if (mode === 'dense') return `${n} people injured or killed. Too many to pile up here (${shown.toLocaleString('en-US')} points in view); zoom in more, or pick fewer months.`;
-	return `${n} people injured or killed. Each disk is one person, colored by person type; deaths are dark with a red rim, on top. A pile stops at ${capNote}, its colors in proportion, with the total above. Tilted, each column is as tall as its count.`;
+	return `${n} people injured or killed. Each disk is one person, colored by person type; deaths are dark with a red rim, on top. A pile stops at ${capNote}, its colors in proportion, with the total above. Tilted, each column is as tall as its count, on one height scale shared with the other layers.`;
 }
+
+/** Disks on, crash dots off (Noel, 2026-12-06): the disks stand at the crash point, so the orange
+ * and red crash circles would sit on them and say the same thing twice. Off again, the dots return.
+ * The value for the crash layer's `visibility`. */
+export const crashDotsVisibility = (disksOn) => (disksOn ? 'none' : 'visible');
 
 /** Every month from "YYYY-MM" to "YYYY-MM", as the engine's meta.months (nothing to download:
  * the crashes are already loaded by the map). */

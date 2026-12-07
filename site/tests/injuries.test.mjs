@@ -107,3 +107,36 @@ test('words: never "midblock"; the honest point note and the source in the card'
 	assert.match(page, /q\.set\('inj', '1'\)/, 'kept in the share link');
 	assert.match(page, /q\.get\('inj'\) === '1'/);
 });
+
+// ---- disks replace the crash dots (Noel, 2026-12-06)
+test('dots: disks on hide the crash circles; disks off bring them back', () => {
+	assert.equal(IJ.crashDotsVisibility(true), 'none');
+	assert.equal(IJ.crashDotsVisibility(false), 'visible');
+});
+
+test('dots: wiring: the disks toggle sets the crash layer from crashDotsVisibility; the stats bar is not touched', () => {
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	assert.match(page, /onToggle: \(\) => \{\s*map\.setLayoutProperty\('crashes', 'visibility', IJ\.crashDotsVisibility\(ij\.s\.on\)\)/);
+	// the disks follow the crash-type buttons: the view is built from the map's own filterType
+	assert.match(page, /IJ\.viewSQL\(p\.filterType\)/);
+	assert.doesNotMatch(page, /StatsBar[^\n]*ij\./, 'the stats bar does not read the disks');
+});
+
+test('switch: "Show as disks" sits in Filter by Crash Type, after the type buttons, and nowhere else', () => {
+	const filters = readFileSync('src/lib/Filters.svelte', 'utf8');
+	const crashType = filters.indexOf('<summary>Filter by Crash Type</summary>');
+	const vehicles = filters.indexOf('<summary>Filter by Vehicle Type Involved</summary>');
+	const sw = filters.indexOf('Show as disks');
+	assert.ok(crashType > 0 && sw > crashType && sw < vehicles);
+	assert.equal(filters.match(/oninjuries/g).length, 3, 'one switch (plus the prop and its default)');
+	assert.doesNotMatch(filters, /<summary>Injuries &amp; Deaths/);
+	assert.match(filters, /class="fbtn pk-switch ij-switch" class:active=\{ij\.on\} role="switch" aria-checked=\{ij\.on\}/);
+	// the section opens on a phone (folded) while the disks are on
+	assert.match(filters, /<details class="acc" open=\{!folded \|\| ij\.on\}>\s*<summary>Filter by Crash Type/);
+});
+
+test('tap: the page opens the nearest pile of any layer, not the first layer it asks', () => {
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	assert.match(page, /OVERLAYS\.map\(\(o\) => \(\{ o, d: o\.distance\(e\) \}\)\)/);
+	assert.doesNotMatch(page, /sm\.click\(e\) \|\| ij\.click\(e\)/);
+});

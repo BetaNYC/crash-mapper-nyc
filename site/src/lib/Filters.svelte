@@ -176,7 +176,7 @@
 		</div>
 	</details>
 
-	<details class="acc" open={!folded}>
+	<details class="acc" open={!folded || ij.on}>
 		<summary>Filter by Crash Type</summary>
 		<div class="body cols">
 			<ul class="list">
@@ -190,6 +190,26 @@
 					<li><button class="fbtn" class:active={f.filterType.injury[t]} onclick={() => toggleType('injury', t)}>{t} injury</button></li>
 				{/each}
 			</ul>
+		</div>
+		<!-- Injury disks demo (Noel, 2026-12-06): the same crashes as these buttons pick, drawn as one disk
+		     per person hurt or killed instead of the crash dots. Lives here, with the buttons it follows. -->
+		<div class="body ij-body">
+			<button class="fbtn pk-switch ij-switch" class:active={ij.on} role="switch" aria-checked={ij.on} onclick={oninjuries}>
+				<span class="knob" aria-hidden="true"></span>Show as disks
+			</button>
+			{#if ij.on}
+				<p class="msg small pk-line" aria-live="polite">{ij.busy ? 'Loading crashes…' : ij.line}</p>
+				<div class="pk-legend" aria-label="Disk legend">
+					<span>One disk per person injured or killed, piled at the crash point, in place of the crash dots, colored by person type:</span>
+					<ul class="sm-groups">
+						{#each IJ.TYPES as t}<li><i class="ijchip" style:background={t.color} aria-hidden="true"></i><i class="ijchip dead" style:background={t.dark} aria-hidden="true"></i>{t.label}: injured, killed</li>{/each}
+					</ul>
+					<span>Killed: a darker disk with a red rim, on top of the pile.</span>
+				</div>
+				<p class="msg small">The buttons above pick the people (Unknown counts when all three types of a harm are on), with the same dates, area and vehicles as the dots.</p>
+				<p class="msg small">{IJ.POINT_NOTE}</p>
+				<p class="msg small">Source: NYPD, <a href={IJ.SOURCE.url}>{IJ.SOURCE.name}</a> ({IJ.SOURCE.id}), via NYC Open Data. Modified by BetaNYC: people counted per crash point.</p>
+			{/if}
 		</div>
 	</details>
 
@@ -272,29 +292,6 @@
 					<p class="msg small">{SM.POINT_NOTE} {SM.RECORD_NOTE} NYC Traffic Rules are "NYC" through 2024 and "NYCTRR" from 2024; shown as one law.</p>
 					<p class="msg small">Source: NYPD, {#each sm.meta.sources as src, i}{i ? ' and ' : ''}<a href={src.url}>{src.name}</a> ({src.id}){/each}, via NYC Open Data, {monthName(sm.meta.first_month)} through {monthName(sm.meta.last_month)}. Modified by BetaNYC: counted per point, vehicle type and code, no license plates, points joined within about 3 meters, placed in the map's areas.</p>
 				{/if}
-			{/if}
-		</div>
-	</details>
-
-	<!-- Injury disks demo (2026-12-06): one disk per person hurt or killed, beside the summons pile. -->
-	<details class="acc" open={!folded || ij.on}>
-		<summary>Injuries &amp; Deaths (Disks)</summary>
-		<div class="body">
-			<button class="fbtn pk-switch ij-switch" class:active={ij.on} role="switch" aria-checked={ij.on} onclick={oninjuries}>
-				<span class="knob" aria-hidden="true"></span>Injuries &amp; deaths (disks)
-			</button>
-			{#if ij.on}
-				<p class="msg small pk-line" aria-live="polite">{ij.busy ? 'Loading crashes…' : ij.line}</p>
-				<div class="pk-legend" aria-label="Legend">
-					<span>One disk per person injured or killed, piled at the crash point, colored by person type:</span>
-					<ul class="sm-groups">
-						{#each IJ.TYPES as t}<li><i class="ijchip" style:background={t.color} aria-hidden="true"></i><i class="ijchip dead" style:background={t.dark} aria-hidden="true"></i>{t.label}: injured, killed</li>{/each}
-					</ul>
-					<span>Killed: a darker disk with a red rim, on top of the pile.</span>
-				</div>
-				<p class="msg small">Uses the person-type buttons above (Unknown counts when all three types of a harm are on), and the same dates, area and vehicles as the crash dots.</p>
-				<p class="msg small">{IJ.POINT_NOTE}</p>
-				<p class="msg small">Source: NYPD, <a href={IJ.SOURCE.url}>{IJ.SOURCE.name}</a> ({IJ.SOURCE.id}), via NYC Open Data. Modified by BetaNYC: people counted per crash point.</p>
 			{/if}
 		</div>
 	</details>
@@ -387,6 +384,7 @@
 	.pk-legend .ring.sm { background: rgba(16, 91, 99, .45); border-color: #062c30; }
 	.sm-switch.active .knob { background: #105b63 !important; }
 	.ij-switch.active .knob { background: #5b2a6e !important; }
+	.ij-body { padding-top: 0; }
 	.ijchip { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px #1b1b1b; }
 	.ijchip.dead { box-shadow: 0 0 0 1.5px #c8281a; margin-left: 2px; }
 	.type-list .n { color: #555; font-size: 11px; }

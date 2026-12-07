@@ -86,6 +86,12 @@ export function areaWhere(geo, identifier) {
 	return col ? `AND CAST(${col} AS VARCHAR) = ${q(identifier)}` : '';
 }
 
+/** The crash map's whole WHERE (dates, person types, vehicles, area). Exported for the injury
+ * disks demo (injuries.js), which piles the people of exactly the crashes the dots show. */
+export function crashWhere(p) {
+	return where(p);
+}
+
 function where(p) {
 	// Custom Area: lib/custom.js has put the ids of the crashes inside the drawn polygon in custom_ids.
 	const area = p.geo === 'custom' ? (p.lngLats?.length ? 'AND cartodb_id IN (SELECT cartodb_id FROM custom_ids)' : '')

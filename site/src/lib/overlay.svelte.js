@@ -18,6 +18,7 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
  * two piles sit 2 px apart. */
 export const SIDE_PX = 4.5;
 
+
 /** A square chip image for a symbol layer: `fill` with a 1.5 px `edge`, `px` CSS pixels wide. */
 function squareImage(fill, edge, px = 7, ratio = 2) {
 	const n = Math.round(px * ratio);
@@ -38,7 +39,8 @@ function squareImage(fill, edge, px = 7, ratio = 2) {
  *   pointsSQL: (where: string, box: number[][]) => string, line: (o: any) => string,
  *   popup: (r: any) => string, stats: string, failText: string,
  *   groups?: { order: string[], color: (g: string) => string, rowGroups: (r: any) => Record<string, number> } }} cfg
- * `groups` (the summons layer): chips colored by group, and tilted columns as tall as their count (piles.js).
+ * `groups` (the summons layer): chips colored by group. Tilted, every overlay's columns are as tall as
+ * their count, on ONE height scale shared by every overlay on (piles.js sharedMax, 2026-12-06).
  * @param {{ map: () => maplibregl.Map, params: () => any, data: string, ready: () => boolean,
  *   onMap: () => boolean, phone: () => boolean, query: (sql: string) => Promise<any[]>,
  *   load: (dataDir: string, table: string, folder: string, months: string[]) => Promise<any>,
@@ -51,7 +53,7 @@ export function createOverlay(cfg, dep) {
 	const STACKS = Array.from({ length: P.STACK_CAP }, (_, i) => id(`stack-${i}`));
 	const THREE_D = [id('discs'), id('col-label')];
 	const LAYERS = [id('circles'), id('circles-label'), ...STACKS, id('stack-label'), ...THREE_D];
-	let mode = 'grid', seq = 0, view = 'flat', discZoom = -1, dx = 0;
+	let mode = 'grid', seq = 0, view = 'flat', discZoom = -1, dx = 0, usedMax = -1;
 	let last = { key: '', zb: -1, box: /** @type {number[][] | null} */ (null), mode: '' };
 	let cache = { key: '', total: 0, gridMax: /** @type {Record<number, number>} */ ({}) };
 	let rows = /** @type {any[]} */ ([]);
@@ -70,20 +72,35 @@ export function createOverlay(cfg, dep) {
 				'text-allow-overlap': false },
 			paint: { 'text-color': '#fff', 'text-halo-color': cfg.circleEdge, 'text-halo-width': 1.4 } });
 		const G = cfg.groups;
+		// every group the layer may ever pile (the injury disks switch between crash and people groups)
+		const ALL = G ? (G.all ?? G.order) : [];
 		if (cfg.shape === 'square') {
-			if (G) for (const g of G.order) map.addImage(id(`square-${g}`), squareImage(G.color(g), cfg.edge), { pixelRatio: 2 });
+			if (G) for (const g of ALL) map.addImage(id(`square-${g}`), squareImage(G.color(g), cfg.edge), { pixelRatio: 2 });
 			else map.addImage(id('square'), squareImage(cfg.color, cfg.edge), { pixelRatio: 2 });
 		}
+		// 'disk': round chips drawn as images, so a rim can be dashed (piles.js diskImage; MapLibre's
+		// circle stroke cannot). Drawn at 4 device px per CSS px, sharp on a 3x phone screen.
+		if (cfg.shape === 'disk') for (const g of ALL) {
+			const st = G.chip(g);
+			map.addImage(id(`square-${g}`), PL.diskImage(st.fill, st.edge, { r: st.r, edgePx: st.edgePx, dashes: st.dashes, ratio: 4 }), { pixelRatio: 4 });
+		}
 		const icon = G ? ['concat', id('square-'), ['get', 'g']] : id('square');
+		const iconChips = cfg.shape !== 'circle';
 		/** @type {any} */
-		const discColor = G ? ['case', ['has', 'rim'], cfg.edge, ['match', ['get', 'g'], ...G.order.flatMap((g) => [g, G.color(g)]), cfg.disc]] : cfg.disc;
-		STACKS.forEach((lid, i) => map.addLayer(cfg.shape === 'square'
+		const byGroup = (fn, other) => ['match', ['get', 'g'], ...ALL.flatMap((g) => [g, fn(g)]), other];
+		// a group's own rim color (the injury disks: deaths get a red rim), or one rim for every group
+		const rimColor = G?.edge ? byGroup(G.edge, cfg.edge) : cfg.edge;
+		/** @type {any} */
+		const discColor = G ? ['case', ['has', 'rim'], rimColor, byGroup(G.color, cfg.disc)] : ['case', ['has', 'rim'], cfg.circleEdge, cfg.disc];
+		STACKS.forEach((lid, i) => map.addLayer(iconChips
 			? { id: lid, type: 'symbol', source: id('chips'), filter: ['==', ['get', 'i'], i],
 				layout: { visibility: 'none', 'icon-image': /** @type {any} */ (icon), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
 				paint: { 'icon-translate': [0, -i * P.STACK_STEP_PX], 'icon-translate-anchor': 'viewport' } }
 			: { id: lid, type: 'circle', source: id('chips'), filter: ['==', ['get', 'i'], i], layout: { visibility: 'none' },
-				paint: { 'circle-radius': P.CHIP_RADIUS, 'circle-color': cfg.color, 'circle-stroke-color': cfg.edge,
-					'circle-stroke-width': 0.75, 'circle-translate': [0, -i * P.STACK_STEP_PX], 'circle-translate-anchor': 'viewport' } }, before));
+				paint: { 'circle-radius': P.CHIP_RADIUS, 'circle-color': G ? /** @type {any} */ (byGroup(G.color, cfg.color)) : cfg.color,
+					'circle-stroke-color': /** @type {any} */ (rimColor),
+					'circle-stroke-width': 0.75,
+					'circle-translate': [0, -i * P.STACK_STEP_PX], 'circle-translate-anchor': 'viewport' } }, before));
 		map.addLayer({ id: id('stack-label'), type: 'symbol', source: id('points'), filter: ['>', ['get', 'n'], P.STACK_CAP],
 			layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
 				'text-allow-overlap': true, 'text-ignore-placement': true },
@@ -94,7 +111,7 @@ export function createOverlay(cfg, dep) {
 				'fill-extrusion-opacity': 1 } }, before);
 		map.addLayer({ id: id('col-label'), type: 'symbol', source: id('points'), filter: ['>', ['get', 'n'], P.STACK_CAP],
 			layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
-				'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-height-offset': G ? ['coalesce', ['get', 'top'], 0] : P.columnTop(16) },
+				'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-height-offset': ['coalesce', ['get', 'top'], 0] },
 			paint: { 'text-color': cfg.circleEdge, 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
 		for (const l of [id('circles'), ...STACKS, id('discs')]) {
 			map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
@@ -110,13 +127,14 @@ export function createOverlay(cfg, dep) {
 	/** Move the piles sideways when another overlay is on, back to the middle when alone. */
 	function placeSide() {
 		const map = dep.map();
-		const want = dep.others().some((o) => o.s.on) ? cfg.side * SIDE_PX : 0;
+		const want = PL.sideOffset(SIDE_PX, cfg.side, [cfg.side, ...dep.others().filter((o) => o.s.on).map((o) => o.cfg.side)]);
 		if (want === dx) return false;
 		dx = want;
 		map.setPaintProperty(id('circles'), 'circle-translate', [dx * 2, 0]);
 		map.setPaintProperty(id('circles-label'), 'text-translate', [dx * 2, 0]);
-		STACKS.forEach((lid, i) => map.setPaintProperty(lid, cfg.shape === 'square' ? 'icon-translate' : 'circle-translate', [dx, -i * P.STACK_STEP_PX]));
+		STACKS.forEach((lid, i) => map.setPaintProperty(lid, cfg.shape !== 'circle' ? 'icon-translate' : 'circle-translate', [dx, -i * P.STACK_STEP_PX]));
 		map.setPaintProperty(id('stack-label'), 'text-translate', [dx * 3, -(P.STACK_CAP * P.STACK_STEP_PX + 8)]);
+		map.setPaintProperty(id('col-label'), 'text-translate', [dx * 3, 0]);
 		return true;
 	}
 
@@ -127,13 +145,14 @@ export function createOverlay(cfg, dep) {
 		dep.onCard(null);
 		if (s.on) {
 			if (!s.meta) {
-				try { s.meta = await (await fetch(`${dep.data}${cfg.folder}/meta.json`)).json(); }
+				try { s.meta = cfg.meta ? cfg.meta() : await (await fetch(`${dep.data}${cfg.folder}/meta.json`)).json(); }
 				catch { s.line = cfg.failText; return; }
 			}
 			placeSide();
 			refresh(true);
 		}
 		for (const o of dep.others()) if (o.s.on && o.placeSide()) o.refresh(true);
+		rescaleOthers();
 		dep.onToggle();
 	}
 
@@ -205,14 +224,15 @@ export function createOverlay(cfg, dep) {
 		if (my !== seq) return;
 		stats.query_ms = Math.round(performance.now() - t1);
 		const t2 = performance.now();
+		mode = m; // before drawStacks: the shared 3D scale counts this overlay's piles only in 'stacks'
 		if (m === 'stacks') {
 			set('points', fc); set('circles', EMPTY);
 			drawn = drawStacks();
 		} else {
 			set('circles', fc); set('chips', EMPTY); set('discs', EMPTY); set('points', EMPTY);
 		}
-		mode = m;
 		show();
+		rescaleOthers();
 		last = { key, zb, box, mode: m };
 		map.once('idle', () => { stats.draw_ms = Math.round(performance.now() - t2); });
 		Object.assign(stats, { box: box.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)), where, mode: m, view, drawn, total: cache.total, zoom: Math.round(zoom * 100) / 100, pitch: Math.round(map.getPitch()), side: dx });
@@ -235,34 +255,48 @@ export function createOverlay(cfg, dep) {
 		const G = cfg.groups;
 		// for checking what is drawn against the data (window[cfg.stats]): piles, summonses, flat chips due
 		Object.assign(stats, { piles: rows.length, summed: rows.reduce((a, r) => a + r.n, 0), chips_due: rows.reduce((a, r) => a + Math.min(r.n, P.STACK_CAP), 0) });
-		if (G && view === '3d') {
+		if (view === '3d') {
 			const zoom = map.getZoom();
 			// the tallest column in view: BikeStat's 300 px, less on a short (phone) map
-			const maxPx = Math.min(PL.MAX_COLUMN_PX, Math.round(map.getCanvas().clientHeight * 0.4));
-			const c = PL.stackColumns(rows, zoom, { order: G.order, maxPx, sides: cfg.shape === 'square' ? 4 : P.DISC_SIDES, dxPx: dx * 1.6 });
+			// the map you can see: on a phone the header and stats bar sit over the canvas, and a
+			// sideways phone's column label went under the header (2026-12-06), so measure past them
+			const maxPx = Math.min(PL.MAX_COLUMN_PX, Math.round((dep.visibleHeight?.() ?? map.getCanvas().clientHeight) * 0.4));
+			// ONE height scale for every overlay on (Noel, 2026-12-06): the tallest pile across all of
+			// them sets the meters per item. Parking has no groups: one group, '_', its whole count.
+			const maxN = sharedMax();
+			const order = G ? G.order : ['_'];
+			const rws = G ? rows : rows.map((r) => ({ ...r, g: { _: r.n } }));
+			const c = PL.stackColumns(rws, zoom, { order, maxPx, sides: cfg.shape === 'square' ? 4 : P.DISC_SIDES, dxPx: dx * 1.6, maxN, dash: G?.dash ?? 0 });
 			set('discs', c.fc); set('chips', EMPTY); set('points', PL.labelFeatures(rows, c.tops));
-			Object.assign(stats, { scaled: c.scaled, unit_px: Math.round((c.unit / P.metersPerPixel(zoom)) * 100) / 100 });
+			Object.assign(stats, { rims: c.fc.features.filter((f) => f.properties.rim).length, dashed: G?.dash ?? 0, scaled: c.scaled, shared_max: maxN, unit_px: Math.round((c.unit / P.metersPerPixel(zoom)) * 100) / 100 });
 			discZoom = zoom;
+			usedMax = maxN;
 			return c.fc.features.length;
 		}
+		usedMax = -1;
 		if (G) {
 			const chips = PL.stackChips(rows, G.order);
 			set('chips', chips); set('discs', EMPTY); set('points', PL.labelFeatures(rows));
 			discZoom = -1;
 			return chips.features.length;
 		}
-		if (view === '3d') {
-			const zoom = map.getZoom();
-			const discs = P.stackDiscs(rows, zoom, P.STACK_CAP, { dxPx: dx * 1.6, sides: cfg.shape === 'square' ? 4 : P.DISC_SIDES });
-			set('discs', discs); set('chips', EMPTY);
-			map.setLayoutProperty(id('col-label'), 'symbol-height-offset', P.columnTop(zoom));
-			discZoom = zoom;
-			return discs.features.length;
-		}
 		const chips = P.stackChips(rows);
 		set('chips', chips); set('discs', EMPTY);
 		discZoom = -1;
 		return chips.features.length;
+	}
+
+	/** This overlay's piles, for the shared 3D height scale: none while off or drawn as circles. */
+	const pileRows = () => (s.on && mode === 'stacks' ? rows : []);
+	/** The tallest pile across this overlay and every other one on (piles.js sharedMax). */
+	const sharedMax = () => PL.sharedMax([pileRows(), ...dep.others().map((o) => o.pileRows())]);
+	/** Another overlay's piles changed: redraw these 3D columns if the shared scale moved. No query. */
+	function rescale() {
+		if (!s.on || mode !== 'stacks' || view !== '3d' || sharedMax() === usedMax) return;
+		stats.drawn = drawStacks();
+	}
+	function rescaleOthers() {
+		for (const o of dep.others()) o.rescale();
 	}
 
 	/** The map tilted or zoomed: stand the chips up, lay them down, or resize the discs. No query. */
@@ -278,14 +312,31 @@ export function createOverlay(cfg, dep) {
 		show();
 	}
 
-	/** A tap: a circle zooms in, a pile opens its card. Returns true if it hit this layer. */
-	function click(e) {
-		if (!s.on) return false;
-		const map = dep.map();
+	/** The feature of this layer under a tap, if any (a phone's finger gets a wider box). */
+	function hitAt(e) {
+		if (!s.on) return null;
 		const pad = dep.phone() ? 12 : 4;
 		const box = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];
 		const layers = mode !== 'stacks' ? [id('circles')] : view === '3d' ? [id('discs')] : STACKS;
-		const hit = map.queryRenderedFeatures(/** @type {any} */ (box), { layers })[0];
+		return dep.map().queryRenderedFeatures(/** @type {any} */ (box), { layers })[0] ?? null;
+	}
+
+	/** How far (screen px, sideways) a tap is from the middle of this layer's pile under it, or
+	 * Infinity. Side-by-side piles are 9 px apart, inside a finger's box, so the page opens the
+	 * nearest one rather than whichever layer it asks first (injury disks demo, 2026-12-06). */
+	function distance(e) {
+		const hit = hitAt(e);
+		if (!hit) return Infinity;
+		const r = mode === 'stacks' ? rows[hit.properties.k] : null;
+		const [lon, lat] = r ? [r.lon, r.lat] : /** @type {any} */ (hit.geometry).coordinates;
+		const x = dep.map().project([lon, lat]).x + (mode !== 'stacks' ? dx * 2 : view === '3d' ? dx * 1.6 : dx);
+		return Math.abs(x - e.point.x);
+	}
+
+	/** A tap: a circle zooms in, a pile opens its card. Returns true if it hit this layer. */
+	function click(e) {
+		const map = dep.map();
+		const hit = hitAt(e);
 		if (!hit) return false;
 		if (mode !== 'stacks') {
 			const [lon, lat] = /** @type {any} */ (hit.geometry).coordinates;
@@ -299,5 +350,5 @@ export function createOverlay(cfg, dep) {
 		return true;
 	}
 
-	return { s, cfg, addLayers, toggle, setType, refresh, click, placeSide, layers: LAYERS };
+	return { s, cfg, addLayers, toggle, setType, refresh, click, distance, placeSide, pileRows, rescale, layers: LAYERS };
 }

@@ -11,6 +11,7 @@
 	import { ixWords } from './ixlist.js';
 	import { ix } from './ixstate.svelte.js';
 	import * as SM from './summons.js';
+	import * as IJ from './injuries.js';
 	import * as ST from './stations.js';
 
 	const AREAS = [
@@ -34,12 +35,14 @@
 	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void,
 	 *   onfly?: (r: any) => void, sm?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
 	 *   onsummons?: () => void, onsummonstype?: (t: any) => void, sh?: { on: boolean, line: string },
-	 *   onstations?: () => void }} */
+	 *   onstations?: () => void, ij?: { on: boolean, line: string, busy: boolean }, oninjuries?: () => void,
+	 *   ijCount?: 'crashes' | 'people', onijcount?: (c: string) => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
 		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
 		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onfly,
 		sm = { on: false, meta: null, off: [], line: '', busy: false }, onsummons = () => {}, onsummonstype = () => {},
-		sh = { on: false, line: '' }, onstations = () => {} } = $props();
+		sh = { on: false, line: '' }, onstations = () => {}, ij = { on: false, line: '', busy: false }, oninjuries = () => {},
+		ijCount = 'crashes', onijcount = (_c) => {} } = $props();
 	const fmt = (v) => (v ?? 0).toLocaleString('en-US');
 	const monthName = (m) => (m ? `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : '');
 	let board = $derived(f.geo === 'community_board' ? boardId(f.identifier) : '');
@@ -175,7 +178,7 @@
 		</div>
 	</details>
 
-	<details class="acc" open={!folded}>
+	<details class="acc" open={!folded || ij.on}>
 		<summary>Filter by Crash Type</summary>
 		<div class="body cols">
 			<ul class="list">
@@ -189,6 +192,41 @@
 					<li><button class="fbtn" class:active={f.filterType.injury[t]} onclick={() => toggleType('injury', t)}>{t} injury</button></li>
 				{/each}
 			</ul>
+		</div>
+		<!-- Injury disks demo (Noel, 2026-12-06): the same crashes as these buttons pick, drawn as one disk
+		     per person hurt or killed instead of the crash dots. Lives here, with the buttons it follows. -->
+		<div class="body ij-body">
+			<button class="fbtn pk-switch ij-switch" class:active={ij.on} role="switch" aria-checked={ij.on} onclick={oninjuries}>
+				<span class="knob" aria-hidden="true"></span>Show as disks
+			</button>
+			{#if ij.on}
+				<div class="ij-count" role="radiogroup" aria-label="One disk per">
+					<span>Count:</span>
+					<button class="fbtn" role="radio" aria-checked={ijCount === 'crashes'} class:active={ijCount === 'crashes'} onclick={() => onijcount('crashes')}>crashes</button>
+					<button class="fbtn" role="radio" aria-checked={ijCount === 'people'} class:active={ijCount === 'people'} onclick={() => onijcount('people')}>people hurt</button>
+				</div>
+				<p class="msg small pk-line" aria-live="polite">{ij.busy ? 'Loading crashes…' : ij.line}</p>
+				{#if ijCount === 'crashes'}
+				<div class="pk-legend" aria-label="Disk legend">
+					<span>One disk per crash, piled at the crash point, in place of the crash dots, all one size, in the dots' colors, with a dashed black rim:</span>
+					<ul class="sm-groups">
+						{#each [...IJ.CRASH_GROUPS].reverse() as g}<li><i class="ijchip cd" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
+					</ul>
+				</div>
+				<p class="msg small">The buttons above pick the crashes, with the same dates, area and vehicles as the dots.</p>
+				{:else}
+				<div class="pk-legend" aria-label="Disk legend">
+					<span>One disk per person injured or killed, piled at the crash point, in place of the crash dots, colored by person type:</span>
+					<ul class="sm-groups">
+						{#each IJ.TYPES as t}<li><i class="ijchip" style:background={t.color} aria-hidden="true"></i><i class="ijchip dead" style:background={t.dark} aria-hidden="true"></i>{t.label}: injured, killed</li>{/each}
+					</ul>
+					<span>Killed: a darker disk with a red rim, on top of the pile.</span>
+				</div>
+				<p class="msg small">The buttons above pick the people (Unknown counts when all three types of a harm are on), with the same dates, area and vehicles as the dots.</p>
+				{/if}
+				<p class="msg small">{IJ.POINT_NOTE}</p>
+				<p class="msg small">Source: NYPD, <a href={IJ.SOURCE.url}>{IJ.SOURCE.name}</a> ({IJ.SOURCE.id}), via NYC Open Data. Modified by BetaNYC: people counted per crash point.</p>
+			{/if}
 		</div>
 	</details>
 
@@ -362,6 +400,13 @@
 	.pk-legend .smchip.up { margin-left: -6px; transform: translateY(-3px); }
 	.pk-legend .ring.sm { background: rgba(16, 91, 99, .45); border-color: #062c30; }
 	.sm-switch.active .knob { background: #105b63 !important; }
+	.ij-switch.active .knob { background: #5b2a6e !important; }
+	.ij-body { padding-top: 0; }
+	.ij-count { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: 12px; }
+	.ij-count .fbtn { padding: 2px 8px; font-size: 12px; }
+	.ijchip.cd { box-shadow: none !important; border: 1.5px dashed #000; box-sizing: border-box; width: 10px; height: 10px; }
+	.ijchip { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px #1b1b1b; }
+	.ijchip.dead { box-shadow: 0 0 0 1.5px #c8281a; margin-left: 2px; }
 	.type-list .n { color: #555; font-size: 11px; }
 	.pk-legend .ring { width: 14px; height: 14px; border-radius: 50%; background: rgba(35, 89, 168, .45); border: 1px solid #163a70; background-clip: padding-box; box-shadow: 0 0 0 1px #fff; }
 	details.types { margin: 0 10px 6px 0; }

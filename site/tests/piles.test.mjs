@@ -168,7 +168,118 @@ test('wiring: the summons layer passes its groups; colors come from one place', 
 	const filters = readFileSync('src/lib/Filters.svelte', 'utf8');
 	assert.match(filters, /each SM\.GROUPS as g/);
 	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
-	assert.match(overlay, /'symbol-height-offset': G \? \['coalesce', \['get', 'top'\], 0\]/);
+	// every overlay's 3D label sits on its own column's top (parking too, since the shared scale)
+	assert.match(overlay, /'symbol-height-offset': \['coalesce', \['get', 'top'\], 0\]/);
 	assert.match(overlay, /\['concat', id\('square-'\), \['get', 'g'\]\]/);
 	assert.doesNotMatch(readFileSync('src/lib/piles.js', 'utf8'), /mid-?block/i);
+});
+
+// ---- one shared height scale in 3D (Noel, 2026-12-06)
+const colTop = (fc, k) => Math.max(...fc.features.filter((f) => f.properties.k === k).map((f) => f.properties.h));
+
+test('shared scale: sharedMax is the tallest pile across every overlay; empty overlays count 0', () => {
+	assert.equal(PL.sharedMax([]), 0);
+	assert.equal(PL.sharedMax([[], []]), 0);
+	assert.equal(PL.sharedMax([[{ n: 3 }, { n: 40 }], [], [{ n: 872 }, { n: 1 }]]), 872);
+});
+
+test('shared scale: same meters per item in every overlay, so equal counts stand equally tall', () => {
+	const zoom = 17;
+	const summons = [{ lon: -73.9927, lat: 40.7428, n: 872, g: { car: 872 } }, { lon: -73.993, lat: 40.743, n: 50, g: { car: 50 } }];
+	const injuries = [{ lon: -73.9928, lat: 40.7429, n: 50, g: { ped_i: 50 } }, { lon: -73.9929, lat: 40.7431, n: 1, g: { ped_i: 1 } }];
+	const parking = [{ lon: -73.9926, lat: 40.7427, n: 50, g: { _: 50 } }];
+	const maxN = PL.sharedMax([summons, injuries, parking]);
+	const a = PL.stackColumns(summons, zoom, { order: ['car'], maxN });
+	const b = PL.stackColumns(injuries, zoom, { order: ['ped_i'], maxN });
+	const c = PL.stackColumns(parking, zoom, { order: ['_'], maxN });
+	assert.equal(a.unit, b.unit);
+	assert.equal(a.unit, c.unit);
+	assert.ok(a.scaled && b.scaled && c.scaled, 'every overlay scaled by the 872 pile, not only its own');
+	// 50 summonses, 50 people, 50 reports: one height
+	assert.equal(colTop(a.fc, 1), colTop(b.fc, 0));
+	assert.equal(colTop(a.fc, 1), colTop(c.fc, 0));
+	// alone, the injury overlay would have scaled to its own 50: taller
+	const alone = PL.stackColumns(injuries, zoom, { order: ['ped_i'] });
+	assert.ok(colTop(alone.fc, 0) > colTop(b.fc, 0));
+	// the tallest column is at most MAX_COLUMN_PX
+	const mpp = P.metersPerPixel(zoom);
+	assert.ok(colTop(a.fc, 0) / mpp <= PL.MAX_COLUMN_PX + 0.01);
+});
+
+test('shared scale: a 1-item pile next to an 872-item column still shows (MIN_COLUMN_PX, at least 4 px)', () => {
+	const zoom = 17, mpp = P.metersPerPixel(zoom);
+	const one = [{ lon: -73.9929, lat: 40.7431, n: 1, g: { ped_k: 1 } }];
+	const c = PL.stackColumns(one, zoom, { order: ['ped_k'], maxN: 872 });
+	assert.ok(PL.MIN_COLUMN_PX >= 4);
+	assert.ok(colTop(c.fc, 0) / mpp >= PL.MIN_COLUMN_PX - 0.01);
+	// and its label height sits above that column
+	assert.ok(c.tops[0] > colTop(c.fc, 0));
+});
+
+test('shared scale: wiring: every overlay draws 3D through stackColumns with the shared max', () => {
+	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
+	assert.match(overlay, /PL\.sharedMax\(\[pileRows\(\), \.\.\.dep\.others\(\)\.map\(\(o\) => o\.pileRows\(\)\)\]\)/);
+	assert.match(overlay, /PL\.stackColumns\(rws, zoom, \{[^}]*maxN, dash: G\?\.dash \?\? 0 \}\)/);
+	assert.doesNotMatch(overlay, /P\.stackDiscs\(/, 'parking no longer stops at 12 discs in 3D');
+	assert.match(overlay, /function rescaleOthers\(\)/);
+});
+
+// ---- dashed rims (crash disks, 2026-12-06)
+test('dashes: isDash alternates dash and gap around the ring, starting at the top', () => {
+	assert.equal(PL.isDash(0, 0), true, 'no dashes: a solid rim');
+	const n = PL.DASHES, parts = 2 * n;
+	let on = 0;
+	for (let j = 0; j < parts; j++) {
+		const a = -Math.PI / 2 + ((j + 0.5) / parts) * 2 * Math.PI;
+		assert.equal(PL.isDash(a, n), j % 2 === 0, `part ${j}`);
+		on += PL.isDash(a, n);
+	}
+	assert.equal(on, n);
+});
+
+test('dashes: diskImage paints a dashed black rim around a solid fill', () => {
+	const img = PL.diskImage('#fd8d3c', '#000000', { r: 3.5, edgePx: 1.25, dashes: PL.DASHES, ratio: 4 });
+	assert.equal(img.width, img.height);
+	assert.equal(img.data.length, img.width * img.height * 4);
+	const c = img.width / 2;
+	const px = (x, y) => Array.from(img.data.slice((Math.floor(y) * img.width + Math.floor(x)) * 4, (Math.floor(y) * img.width + Math.floor(x)) * 4 + 4));
+	assert.deepEqual(px(c, c), [0xfd, 0x8d, 0x3c, 255], 'the middle is the fill');
+	assert.equal(px(0, 0)[3], 0, 'corners are see-through');
+	// walk the rim: black and fill alternate, DASHES times each
+	const rr = (3.5 + 0.625) * 4;
+	const seq = [];
+	for (let k = 0; k < 360; k++) {
+		const a = (k / 360) * 2 * Math.PI;
+		const [r, g, b] = px(c + rr * Math.cos(a), c + rr * Math.sin(a));
+		const dark = r + g + b < 120;
+		if (seq.at(-1) !== dark) seq.push(dark);
+	}
+	if (seq[0] === seq.at(-1)) seq.pop();
+	assert.equal(seq.length, 2 * PL.DASHES, 'dash, gap, dash, gap...');
+	// solid: every rim pixel dark
+	const solid = PL.diskImage('#fd8d3c', '#000000', { r: 3.5, edgePx: 1.25, dashes: 0, ratio: 4 });
+	const sp = (x, y) => solid.data.slice((Math.floor(y) * solid.width + Math.floor(x)) * 4, (Math.floor(y) * solid.width + Math.floor(x)) * 4 + 3).reduce((a, b) => a + b, 0);
+	for (let k = 0; k < 36; k++) { const a = (k / 36) * 2 * Math.PI; assert.ok(sp(c + rr * Math.cos(a), c + rr * Math.sin(a)) < 120); }
+});
+
+test('dashes: 3D rim is ONE MultiPolygon per disc, DASHES pieces between the radii, closed', () => {
+	const lon = -73.9927, lat = 40.7429, rIn = 5, rOut = 6.5;
+	const mp = PL.dashRing(lon, lat, rIn, rOut, PL.DASHES);
+	assert.equal(mp.length, PL.DASHES);
+	const m = (p) => Math.hypot((p[0] - lon) * 111320 * Math.cos((lat * Math.PI) / 180), (p[1] - lat) * 111320);
+	for (const [ring] of mp) {
+		assert.deepEqual(ring[0], ring.at(-1), 'closed');
+		for (const p of ring.slice(0, -1)) { const d = m(p); assert.ok(Math.abs(d - rIn) < 1e-6 || Math.abs(d - rOut) < 1e-6); }
+	}
+	// in stackColumns: same feature count as solid rims, rims dashed
+	const rows = [{ lon, lat, n: 3, g: { c_none: 1, c_inj: 1, c_fat: 1 } }];
+	const solid = PL.stackColumns(rows, 17, { order: ['c_none', 'c_inj', 'c_fat'] });
+	const dashed = PL.stackColumns(rows, 17, { order: ['c_none', 'c_inj', 'c_fat'], dash: PL.DASHES });
+	assert.equal(dashed.fc.features.length, solid.fc.features.length);
+	const rims = dashed.fc.features.filter((f) => f.properties.rim);
+	assert.equal(rims.length, 3);
+	assert.ok(rims.every((f) => f.geometry.type === 'MultiPolygon' && f.geometry.coordinates.length === PL.DASHES));
+	// the rim covers the disc's thickness, tops level with the disc
+	const discs = dashed.fc.features.filter((f) => !f.properties.rim);
+	rims.forEach((r, i) => assert.equal(r.properties.h, discs[i].properties.h));
 });

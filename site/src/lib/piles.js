@@ -18,9 +18,10 @@ import { discSize, discRing, metersPerPixel, DISC_HEIGHT_PX, DISC_GAP_PX, DISC_S
 
 /** The tallest column in view is at most this many screen pixels (BikeStat's MAX_COLUMN_PX). */
 export const MAX_COLUMN_PX = 300;
-/** The shortest column, in screen pixels, so a one-summons point still shows when the tallest
- * pile in view scales the rest down. */
-export const MIN_COLUMN_PX = DISC_HEIGHT_PX;
+/** The shortest column, in screen pixels, so a one-item point still shows when the tallest
+ * pile in view scales the rest down (injury disks demo, 2026-12-06: one shared scale across every
+ * overlay, so a 1-person pile stands next to an 872-summons column; 2 px was too thin to see). */
+export const MIN_COLUMN_PX = 4;
 /** The dark rim on each 3D disc's top edge: `out` px wider than the disc, `thick` px tall. */
 export const RIM_3D = { out: 1, thick: 0.75 };
 
@@ -76,10 +77,14 @@ export function unitHeight(zoom, maxN, maxPx = MAX_COLUMN_PX) {
  * Tilted piles: features (discs, segments and rims) with base `b` and top `h` in meters, group
  * `g`, total `n`, row `k`, and `rim: 1` on rims; `tops` is each row's label height in meters.
  * @param {{ order: string[], cap?: number, maxPx?: number, rim?: { out: number, thick: number } | null,
- *   sides?: number, dxPx?: number }} o
+ *   sides?: number, dxPx?: number, maxN?: number | null, dash?: number }} o
+ * `dash`: a dashed rim of that many dashes (dashRing, RIM_DASH) in place of the solid one.
  */
-export function stackColumns(rows, zoom, { order, cap = STACK_CAP, maxPx = MAX_COLUMN_PX, rim = RIM_3D, sides = DISC_SIDES, dxPx = 0 }) {
-	const maxN = rows.reduce((m, r) => Math.max(m, r.n), 0);
+export function stackColumns(rows, zoom, { order, cap = STACK_CAP, maxPx = MAX_COLUMN_PX, rim = RIM_3D, sides = DISC_SIDES, dxPx = 0, maxN = null, dash = 0 }) {
+	if (dash && rim) rim = RIM_DASH;
+	// maxN: the tallest pile across every overlay in view (sharedMax), so all overlays share one
+	// height scale; this overlay's own tallest when not given
+	maxN = Math.max(maxN ?? 0, rows.reduce((m, r) => Math.max(m, r.n), 0));
 	const unit = unitHeight(zoom, maxN, maxPx);
 	const { r: radius, step } = discSize(zoom);
 	const scaled = unit < step - 1e-9;
@@ -93,9 +98,11 @@ export function stackColumns(rows, zoom, { order, cap = STACK_CAP, maxPx = MAX_C
 		const ring = discRing(lon, row.lat, radius, sides);
 		const hole = rim ? [...ring].reverse() : null;
 		const outer = rim ? discRing(lon, row.lat, radius + rim.out * mpp, sides) : null;
+		const rimGeom = !rim ? null : dash ? { type: 'MultiPolygon', coordinates: dashRing(lon, row.lat, radius, radius + rim.out * mpp, dash) }
+			: { type: 'Polygon', coordinates: [outer, hole] };
 		const poly = (props) => {
 			features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { n: row.n, k, ...props } });
-			if (rim) features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [outer, hole] },
+			if (rim) features.push({ type: 'Feature', geometry: rimGeom,
 				properties: { n: row.n, k, rim: 1, i: props.i, g: props.g, b: round2(Math.max(props.b, props.h - rim.thick * mpp)), h: props.h } });
 		};
 		if (!scaled && row.n <= cap) {
@@ -125,4 +132,98 @@ export function labelFeatures(rows, tops = null) {
 	const features = rows.map((r, k) => point(r.lon, r.lat, { n: r.n, k, top: tops ? tops[k] : 0 }));
 	features.sort((a, b) => b.properties.n - a.properties.n);
 	return { type: 'FeatureCollection', features };
+}
+
+/**
+ * Where a pile stands when several overlays are on (injury disks demo, 2026-12-06: three side by
+ * side). Overlays on are ordered by `side` (parking -1, injuries 0, summons 1), spread 2 * sidePx
+ * apart around the true point: two on are -sidePx and +sidePx as before, three are -2, 0, +2 sidePx.
+ * @param {number} sidePx overlay.svelte.js SIDE_PX  @param {number} side this overlay's `side`  @param {number[]} sidesOn the `side` of every overlay on, this one included
+ */
+export function sideOffset(sidePx, side, sidesOn) {
+	const on = [...new Set(sidesOn)].sort((a, b) => a - b);
+	if (on.length < 2) return 0;
+	return (on.indexOf(side) - (on.length - 1) / 2) * 2 * sidePx;
+}
+
+/**
+ * ONE height scale in 3D (Noel, 2026-12-06): summons, injury disks and parking columns all use the
+ * same meters per item, set by the tallest pile in view across every overlay drawn as piles, so
+ * piles can be compared by height. `piles` is each overlay's rows (empty when it is off, or drawn
+ * as grid circles). Returns that tallest count.
+ * @param {Array<Array<{ n: number }>>} piles
+ */
+export function sharedMax(piles) {
+	return piles.reduce((m, rows) => rows.reduce((a, r) => Math.max(a, r.n), m), 0);
+}
+
+// ---- Dashed rims (crash disks demo, Noel 2026-12-06: "Could you make it like a dashed black line or
+// it's like every other pixel is black?"). MapLibre GL JS 6.x has no dash for a circle's stroke
+// (style spec v8: circle-stroke-width/-color/-opacity only) and no outline at all for a
+// fill-extrusion, so both are drawn here: flat, a chip IMAGE with the dashes painted in (a symbol
+// layer, as the summons' square chips); tilted, the 3D rim as separate arc pieces with gaps.
+
+/** Dashes around one crash disk: with the disk's 8.5 px rim that is about 1.6 px of black, then
+ * 1.6 px of the disk's own color, all the way round (fewer read as a broken ring, more as gray). */
+export const DASHES = 8;
+/** The 3D dashed rim: wider and taller than the solid one (RIM_3D), so the gaps can be seen. */
+export const RIM_DASH = { out: 1.5, thick: 2 };
+
+/**
+ * A chip image for a symbol layer: a disk of `fill`, radius `r` CSS px, with an `edgePx` rim of
+ * `edge` outside it, solid, or in `dashes` dashes (and as many gaps, which show the fill), drawn
+ * at `ratio` device pixels per CSS px and 4x4 supersampled for smooth edges.
+ * @returns {{ width: number, height: number, data: Uint8Array }}
+ */
+export function diskImage(fill, edge, { r = 3.5, edgePx = 0.75, dashes = 0, ratio = 4 } = {}) {
+	const rgb = (h) => h.match(/\w\w/g).map((x) => parseInt(x, 16));
+	const F = rgb(fill), E = rgb(edge);
+	const outer = r + edgePx;
+	const n = Math.ceil(2 * outer * ratio) + 2;
+	const c = n / 2, S = 4;
+	const data = new Uint8Array(n * n * 4);
+	for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+		let a = 0; const acc = [0, 0, 0];
+		for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
+			const dx = (x + (sx + 0.5) / S - c) / ratio, dy = (y + (sy + 0.5) / S - c) / ratio;
+			const d = Math.hypot(dx, dy);
+			if (d > outer) continue;
+			const pick = d > r && isDash(Math.atan2(dy, dx), dashes) ? E : F;
+			a++; acc[0] += pick[0]; acc[1] += pick[1]; acc[2] += pick[2];
+		}
+		if (a) data.set([Math.round(acc[0] / a), Math.round(acc[1] / a), Math.round(acc[2] / a), Math.round((255 * a) / (S * S))], (y * n + x) * 4);
+	}
+	return { width: n, height: n, data };
+}
+
+/** Is angle `a` (radians) on a dash? `dashes` 0 is a solid rim. Dash j covers
+ * [2j, 2j + 1] of 2 * dashes equal parts, starting at the top so the pattern sits the same on every disk. */
+export function isDash(a, dashes) {
+	if (!dashes) return true;
+	const t = (((a + Math.PI / 2) / (2 * Math.PI)) % 1 + 1) % 1;
+	return Math.floor(t * dashes * 2) % 2 === 0;
+}
+
+/**
+ * The 3D dashed rim of one disc: `dashes` arc pieces between radius rIn and rOut meters around
+ * [lon, lat], with a gap as long as each piece, as ONE MultiPolygon (one feature per rim, not one
+ * per dash, so the feature count stays as it was). `steps` segments per piece keep it round.
+ */
+export function dashRing(lon, lat, rIn, rOut, dashes = DASHES, steps = 2) {
+	const dLat = 1 / 111320, dLon = dLat / Math.cos((lat * Math.PI) / 180);
+	const at = (rad, a) => [lon + rad * dLon * Math.cos(a), lat + rad * dLat * Math.sin(a)];
+	const polys = [];
+	for (let j = 0; j < dashes; j++) {
+		const a0 = -Math.PI / 2 + (2 * Math.PI * 2 * j) / (2 * dashes), a1 = a0 + Math.PI / dashes;
+		const outer = [], inner = [];
+		for (let s = 0; s <= steps; s++) {
+			const a = a0 + ((a1 - a0) * s) / steps;
+			outer.push(at(rOut, a)); inner.push(at(rIn, a));
+		}
+		// counterclockwise outer edge, then back along the inner edge, closed
+		const ring = [...outer, ...inner.reverse()];
+		ring.push(ring[0]);
+		polys.push([ring]);
+	}
+	return polys;
 }

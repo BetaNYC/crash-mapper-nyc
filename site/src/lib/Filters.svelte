@@ -10,6 +10,8 @@
 	import { listMatches, typeName } from './chart/names.js';
 	import { ixWords } from './ixlist.js';
 	import { ix } from './ixstate.svelte.js';
+	import * as SM from './summons.js';
+	import * as ST from './stations.js';
 
 	const AREAS = [
 		['citywide', 'Citywide'], ['borough', 'Borough'], ['community_board', 'Community Board'],
@@ -30,10 +32,16 @@
 	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void,
 	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
 	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void,
-	 *   onfly?: (r: any) => void }} */
+	 *   onfly?: (r: any) => void, sm?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
+	 *   onsummons?: () => void, onsummonstype?: (t: any) => void, sh?: { on: boolean, line: string },
+	 *   onstations?: () => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
 		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
-		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onfly } = $props();
+		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onfly,
+		sm = { on: false, meta: null, off: [], line: '', busy: false }, onsummons = () => {}, onsummonstype = () => {},
+		sh = { on: false, line: '' }, onstations = () => {} } = $props();
+	const fmt = (v) => (v ?? 0).toLocaleString('en-US');
+	const monthName = (m) => (m ? `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : '');
 	let board = $derived(f.geo === 'community_board' ? boardId(f.identifier) : '');
 	let w = $derived(ixWords(ix.m));
 
@@ -229,6 +237,59 @@
 		</div>
 	</details>
 
+	<!-- #84: NYPD traffic summonses, every vehicle type; can be on with parking (side by side). -->
+	<details class="acc" open={!folded || sm.on}>
+		<summary>Traffic Summonses (NYPD)</summary>
+		<div class="body">
+			<button class="fbtn pk-switch sm-switch" class:active={sm.on} role="switch" aria-checked={sm.on} onclick={onsummons}>
+				<span class="knob" aria-hidden="true"></span>Traffic summonses (NYPD)
+			</button>
+			{#if sm.on}
+				<p class="msg small pk-line" aria-live="polite">{sm.busy ? 'Loading traffic summonses…' : sm.line}</p>
+				<div class="pk-legend" aria-label="Legend">
+					<span><i class="smchip" aria-hidden="true"></i><i class="smchip up" aria-hidden="true"></i>One summons each, piled up at its point, colored by vehicle type:</span>
+					<ul class="sm-groups">
+						{#each SM.GROUPS as g}<li><i class="smchip" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
+					</ul>
+					<span><i class="ring sm" aria-hidden="true"></i>Summonses nearby, added up</span>
+				</div>
+				{#if sm.meta}
+					<details class="types">
+						<summary>Vehicle types ({sm.meta.categories.length - sm.off.length} of {sm.meta.categories.length} on)</summary>
+						<div class="type-btns">
+							<button class="fbtn" onclick={() => onsummonstype('all')}>All on</button>
+							<button class="fbtn" onclick={() => onsummonstype('none')}>All off</button>
+							<button class="fbtn" onclick={() => onsummonstype({ only: SM.BIKE_TYPES })}>Bike types only</button>
+						</div>
+						<ul class="type-list">
+							{#each sm.meta.categories as c}
+								<li><label><input type="checkbox" checked={!sm.off.includes(c.category)} onchange={() => onsummonstype(c.category)} /> <i class="smchip" style:background={SM.groupColor(SM.groupOf(c.category))} aria-hidden="true"></i>{SM.categoryLabel(c.category)} <span class="n">{fmt(c.summonses)}</span></label></li>
+							{/each}
+						</ul>
+						<p class="msg small">Bikes, e-bikes, e-scooters and mopeds have their own map: <a href={SM.BIKESTAT_URL}>BikeStat</a>.</p>
+					</details>
+					<p class="msg small">{SM.POINT_NOTE} {SM.RECORD_NOTE} NYC Traffic Rules are "NYC" through 2024 and "NYCTRR" from 2024; shown as one law.</p>
+					<p class="msg small">Source: NYPD, {#each sm.meta.sources as src, i}{i ? ' and ' : ''}<a href={src.url}>{src.name}</a> ({src.id}){/each}, via NYC Open Data, {monthName(sm.meta.first_month)} through {monthName(sm.meta.last_month)}. Modified by BetaNYC: counted per point, vehicle type and code, no license plates, points joined within about 3 meters, placed in the map's areas.</p>
+				{/if}
+			{/if}
+		</div>
+	</details>
+
+	<!-- #99: NYPD station houses, own switch, off by default, ignores every filter. -->
+	<details class="acc" open={!folded || sh.on}>
+		<summary>NYPD Station Houses</summary>
+		<div class="body">
+			<button class="fbtn pk-switch sh-switch" class:active={sh.on} role="switch" aria-checked={sh.on} onclick={onstations}>
+				<span class="knob" aria-hidden="true"></span>{ST.LAYER_LABEL}
+			</button>
+			{#if sh.line}<p class="msg small pk-line" aria-live="polite">{sh.line}</p>{/if}
+			{#if sh.on}
+				<p class="msg small">{ST.LAYER_SCOPE} Some summons piles sit on a station house's block, so they may show where summonses were written up; the data does not say which.</p>
+				<p class="msg small">Source: <a href="https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page">NYPD's precincts page</a> (78 houses, read 2026-12-04). Placed on the map by BetaNYC with NYC Planning's address file (PAD 26d).</p>
+			{/if}
+		</div>
+	</details>
+
 	<details class="acc">
 		<summary>Data</summary>
 		<div class="body">
@@ -295,6 +356,13 @@
 	.pk-legend i { display: inline-block; flex: 0 0 auto; }
 	.pk-legend .pkchip { width: 7px; height: 7px; border-radius: 50%; background: #2359a8; box-shadow: 0 0 0 .75px #fff; }
 	.pk-legend .pkchip.up { margin-left: -6px; transform: translateY(-3px); }
+	.smchip { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; background: #2fb3a2; box-shadow: 0 0 0 1px #1b1b1b; }
+	.sm-groups { list-style: none; margin: 0 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+	.sm-groups li { display: flex; align-items: center; gap: 6px; }
+	.pk-legend .smchip.up { margin-left: -6px; transform: translateY(-3px); }
+	.pk-legend .ring.sm { background: rgba(16, 91, 99, .45); border-color: #062c30; }
+	.sm-switch.active .knob { background: #105b63 !important; }
+	.type-list .n { color: #555; font-size: 11px; }
 	.pk-legend .ring { width: 14px; height: 14px; border-radius: 50%; background: rgba(35, 89, 168, .45); border: 1px solid #163a70; background-clip: padding-box; box-shadow: 0 0 0 1px #fff; }
 	details.types { margin: 0 10px 6px 0; }
 	details.types summary { text-transform: none; font-size: 12px; min-height: 28px; }

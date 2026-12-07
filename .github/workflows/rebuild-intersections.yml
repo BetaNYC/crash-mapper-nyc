@@ -65,8 +65,22 @@ jobs:
               f.write(f"due={str(due).lower()}\n")
           EOF
 
-      - if: steps.due.outputs.due == 'true'
-        uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v6
+
+      # Every month, rebuild due or not: which NYC Planning release NYC Open Data and Bytes of the
+      # Big Apple carry for the six district layers, against the one this build uses
+      # (data/reference/boundaries_wkb/boundaries.json). Changes nothing; six HEAD requests to
+      # nyc.gov per release, 2 s apart, and six metadata reads from NYC Open Data. When a newer
+      # release is on Bytes for every layer, the summary says so; moving to it is a person's call
+      # (rerun fetch_boundaries.py --release, fetch_pad.py, and rebuild).
+      - name: Is a newer NYC Planning release out? (report only)
+        continue-on-error: true
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: |
+          release=$(jq -r .release data/reference/boundaries_wkb/boundaries.json)
+          uv run pipeline/fetch_boundaries.py --release "$release" --check | tee release-check.json
+          { echo "### NYC Planning release check"; echo "Built on $release."; echo '```json'; cat release-check.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Crashes from this site's published files (not the City)
         if: steps.due.outputs.due == 'true'

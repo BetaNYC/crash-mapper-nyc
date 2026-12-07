@@ -1,0 +1,174 @@
+// Summons piles colored by vehicle group (src/lib/piles.js, src/lib/summons.js GROUPS), #84 #102.
+// Ported in part from BikeStat's tests/chips.test.mjs (BetaNYC/bikestat, origin/main 2026-12-06).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import * as PL from '../src/lib/piles.js';
+import * as P from '../src/lib/parking.js';
+import * as SM from '../src/lib/summons.js';
+
+const ORDER = SM.GROUP_ORDER;
+
+// The busiest point in Noel's screenshot: 6th Ave and W 23rd St, November 2025 to September 2026,
+// read with DuckDB from site/static/data/summons/*.parquet on 2026-12-06.
+const BIG = { lon: -73.99281, lat: 40.74291, n: 1103, cats: 'CAR/SUV: 1003; EBIKE: 43; BIKE: 28; TRUCK/BUS: 26; ZZZ: 3' };
+const MOSTLY_BIKES = { lon: -73.99007, lat: 40.74667, n: 80, cats: 'EBIKE: 53; BIKE: 17; CAR/SUV: 10' };
+const SMALL = { lon: -73.995, lat: 40.744, n: 27, cats: 'CAR/SUV: 27' };
+const ONE = { lon: -73.996, lat: 40.745, n: 1, cats: 'MOPED: 1' };
+const withG = (r) => ({ ...r, g: SM.groupCounts(r.cats) });
+
+test('groups: every NYPD category in the data has a group, and the counts add up', () => {
+	assert.deepEqual(SM.groupCounts(BIG.cats), { car: 1003, truck: 26, bike: 28, emob: 43, other: 3 });
+	assert.equal(SM.groupOf('MOPED'), 'emob');
+	assert.equal(SM.groupOf('MCL'), 'other');
+	assert.equal(SM.groupOf('NEW-CODE'), 'other');
+	const meta = 'static/data/summons/meta.json';
+	if (existsSync(meta)) for (const c of JSON.parse(readFileSync(meta, 'utf8')).categories) assert.ok(ORDER.includes(SM.groupOf(c.category)), c.category);
+	for (const r of [BIG, MOSTLY_BIKES, SMALL, ONE]) assert.equal(Object.values(SM.groupCounts(r.cats)).reduce((a, b) => a + b, 0), r.n);
+});
+
+test('mixChips: one chip per summons up to the cap, in group order from the bottom', () => {
+	assert.deepEqual(PL.mixChips({ emob: 1, car: 2 }, ORDER), ['car', 'car', 'emob']);
+	assert.deepEqual(PL.mixChips({}, ORDER), []);
+	assert.equal(PL.mixChips({ car: 12 }, ORDER).length, 12);
+});
+
+test('mixChips: past the cap, chips in proportion, and a rare group keeps one', () => {
+	const m = PL.mixChips(SM.groupCounts(BIG.cats), ORDER);
+	assert.equal(m.length, P.STACK_CAP);
+	for (const g of ORDER) assert.ok(m.includes(g), `${g} keeps a chip`);
+	assert.ok(m.filter((x) => x === 'car').length >= 7);
+	const b = PL.mixChips(SM.groupCounts(MOSTLY_BIKES.cats), ORDER);
+	assert.ok(b.filter((x) => x === 'emob').length > b.filter((x) => x === 'car').length, 'mostly e-bikes reads as e-bikes');
+	assert.deepEqual(b.map((g) => ORDER.indexOf(g)), [...b.map((g) => ORDER.indexOf(g))].sort((x, y) => x - y));
+});
+
+test('flat: every point drawn, chips = min(n, cap), each with its group', () => {
+	const rows = [BIG, MOSTLY_BIKES, SMALL, ONE].map(withG);
+	const fc = PL.stackChips(rows, ORDER);
+	for (const [k, r] of rows.entries()) {
+		const mine = fc.features.filter((f) => f.properties.k === k);
+		assert.equal(mine.length, Math.min(r.n, P.STACK_CAP), `row ${k}`);
+		assert.deepEqual(mine.map((f) => f.properties.i), mine.map((_, i) => i));
+		for (const f of mine) assert.ok(ORDER.includes(f.properties.g));
+	}
+	assert.equal(PL.labelFeatures(rows).features.length, rows.length);
+});
+
+test('3D: columns as tall as their count, scaled so the tallest fits, segments by group, rims', () => {
+	const rows = [BIG, SMALL, ONE].map(withG);
+	const z = 17;
+	const mpp = P.metersPerPixel(z);
+	const c = PL.stackColumns(rows, z, { order: ORDER, sides: 4 });
+	assert.equal(c.scaled, true);
+	const top = (k) => Math.max(...c.fc.features.filter((f) => f.properties.k === k).map((f) => f.properties.h));
+	// 1,103 stands MAX_COLUMN_PX tall; 27 stands 27/1103 of that, not the same 12 discs as before
+	assert.ok(Math.abs(top(0) / mpp - PL.MAX_COLUMN_PX) < 1, `${top(0) / mpp} px`);
+	assert.ok(Math.abs(top(1) / top(0) - 27 / 1103) < 0.01);
+	// one summons still shows: at least MIN_COLUMN_PX
+	assert.ok(top(2) / mpp >= PL.MIN_COLUMN_PX - 0.01);
+	// the big column: one solid segment per group present, bottom up, touching, in order
+	const segs = c.fc.features.filter((f) => f.properties.k === 0 && !f.properties.rim);
+	assert.deepEqual(segs.map((f) => f.properties.g), ['car', 'truck', 'bike', 'emob', 'other']);
+	for (let i = 1; i < segs.length; i++) assert.ok(Math.abs(segs[i].properties.b - segs[i - 1].properties.h) <= 0.02);
+	// car is 1003/1103 of the height
+	assert.ok(Math.abs((segs[0].properties.h - segs[0].properties.b) / top(0) - 1003 / 1103) < 0.01);
+	// a rim on every disc and segment, over its top edge
+	const rims = c.fc.features.filter((f) => f.properties.rim);
+	assert.equal(rims.length, c.fc.features.length / 2);
+	for (const r of rims) assert.equal(r.geometry.coordinates.length, 2, 'a ring with a hole');
+	// the labels sit just over each column
+	assert.ok(c.tops[0] > top(0) && c.tops[1] > top(1));
+	assert.ok(c.fc.features.every((f) => f.geometry.coordinates[0].length === 5), 'square columns');
+});
+
+test('3D: when no pile is scaled down, a small pile is one disc per summons with gaps', () => {
+	const rows = [withG({ ...SMALL, n: 5, cats: 'CAR/SUV: 3; EBIKE: 2' })];
+	const c = PL.stackColumns(rows, 17, { order: ORDER, rim: null });
+	assert.equal(c.scaled, false);
+	const d = c.fc.features;
+	assert.equal(d.length, 5);
+	assert.deepEqual(d.map((f) => f.properties.g), ['car', 'car', 'car', 'emob', 'emob']);
+	for (let i = 1; i < d.length; i++) assert.ok(d[i].properties.b > d[i - 1].properties.h, 'a gap between discs');
+	// a pile over the cap, nothing scaled: the column is still its full count tall
+	const big = PL.stackColumns([withG({ ...SMALL, n: 20, cats: 'CAR/SUV: 20' })], 17, { order: ORDER, rim: null, maxPx: 10000 });
+	assert.equal(big.fc.features.length, 1);
+	assert.ok(Math.abs(big.fc.features[0].properties.h - 20 * P.discSize(17).step) < 0.05);
+});
+
+test('3D: side by side moves the column east by the given pixels', () => {
+	const rows = [withG(ONE)];
+	const a = PL.stackColumns(rows, 16, { order: ORDER, rim: null }).fc.features[0].geometry.coordinates[0][0];
+	const b = PL.stackColumns(rows, 16, { order: ORDER, rim: null, dxPx: 7 }).fc.features[0].geometry.coordinates[0][0];
+	const meters = (b[0] - a[0]) * 111320 * Math.cos((40.7 * Math.PI) / 180);
+	assert.ok(Math.abs(meters - 7 * P.metersPerPixel(16)) < 0.01);
+});
+
+// ---- colors (WCAG 2.2 SC 1.4.11: 3:1 for graphical objects), as BikeStat's chips.test.mjs
+const lin = (hex) => hex.match(/\w\w/g).map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+const lum = (hex) => { const [r, g, b] = lin(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+// Machado, Oliveira and Fernandes (2009), severity 1.0, on linear sRGB; CIE76 in CIELAB (D65).
+const CVD = { normal: null,
+	deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+	protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]] };
+const lab = ([r, g, b]) => {
+	const X = 0.4124 * r + 0.3576 * g + 0.1805 * b, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = 0.0193 * r + 0.1192 * g + 0.9505 * b;
+	const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+	const [fx, fy, fz] = [f(X / 0.95047), f(Y), f(Z / 1.08883)];
+	return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+};
+const sim = (hex, m) => { const l = lin(hex); return m ? m.map((row) => Math.min(1, Math.max(0, row[0] * l[0] + row[1] * l[1] + row[2] * l[2]))) : l; };
+const dE = (a, b, m) => { const [x, y] = [lab(sim(a, m)), lab(sim(b, m))]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+const hsl = (hex) => {
+	const [r, g, b] = hex.match(/\w\w/g).map((h) => parseInt(h, 16) / 255);
+	const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+	if (!d) return { h: 0, s: 0 };
+	const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+	return { h: (h * 60 + 360) % 360, s: d / (1 - Math.abs(mx + mn - 1)) };
+};
+// The basemap fills under the points (tests/parking.test.mjs, OpenFreeMap positron, 2026-11-20).
+const BASEMAP = ['#f2f3f0', '#eaeae6', '#e6e9e5', '#dce0dc', '#c2c8ca', '#ffffff'];
+const CRASH = { fatality: '#f03b20', injury: '#fd8d3c', none: '#fecc5c' };
+
+test('chip colors: the dark outline carries 3:1 on every fill, and each fill stands off its outline', () => {
+	for (const bg of BASEMAP) assert.ok(contrast(SM.EDGE, bg) >= 3, `outline on ${bg}`);
+	for (const g of SM.GROUPS) assert.ok(contrast(g.color, SM.EDGE) >= 3, `${g.key} fill vs its outline: ${contrast(g.color, SM.EDGE).toFixed(2)}`);
+});
+
+test('chip colors: every pair apart in normal vision, deuteranopia and protanopia, and apart from crashes and parking', () => {
+	for (const [i, a] of SM.GROUPS.entries()) {
+		for (const b of SM.GROUPS.slice(i + 1)) for (const [name, m] of Object.entries(CVD)) {
+			const d = dE(a.color, b.color, m);
+			assert.ok(d >= 15, `${a.key} vs ${b.key}, ${name}: deltaE ${d.toFixed(1)}`);
+		}
+		for (const [k, c] of Object.entries({ ...CRASH, parking: P.PARKING_COLOR })) for (const [name, m] of Object.entries(CVD)) {
+			const d = dE(a.color, c, m);
+			assert.ok(d >= 15, `${a.key} vs ${k}, ${name}: deltaE ${d.toFixed(1)}`);
+		}
+		// no red, orange or yellow: those are the crash dots
+		const { h, s } = hsl(a.color);
+		assert.ok(s < 0.2 || (h >= 70 && h <= 330), `${a.key} ${a.color} hue ${h.toFixed(0)}`);
+	}
+});
+
+test('3D colors: every lit face reaches 3:1 on the basemap by itself or against the dark rim', () => {
+	const rim = P.shade(SM.EDGE, 0.996);
+	for (const bg of BASEMAP) assert.ok(contrast(rim, bg) >= 3, `rim on ${bg}`);
+	for (const g of SM.GROUPS) for (const bg of BASEMAP) for (const dot of [0.996, 0, 0.3, 0.575]) {
+		const face = P.shade(g.color, dot);
+		assert.ok(contrast(face, bg) >= 3 || contrast(face, rim) >= 3, `${g.key} face ${face} (light ${dot}) on ${bg}`);
+	}
+});
+
+test('wiring: the summons layer passes its groups; colors come from one place', () => {
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	assert.match(page, /groups: \{ order: SM\.GROUP_ORDER, color: SM\.groupColor, rowGroups: \(r\) => SM\.groupCounts\(r\.cats\) \}/);
+	assert.match(page, /each SM\.GROUPS as g/, 'the map legend shows the chip colors');
+	const filters = readFileSync('src/lib/Filters.svelte', 'utf8');
+	assert.match(filters, /each SM\.GROUPS as g/);
+	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
+	assert.match(overlay, /'symbol-height-offset': G \? \['coalesce', \['get', 'top'\], 0\]/);
+	assert.match(overlay, /\['concat', id\('square-'\), \['get', 'g'\]\]/);
+	assert.doesNotMatch(readFileSync('src/lib/piles.js', 'utf8'), /mid-?block/i);
+});

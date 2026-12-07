@@ -1,12 +1,16 @@
 <script>
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import * as maplibregl from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	// MapLibre 6 runs its worker as a separate module; same fix as SLAM-v2's map page.
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import { asset } from '$app/paths';
-	import { connect, query, loadYears, yearsBetween, loadParking } from '#lib/db.js';
+	import { connect, query, loadYears, yearsBetween, loadOverlay } from '#lib/db.js';
 	import * as P from '#lib/parking.js';
+	import * as SM from '#lib/summons.js';
+	import * as ST from '#lib/stations.js';
+	import * as PN from '#lib/panels.js';
+	import { createOverlay } from '#lib/overlay.svelte.js';
 	import * as S from '#lib/sql.js';
 	import Filters from '#lib/Filters.svelte';
 	import Stats from '#lib/Stats.svelte';
@@ -23,7 +27,7 @@
 	import Compare from '#lib/chart/Compare.svelte';
 	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
-	import { setCustomArea, setParkingCustomArea } from '#lib/custom.js';
+	import { setCustomArea, setOverlayCustomArea } from '#lib/custom.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
 
@@ -116,6 +120,8 @@
 		if (bool('noInjFat') !== undefined) f.filterType.noInjuryFatality = bool('noInjFat');
 		for (const v of VEH_KEYS) if (bool(`v${v}`) !== undefined) f.filterVehicle[v] = bool(`v${v}`);
 		const parking0 = bool('parking') === true;
+		const summons0 = bool('summons') === true; // #84
+		const stations0 = ST.readLayer(q.get('sh')); // #99
 		const m = (k) => (/^\d{4}-\d{2}$/.test(q.get(k) ?? '') ? q.get(k) : '');
 		const view0 = q.get('view') ?? new URLSearchParams(location.search).get('view');
 		if (view0 && CHART_VIEWS.includes(view0)) {
@@ -137,7 +143,7 @@
 		// a tilted or turned map keeps its tilt and turn in the link (#36: 3D chips)
 		const pitch = Math.min(Math.max(+q.get('pitch') || 0, 0), 60), bearing = +q.get('bearing') || 0;
 		return { start: m('startDate'), end: m('endDate'), geo: q.get('geo') ?? 'citywide', id,
-			center: lat && lng ? [lng, lat] : null, zoom: zoom || null, pitch, bearing, parking: parking0 };
+			center: lat && lng ? [lng, lat] : null, zoom: zoom || null, pitch, bearing, parking: parking0, summons: summons0, stations: stations0 };
 	}
 
 	function writeHash() {
@@ -150,11 +156,14 @@
 		if (f.geo === 'custom' && f.lngLats.length) q.set('lngLats', encodeURIComponent(JSON.stringify(f.lngLats)));
 		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(f.filterType[g][t]));
 		for (const v of VEH_KEYS) q.set(`v${v}`, String(f.filterVehicle[v]));
-		if (pk.on) q.set('parking', 'true'); // #36
+		if (pk.s.on) q.set('parking', 'true'); // #36
+		if (sm.s.on) q.set('summons', 'true'); // #84
+		if (sh.on) q.set('sh', ST.writeLayer(true)); // #99
 		// tilt and turn only when used, so a flat map's link stays as it was
 		if (Math.round(map.getPitch())) q.set('pitch', String(Math.round(map.getPitch())));
 		if (Math.round(map.getBearing())) q.set('bearing', String(Math.round(map.getBearing())));
 		if (view !== 'map') q.set('view', view);
+		PN.writePanels(q, pn, compact); // full-screen map and folded panels (#102)
 		history.replaceState(null, '', `#/?${q}`);
 	}
 	let status = $state('Loading crashes…');
@@ -173,6 +182,20 @@
 	let menuOpen = $state(false);
 	let sheetOpen = $state(false);
 	let statsOpen = $state(false);
+	// Full-screen map and folded panels (#102; src/lib/panels.js). true = open.
+	let pn = $state(PN.defaults());
+	let compact = false; // a phone or a short screen: the legend starts folded
+	/** Fold or open one panel, or the whole full-screen map; keep it in the link; resize the map. */
+	function setPanel(/** @type {'full' | 'options' | 'stats' | 'legend'} */ k, /** @type {boolean} */ v) {
+		if (pn[k] === v) return;
+		pn[k] = v;
+		if (k === 'full' && v) sheetOpen = statsOpen = false;
+		writeHash();
+		// The panels sit over the map, so its size does not change; resize anyway, after the DOM
+		// has changed, so the canvas always matches its box (a phone toolbar can move as well).
+		tick().then(() => map?.resize());
+	}
+	const showStats = $derived(PN.shown(pn, 'stats'));
 
 	/** @type {maplibregl.Map} */
 	let map;
@@ -211,159 +234,44 @@
 		ms = Math.round(performance.now() - t0);
 		status = `${rows.length.toLocaleString()} locations`;
 		writeHash();
-		if (pk.on) parkingRefresh(true);
+		for (const o of OVERLAYS) if (o.s.on) o.refresh(true);
 	}
 
-	// ---- Illegal parking (311), #36. Thresholds and why: src/lib/parking.js.
-	let pk = $state({ on: false, meta: /** @type {any} */ (null), off: /** @type {string[]} */ ([]), line: '', busy: false });
-	let pkCard = $state(/** @type {any} */ (null)); // phone: the tapped spot's reports
-	let pkMode = 'grid';
-	let pkSeq = 0;
-	let pkLast = { key: '', zb: -1, box: /** @type {number[][] | null} */ (null), mode: '' };
-	let pkCache = { key: '', total: 0, gridMax: /** @type {Record<number, number>} */ ({}) };
-	let pkRows = /** @type {any[]} */ ([]); // the spots drawn as stacks; a chip's `k` is its place here
-	const PK_STACKS = Array.from({ length: P.STACK_CAP }, (_, i) => `pk-stack-${i}`);
-	// Tilted map: the same stacks as 3D discs (one fill-extrusion layer) with the total above.
-	const PK_3D = ['pk-discs', 'pk-col-label'];
-	const PK_LAYERS = ['pk-circles', 'pk-circles-label', ...PK_STACKS, 'pk-stack-label', ...PK_3D];
-	let pkView = 'flat'; // 'flat' or '3d', from the map's tilt (P.chipView)
-	let pkDiscZoom = -1; // the zoom the discs on the map were built for
+	// ---- Map overlays under the crash dots: illegal parking (311, #36) and traffic summonses (NYPD,
+	// #84), one engine for both (src/lib/overlay.svelte.js; thresholds and why: src/lib/parking.js).
+	// Both can be on at once; their piles then stand side by side.
 	const EMPTY = { type: 'FeatureCollection', features: [] };
-	const pkSet = (id, fc) => /** @type {maplibregl.GeoJSONSource} */ (map.getSource(id)).setData(/** @type {any} */ (fc));
-	// Measured numbers for the PR (load, query and draw times, features drawn), read in the browser.
-	const pkStats = /** @type {any} */ ({});
-
-	async function toggleParking() {
-		pk.on = !pk.on;
-		for (const id of PK_LAYERS) map.setLayoutProperty(id, 'visibility', 'none');
-		pkCard = null;
-		if (pk.on) {
-			if (!pk.meta) {
-				try { pk.meta = await (await fetch(`${DATA}parking/meta.json`)).json(); }
-				catch { pk.line = 'Illegal parking reports could not load. Try again later.'; return; }
-			}
-			parkingRefresh(true);
-		}
-		writeHash();
+	/** The station house shield (stations.js) as an image MapLibre can draw. */
+	async function shieldImage() {
+		const img = new Image();
+		img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ST.shieldSVG())}`;
+		await img.decode();
+		return img;
 	}
+	let ovCard = $state(/** @type {{ kind: 'pk' | 'sm' | 'sh', r: any } | null} */ (null)); // phone: the tapped spot
+	const ovDeps = (kind) => ({
+		map: () => map, params, data: DATA, ready: () => ready, onMap: () => view === 'map', phone: () => phone, query,
+		load: loadOverlay, custom: setOverlayCustomArea, others: () => OVERLAYS.filter((o) => o.cfg.key !== kind),
+		onCard: (r) => { ovCard = r ? { kind, r } : null; if (r) crash = null; }, onToggle: () => writeHash()
+	});
+	const pk = createOverlay({
+		key: 'pk', table: 'parking', folder: 'parking', label: 'Illegal parking reports (311)', shape: 'circle', side: -1,
+		color: P.PARKING_COLOR, edge: P.PARKING_EDGE, disc: P.DISC_COLOR, circleEdge: P.CIRCLE_EDGE,
+		where: (p, off) => P.parkingWhere(p, off), types: (m) => m.descriptors.map((d) => d.descriptor),
+		pointsSQL: P.pointsSQL, line: P.statusLine, popup: (r) => pkHTML(r), stats: '__crashmapperParking',
+		failText: 'Illegal parking reports could not load. Try again later.'
+	}, ovDeps('pk'));
+	const sm = createOverlay({
+		key: 'sm', table: SM.TABLE, folder: SM.FOLDER, label: 'Traffic summonses (NYPD)', shape: 'square', side: 1,
+		color: SM.SUMMONS_COLOR, edge: SM.EDGE, disc: SM.DISC_COLOR, circleEdge: SM.CIRCLE_EDGE,
+		where: SM.summonsWhere, types: (m) => m.categories.map((c) => c.category),
+		pointsSQL: SM.pointsSQL, line: SM.statusLine, popup: SM.popupHTML, stats: '__crashmapperSummons',
+		failText: 'Traffic summonses could not load. Try again later.',
+		groups: { order: SM.GROUP_ORDER, color: SM.groupColor, rowGroups: (r) => SM.groupCounts(r.cats) }
+	}, ovDeps('sm'));
+	const OVERLAYS = [pk, sm];
 
-	function parkingType(t) {
-		const all = pk.meta.descriptors.map((d) => d.descriptor);
-		pk.off = t === 'all' ? [] : t === 'none' ? all : pk.off.includes(t) ? pk.off.filter((x) => x !== t) : [...pk.off, t];
-		parkingRefresh(true);
-	}
-
-	/** Redraw the parking layer. force: the filters changed; otherwise the map moved. */
-	async function parkingRefresh(force = false) {
-		if (!pk.on || !pk.meta || !ready || view !== 'map') return;
-		const my = ++pkSeq;
-		const p = params();
-		const months = P.monthsToLoad(p.startDate, p.endDate, pk.meta.months.map((m) => m.month));
-		const t0 = performance.now();
-		if (months.length) {
-			pk.busy = true;
-			await loadParking(DATA, months);
-			if (p.geo === 'custom' && p.lngLats.length) await setParkingCustomArea(p.lngLats);
-			pk.busy = false;
-		}
-		if (my !== pkSeq) return;
-		pkStats.load_ms = Math.round(performance.now() - t0);
-		pkStats.months = months.length;
-		pkStats.bytes = pk.meta.months.filter((m) => months.includes(m.month)).reduce((a, m) => a + m.bytes, 0);
-		const where = P.parkingWhere(p, $state.snapshot(pk.off));
-		const zoom = map.getZoom();
-		const areaPicked = p.geo === 'custom' ? p.lngLats.length > 2 : p.geo !== 'citywide' && !!p.identifier;
-		const b = map.getBounds();
-		const viewBox = [[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]];
-		const zb = Math.floor(zoom);
-		const key = `${where}|${months.join()}|${areaPicked}`;
-		// A pan inside what is already drawn needs nothing new.
-		if (!force && key === pkLast.key && zb === pkLast.zb && pkLast.box && P.boxInside(viewBox, pkLast.box)) return;
-		const t1 = performance.now();
-		if (!months.length) {
-			for (const id of ['pk-circles', 'pk-chips', 'pk-points']) pkSet(id, EMPTY);
-			pk.line = P.statusLine({ mode: 'grid', total: 0, shown: 0, firstMonth: pk.meta.first_month, startDate: p.startDate, endDate: p.endDate });
-			pkLast = { key, zb, box: null, mode: '' };
-			return;
-		}
-		if (pkCache.key !== key) {
-			const [t] = await query(P.totalSQL(where));
-			pkCache = { key, total: t.n, gridMax: {} };
-		}
-		const box = P.padBox(viewBox);
-		let chips = null, shown = 0;
-		if (P.needsChipCount(zoom, areaPicked)) {
-			const [c] = await query(P.chipCountSQL(where, box));
-			chips = c.chips; shown = c.points;
-		}
-		const mode = P.chooseMode({ zoom, areaPicked, chips });
-		let fc, drawn = 0;
-		if (mode !== 'stacks') {
-			const size = P.cellSize(zoom);
-			if (pkCache.gridMax[zb] == null) pkCache.gridMax[zb] = (await query(P.gridMaxSQL(where, size)))[0].max ?? 0;
-			fc = P.gridFeatures(await query(P.gridSQL(where, size, box)), pkCache.gridMax[zb]);
-			drawn = fc.features.length;
-		} else {
-			const rows = await query(P.pointsSQL(where, box));
-			pkRows = rows;
-			fc = P.pointFeatures(rows);
-		}
-		if (my !== pkSeq) return;
-		pkStats.query_ms = Math.round(performance.now() - t1);
-		const t2 = performance.now();
-		if (mode === 'stacks') {
-			pkSet('pk-points', fc); pkSet('pk-circles', EMPTY);
-			drawn = pkDrawStacks();
-		} else {
-			pkSet('pk-circles', fc); pkSet('pk-chips', EMPTY); pkSet('pk-discs', EMPTY); pkSet('pk-points', EMPTY);
-		}
-		pkMode = mode;
-		pkShow();
-		pkLast = { key, zb, box, mode };
-		map.once('idle', () => { pkStats.draw_ms = Math.round(performance.now() - t2); });
-		Object.assign(pkStats, { mode, view: pkView, drawn, total: pkCache.total, zoom: Math.round(zoom * 100) / 100, pitch: Math.round(map.getPitch()) });
-		/** @type {any} */ (window).__crashmapperParking = pkStats;
-		pk.line = P.statusLine({ mode, total: pkCache.total, shown, firstMonth: pk.meta.first_month, startDate: p.startDate, endDate: p.endDate });
-	}
-
-	/** The layers for what is drawn now: circles, flat stacks, or 3D stacks on a tilted map. */
-	function pkShow() {
-		const on = pkMode !== 'stacks' ? ['pk-circles', 'pk-circles-label']
-			: pkView === '3d' ? PK_3D : [...PK_STACKS, 'pk-stack-label'];
-		for (const id of PK_LAYERS) map.setLayoutProperty(id, 'visibility', pk.on && on.includes(id) ? 'visible' : 'none');
-	}
-
-	/** Draw the spots in pkRows as stacks: flat chips, or 3D discs sized for this zoom when tilted.
-	 * Only the one shown is built. Returns how many chips or discs. */
-	function pkDrawStacks() {
-		pkView = P.chipView(map.getPitch(), pkView);
-		if (pkView === '3d') {
-			const zoom = map.getZoom();
-			const discs = P.stackDiscs(pkRows, zoom);
-			pkSet('pk-discs', discs); pkSet('pk-chips', EMPTY);
-			map.setLayoutProperty('pk-col-label', 'symbol-height-offset', P.columnTop(zoom));
-			pkDiscZoom = zoom;
-			return discs.features.length;
-		}
-		const chips = P.stackChips(pkRows);
-		pkSet('pk-chips', chips); pkSet('pk-discs', EMPTY);
-		pkDiscZoom = -1;
-		return chips.features.length;
-	}
-
-	/** The map tilted or zoomed: stand the chips up, lay them down, or resize the discs. No query. */
-	function pkTilt() {
-		if (!pk.on || pkMode !== 'stacks') { pkView = P.chipView(map.getPitch(), pkView); return; }
-		const v = P.chipView(map.getPitch(), pkView);
-		const resize = v === '3d' && Math.abs(map.getZoom() - pkDiscZoom) >= P.DISC_REBUILD_ZOOM;
-		if (v === pkView && !resize) return;
-		pkView = v;
-		pkStats.view = v;
-		pkStats.drawn = pkDrawStacks();
-		pkShow();
-	}
-
-	/** What a tapped spot says: the plain facts, and that a report is not a proven violation. */
+	/** What a tapped parking spot says: the plain facts, and that a report is not a proven violation. */
 	function pkHTML(r) {
 		const types = String(r.types ?? '').split('; ').map((t) => `<li>${esc(t)}</li>`).join('');
 		return `<div class="pop pk"><h4>Illegal parking reports to 311</h4>
@@ -371,6 +279,31 @@
 			${r.addr ? `<h4>Address given</h4><p>${esc(r.addr)}</p>` : ''}
 			<h4>By type</h4><ul>${types}</ul>
 			<p class="pk-note">A report to 311 is not a proven violation. Source: NYC 311 via NYC Open Data, modified by BetaNYC.</p></div>`;
+	}
+
+	// ---- NYPD station houses (#99): own switch, off by default, every house whatever the filters.
+	let sh = $state({ on: false, fc: /** @type {any} */ (null), line: '' });
+	async function toggleStations() {
+		sh.on = !sh.on;
+		if (sh.on && !sh.fc) {
+			try { sh.fc = await (await fetch(`${DATA}context/station_houses.geojson`)).json(); }
+			catch { sh.line = 'Station houses could not load. Try again later.'; sh.on = false; return; }
+			/** @type {maplibregl.GeoJSONSource} */ (map.getSource('sh')).setData(/** @type {any} */ (ST.visible(sh.fc)));
+		}
+		map.setLayoutProperty('sh-shields', 'visibility', sh.on ? 'visible' : 'none');
+		if (!sh.on && ovCard?.kind === 'sh') ovCard = null;
+		writeHash();
+	}
+	function stationClick(e) {
+		if (!sh.on) return false;
+		const pad = phone ? 12 : 6;
+		const hit = map.queryRenderedFeatures(/** @type {any} */ ([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]]), { layers: ['sh-shields'] })[0];
+		const house = hit && sh.fc?.features[hit.properties.k];
+		if (!house) return false;
+		crash = null;
+		if (phone) ovCard = { kind: 'sh', r: house.properties };
+		else new maplibregl.Popup({ maxWidth: '240px', className: 'crash-pop' }).setLngLat(/** @type {any} */ (house.geometry.coordinates)).setHTML(ST.popup(house.properties)).addTo(map);
+		return true;
 	}
 
 	/** Set the boundary type, and optionally one area of it. */
@@ -444,27 +377,6 @@
 			if (x < w) w = x; if (x > e) e = x; if (y < so) so = y; if (y > no) no = y;
 		}
 		return [[w, so], [e, no]];
-	}
-
-	/** A tap on the parking layer: a circle zooms in, a pile or a spot opens its reports. */
-	function parkingClick(e) {
-		const pad = phone ? 12 : 4;
-		const box = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];
-		const layers = pkMode !== 'stacks' ? ['pk-circles'] : pkView === '3d' ? ['pk-discs'] : PK_STACKS;
-		// A circle adds up the reports nearby: tap it to zoom in toward the chips.
-		const hit = map.queryRenderedFeatures(/** @type {any} */ (box), { layers })[0];
-		if (!hit) return false;
-		const [lon, lat] = /** @type {any} */ (hit.geometry).coordinates;
-		if (pkMode !== 'stacks') {
-			map.easeTo({ center: [lon, lat], zoom: Math.min(Math.max(map.getZoom() + 2, P.CHIP_ZOOM), 19) });
-			return true;
-		}
-		const r = pkRows[hit.properties.k];
-		if (!r) return false;
-		crash = null;
-		if (phone) pkCard = r;
-		else new maplibregl.Popup({ maxWidth: '230px', className: 'crash-pop' }).setLngLat([r.lon, r.lat]).setHTML(pkHTML(r)).addTo(map);
-		return true;
 	}
 
 	function onpick(r) {
@@ -570,9 +482,14 @@
 	}
 
 	onMount(() => {
-		const mq = matchMedia('(max-width: 767px)');
+		// A phone turned sideways is wide but short: the desktop bars overlapped there (QA, 2026-12-06),
+		// so a screen under PN.SHORT_PX tall gets the phone layout too.
+		const mq = matchMedia(`(max-width: 767px), (max-height: ${PN.SHORT_PX - 1}px)`);
 		phone = mq.matches;
 		mq.addEventListener('change', (e) => (phone = e.matches));
+		// a phone, or a phone turned sideways (short), starts with the legend folded (#102)
+		compact = phone || innerHeight < PN.SHORT_PX;
+		pn = PN.readPanels(new URLSearchParams(location.hash.replace(/^#\/?\??/, '')), compact);
 		// A link to another view on this page (a board's link, an edited address) only changes the
 		// hash, so the browser does not reload and readHash() never runs again. Reload so the link
 		// opens what it names. writeHash() uses replaceState, which does not fire this event.
@@ -605,46 +522,18 @@
 					'circle-stroke-width': 0.7
 				}
 			});
-			// Illegal parking (311), #36: drawn under the crash dots, so crashes stay on top and clickable.
-			// Stacked chips are SLAM's (v2 map page): one circle layer per level, each nudged up a fixed
-			// number of screen pixels, so a stack keeps its height at every zoom.
-			for (const id of ['pk-circles', 'pk-chips', 'pk-points', 'pk-discs']) map.addSource(id, { type: 'geojson', data: /** @type {any} */ (EMPTY) });
+			// Map overlays (#36 parking, #84 summons): drawn under the crash dots, so crashes stay on top
+			// and clickable. Stacked chips are SLAM's: one layer per level, each nudged up a fixed number
+			// of screen pixels, so a stack keeps its height at every zoom.
 			const font = ['Noto Sans Bold']; // a font the OpenFreeMap style serves
-			map.addLayer({ id: 'pk-circles', type: 'circle', source: 'pk-circles', layout: { visibility: 'none' },
-				paint: { 'circle-radius': ['get', 'r'], 'circle-color': P.PARKING_COLOR, 'circle-opacity': P.CIRCLE_OPACITY,
-					'circle-stroke-color': P.CIRCLE_EDGE, 'circle-stroke-width': 1 } }, 'crashes');
-			map.addLayer({ id: 'pk-circles-label', type: 'symbol', source: 'pk-circles', filter: ['>=', ['get', 'r'], 11],
-				layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
-					'text-allow-overlap': false },
-				paint: { 'text-color': '#fff', 'text-halo-color': P.CIRCLE_EDGE, 'text-halo-width': 1.4 } }); // above the crash dots, so counts stay whole
-			PK_STACKS.forEach((id, i) => map.addLayer({ id, type: 'circle', source: 'pk-chips', filter: ['==', ['get', 'i'], i],
-				layout: { visibility: 'none' },
-				paint: { 'circle-radius': P.CHIP_RADIUS, 'circle-color': P.PARKING_COLOR, 'circle-stroke-color': P.PARKING_EDGE,
-					'circle-stroke-width': 0.75, 'circle-translate': [0, -i * P.STACK_STEP_PX], 'circle-translate-anchor': 'viewport' } }, 'crashes'));
-			map.addLayer({ id: 'pk-stack-label', type: 'symbol', source: 'pk-points', filter: ['>', ['get', 'n'], P.STACK_CAP],
-				layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
-					'text-allow-overlap': true, 'text-ignore-placement': true },
-				paint: { 'text-color': P.CIRCLE_EDGE, 'text-halo-color': '#fff', 'text-halo-width': 1.5,
-					'text-translate': [0, -(P.STACK_CAP * P.STACK_STEP_PX + 8)], 'text-translate-anchor': 'viewport' } });
-			// Tilted map (#36): each chip a disc extruded off the street, base and top in meters per
-			// feature (P.stackDiscs), under the crash dots like the flat chips.
-			map.addLayer({ id: 'pk-discs', type: 'fill-extrusion', source: 'pk-discs', layout: { visibility: 'none' },
-				paint: { 'fill-extrusion-color': P.DISC_COLOR, 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'],
-					'fill-extrusion-opacity': 1 } }, 'crashes');
-			// The total, just above a full column: symbol-height-offset (meters) lifts it off the street.
-			map.addLayer({ id: 'pk-col-label', type: 'symbol', source: 'pk-points', filter: ['>', ['get', 'n'], P.STACK_CAP],
-				layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
-					'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-height-offset': P.columnTop(16) },
-				paint: { 'text-color': P.CIRCLE_EDGE, 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
-			for (const l of ['pk-circles', ...PK_STACKS, 'pk-discs']) {
-				map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
-				map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
-			}
-			map.on('moveend', () => parkingRefresh(false));
-			// Tilt (#36): pitch fires all through a tilt, so the chips stand up as soon as it passes
-			// P.TILT_ON; zoomend resizes the discs (pkTilt only rebuilds when the zoom moved enough).
-			map.on('pitch', pkTilt);
-			map.on('zoomend', pkTilt);
+			for (const o of OVERLAYS) o.addLayers('crashes', font);
+			// NYPD station houses (#99): above the chips and the crash dots, so a shield is never hidden.
+			map.addImage(ST.IMAGE, await shieldImage(), { pixelRatio: 2 });
+			map.addSource('sh', { type: 'geojson', data: /** @type {any} */ (EMPTY) });
+			map.addLayer({ id: 'sh-shields', type: 'symbol', source: 'sh', layout: { visibility: 'none', 'icon-image': ST.IMAGE,
+				'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': 'bottom' } });
+			map.on('mouseenter', 'sh-shields', () => (map.getCanvas().style.cursor = 'pointer'));
+			map.on('mouseleave', 'sh-shields', () => (map.getCanvas().style.cursor = ''));
 			// Boundary lines draw ABOVE the dots, so areas stay readable where crashes are dense.
 			map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#333', 'line-width': 1.2, 'line-opacity': 0.8 } });
 			map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
@@ -676,6 +565,7 @@
 					setArea(f.geo, id);
 					return;
 				}
+				if (stationClick(e)) return;
 				const groups = groupsAt(e.point, phone ? 12 : 3);
 				if (groups) {
 					if (phone) crash = groups;
@@ -683,7 +573,7 @@
 						.setLngLat([groups[0].longitude, groups[0].latitude]).setHTML(crashHTML(groups)).addTo(map);
 					return;
 				}
-				if (pk.on && parkingClick(e)) return;
+				if (sm.click(e) || pk.click(e)) return;
 				crash = null;
 				if (area) setArea(f.geo, '');
 			});
@@ -718,7 +608,9 @@
 			ready = true;
 			mapReady = true;
 			map.on('moveend', writeHash);
-			if (h.parking) toggleParking();
+			if (h.parking) pk.toggle();
+			if (h.summons) sm.toggle();
+			if (h.stations) toggleStations();
 			if (h.geo === 'custom' && f.lngLats.length) { f.geo = 'custom'; showDraw(f.lngLats); refresh(); }
 			else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
 			else refresh();
@@ -730,13 +622,29 @@
 
 <svelte:head><title>NYC Crash Mapper (open source prototype)</title></svelte:head>
 
-<div class="app" class:phone>
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && pn.full && !modal) setPanel('full', false); }} />
+
+<div class="app" class:phone class:full={pn.full} class:nostats={!showStats}>
 	<div class="map" bind:this={mapEl}></div>
-	{#if pk.on && view === 'map'}
-		<!-- #36: what the blue marks are, always in sight while the layer is on -->
-		<div class="pk-key" role="note" aria-label="Illegal parking legend">
-			<strong><i aria-hidden="true"></i>Illegal parking reports (311)</strong>
-			<span>Reports, not proven violations. <button onclick={() => openModal('help')}>More</button></span>
+	{#if (pk.s.on || sm.s.on || sh.on) && view === 'map' && !pn.full && !pn.legend}
+		<!-- #102: the legend folded (a phone starts this way): one small button brings it back -->
+		<button class="pk-key-btn" aria-expanded="false" aria-controls="pk-key" onclick={() => setPanel('legend', true)}>
+			{#if sm.s.on}<i class="sq" style:background={SM.GROUPS[0].color} aria-hidden="true"></i>{:else if pk.s.on}<i aria-hidden="true"></i>{/if}Legend
+		</button>
+	{:else if (pk.s.on || sm.s.on || sh.on) && view === 'map' && !pn.full}
+		<!-- #36, #84, #99: what the marks are, in sight while a layer is on; folds away (#102) -->
+		<div class="pk-key" id="pk-key" role="note" aria-label="Map layers legend">
+			<button class="fold" aria-expanded="true" aria-controls="pk-key" aria-label="Fold the legend" title="Fold the legend" onclick={() => setPanel('legend', false)}>–</button>
+			{#if pk.s.on}<strong><i aria-hidden="true"></i>Illegal parking reports (311)</strong>
+				<span>Reports, not proven violations.</span>{/if}
+			{#if sm.s.on}<strong><i class="sq" aria-hidden="true"></i>Traffic summonses (NYPD)</strong>
+				<ul class="key-groups" aria-label="Summons colors by vehicle type">
+					{#each SM.GROUPS as g}<li><i class="sq" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
+				</ul>
+				<span>{SM.POINT_NOTE}</span>{/if}
+			{#if sh.on}<strong><span class="shield" aria-hidden="true">{@html ST.shieldSVG(0.7)}</span>NYPD station houses</strong>{/if}
+			{#if pk.s.on && sm.s.on}<span>Both on: parking piles on the left, summons piles on the right.</span>{/if}
+			<span><button onclick={() => openModal('help')}>More</button></span>
 		</div>
 	{/if}
 
@@ -763,38 +671,66 @@
 		<div class="zoom-controls">
 			<button aria-label="Zoom in" onclick={() => map.zoomIn()}>+</button>
 			<button aria-label="Zoom out" onclick={() => map.zoomOut()}>−</button>
+			<button class="full-btn" aria-pressed={pn.full} title={pn.full ? 'Show the panels again' : 'Full-screen map: hide the panels'}
+				aria-label="Full-screen map" onclick={() => setPanel('full', !pn.full)}>{pn.full ? '⤡' : '⤢'}</button>
 		</div>
-		<p class="map-stats-disclaimer"><strong>Note:</strong> Map data may differ from stats below due to lack of location information provided by the NYPD.</p>
+		{#if showStats}<p class="map-stats-disclaimer"><strong>Note:</strong> Map data may differ from stats below due to lack of location information provided by the NYPD.</p>{/if}
 
-		<aside class="ui app-options-filters" aria-label="Map Options">
-			<details class="map-options" open>
+		{#if !pn.full}<aside class="ui app-options-filters" class:folded={!pn.options} aria-label="Map Options">
+			<details class="map-options" open={pn.options} ontoggle={(e) => setPanel('options', e.currentTarget.open)}>
 				<summary>Map Options</summary>
 				<div class="scroll">
 					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
-						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} onfly={flyToIx} />
+						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
 				</div>
 			</details>
-		</aside>
-		<section class="ui app-stats-legend" aria-label="Stats">
-			{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else}<p class="loading">{status}</p>{/if}
-		</section>
+		</aside>{/if}
+		{#if showStats}
+			<section class="ui app-stats-legend" aria-label="Stats">
+				{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else}<p class="loading">{status}</p>{/if}
+				<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => setPanel('stats', false)}>Hide stats ▾</button>
+			</section>
+		{:else if !pn.full}
+			<button class="show-stats" aria-expanded="false" onclick={() => setPanel('stats', true)}>Show stats ▴</button>
+		{/if}
 		<p class="speed">{note}</p>
 	{/if}
 
 	<!-- Phone: stats bar, Map Options button, sheets -->
 	{#if phone && view === 'map'}
-		{#if pkCard}
+		{#if ovCard?.kind === 'pk'}
+			{@const r = ovCard.r}
 			<section class="crash-card" aria-label="Illegal parking reports">
 				<div class="ph"><h6>Illegal parking reports to 311</h6>
-					<button class="iconbtn light" aria-label="Close" onclick={() => (pkCard = null)}>✕</button></div>
-				<p class="sub">{n(pkCard.n)} report{pkCard.n === 1 ? '' : 's'} at this spot, {P.monthSpan(pkCard.first, pkCard.last)}</p>
+					<button class="iconbtn light" aria-label="Close" onclick={() => (ovCard = null)}>✕</button></div>
+				<p class="sub">{n(r.n)} report{r.n === 1 ? '' : 's'} at this spot, {P.monthSpan(r.first, r.last)}</p>
 				<dl>
-					{#if pkCard.addr}<dt>Address given</dt><dd>{pkCard.addr}</dd>{/if}
-					{#each String(pkCard.types ?? '').split('; ') as t}
+					{#if r.addr}<dt>Address given</dt><dd>{r.addr}</dd>{/if}
+					{#each String(r.types ?? '').split('; ') as t}
 						{@const i = t.lastIndexOf(': ')}<dt>{t.slice(0, i)}</dt><dd>{t.slice(i + 2)}</dd>
 					{/each}
 				</dl>
 				<p class="sub">A report to 311 is not a proven violation. Source: NYC 311 via NYC Open Data, modified by BetaNYC.</p>
+			</section>
+		{:else if ovCard?.kind === 'sm'}
+			{@const c = SM.card(ovCard.r)}
+			<section class="crash-card" aria-label="Traffic summonses">
+				<div class="ph"><h6>{c.title}</h6>
+					<button class="iconbtn light" aria-label="Close" onclick={() => (ovCard = null)}>✕</button></div>
+				<p class="sub">{c.line}</p>
+				<h6 class="card-h">By vehicle type</h6>
+				<ul class="card-list">{#each c.cats as x}<li>{x}</li>{/each}</ul>
+				<h6 class="card-h">Top violation codes</h6>
+				<ul class="card-list">{#each c.codes as x}<li>{x}</li>{/each}</ul>
+				{#if c.more}<p class="sub">and {c.more} more code{c.more === 1 ? '' : 's'}</p>{/if}
+				<p class="sub">{c.notes.join(' ')} Source: NYPD via NYC Open Data, modified by BetaNYC.</p>
+			</section>
+		{:else if ovCard?.kind === 'sh'}
+			<section class="crash-card" aria-label="NYPD station house">
+				<div class="ph"><h6>{ST.title(ovCard.r)}</h6>
+					<button class="iconbtn light" aria-label="Close" onclick={() => (ovCard = null)}>✕</button></div>
+				<p class="sub">{ovCard.r.address}{ovCard.r.borough ? `, ${ovCard.r.borough}` : ''}</p>
+				<p class="sub">Source: <a href={ST.safeUrl(ovCard.r.source_url)} target="_blank" rel="noopener">NYPD's precincts page</a>, read {ovCard.r.checked}; placed on the map by BetaNYC.</p>
 			</section>
 		{:else if crash}
 			<section class="crash-card" aria-label="Crash details">
@@ -813,8 +749,11 @@
 					</dl>
 				{/each}
 			</section>
-		{:else}
+		{:else if !pn.full}
 			<button class="fab" onclick={() => (sheetOpen = true)}>⚲ Map Options</button>
+			{#if !pn.stats}
+				<button class="show-stats" aria-expanded="false" onclick={() => setPanel('stats', true)}>Show stats ▴</button>
+			{:else}
 			<button class="statsbar" aria-expanded={statsOpen} onclick={() => (statsOpen = true)}>
 				{#if stats}
 					<span class="txt">
@@ -825,7 +764,11 @@
 					<span class="chev" aria-hidden="true">▲</span>
 				{:else}<span class="txt">{status}</span>{/if}
 			</button>
+			<button class="iconbtn light fold-bar" aria-label="Hide the stats bar" title="Hide the stats bar" onclick={() => setPanel('stats', false)}>▾</button>
+			{/if}
 		{/if}
+		<button class="full-btn phone-full" aria-pressed={pn.full} aria-label="Full-screen map"
+			title={pn.full ? 'Show the panels again' : 'Full-screen map: hide the panels'} onclick={() => setPanel('full', !pn.full)}>{pn.full ? '⤡' : '⤢'}</button>
 	{/if}
 
 	{#if phone && (sheetOpen || statsOpen || menuOpen)}
@@ -835,7 +778,7 @@
 	{#if phone && sheetOpen}
 		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
 			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
-				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} {pk} onparking={toggleParking} onparkingtype={parkingType} onhelp={helpIx} onfly={flyToIx} />
+				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
 		</Sheet>
 	{/if}
 
@@ -888,15 +831,7 @@
 </div>
 
 <style>
-	/* Colors from nyc-crash-mapper/scss/_variables.scss (as captured in the approved mockups) */
-	:global(:root) {
-		--yellow-orange: #fecc5c; --orange: #fd8d3c; --orange-red: #f03b20;
-		--marine: #105b63; --marine-light: #18868f; --title: #3f9aa1; --off-white: #fffad5;
-		--grey: #3d3d3d; --ui-grey: rgba(61, 61, 61, .94); --btn-hover: #fedd8f;
-		--roboto: Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-	}
-	:global(html, body) { margin: 0; height: 100%; font-family: var(--roboto); background: #f2f1ee; }
-	:global(*) { box-sizing: border-box; }
+	/* Colors, fonts and focus: src/app.css (CHEKPEDS's colors as NYSDS tokens, #100). */
 	.app { position: fixed; inset: 0; overflow: hidden; color: var(--off-white); }
 	.map { position: absolute; inset: 0; }
 	h1, h2, h5, h6 { margin: 0; }
@@ -935,7 +870,8 @@
 	.app-stats-legend { left: 0; bottom: 0; width: calc(100vw - 300px); height: 120px; }
 	.loading { margin: 12px; }
 	/* its own line above the map credits, which sit bottom left (#45) */
-	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 156px; left: 10px; right: 310px; margin: 0; font-size: 11px; color: var(--marine-light); }
+	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 156px; left: 10px; right: 310px; margin: 0; font-size: 11px; color: var(--marine);
+		background: rgba(255, 255, 255, .85); padding: 1px 4px; justify-self: start; width: fit-content; }
 	.speed { position: absolute; z-index: 2; bottom: 121px; right: 310px; margin: 0; font-size: 10px; color: #777; display: none; }
 	:global(.maplibregl-ctrl-bottom-right) { right: auto; left: 0; bottom: 116px; }
 	.app:not(.phone) :global(.maplibregl-ctrl-attrib) { background: transparent; }
@@ -982,18 +918,58 @@
 		border-left: 4px solid transparent; background: none; text-align: left; color: var(--title); font: 17px var(--roboto); cursor: pointer; }
 	.drawer li button.active { font-weight: 700; color: var(--marine); border-left-color: var(--yellow-orange); background: #fff6d9; }
 	.drawer li button:disabled { color: #999; cursor: default; }
-	.drawer small { font-size: 11.5px; color: #888; }
+	.drawer small { font-size: 11.5px; color: var(--hint); }
 	.drawer .sep { height: 1px; background: #e2e2e2; margin: 6px 16px; }
 	/* #36 legend on the map */
 	.pk-key { position: absolute; z-index: 4; left: 50px; top: 66px; max-width: 250px; background: rgba(255, 255, 255, .94); color: #163a70;
 		border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); padding: 6px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
 	.pk-key strong { display: flex; align-items: center; gap: 6px; }
+	.pk-key i.sq { border-radius: 0; background: #105b63; }
+	.pk-key .shield { display: inline-flex; }
+	.card-h { margin: 6px 0 2px; font-size: 12px; }
+	.card-list { margin: 0 0 4px; padding-left: 16px; font-size: 12px; }
 	.pk-key i { width: 9px; height: 9px; border-radius: 50%; background: #2359a8; box-shadow: 0 0 0 1px #fff, 0 0 0 2px #163a70; }
 	.pk-key button { border: 0; background: none; padding: 0; color: #2359a8; text-decoration: underline; font: inherit; cursor: pointer; }
 	.phone .pk-key { left: 8px; top: 64px; max-width: calc(100% - 80px); }
 	:global(.pop.pk ul) { margin: 0 0 4px; padding-left: 16px; font-size: 11px; }
 	:global(.pop .pk-note) { margin-top: 6px; font-style: italic; }
+	/* #102: full-screen map, folded panels */
+	.pk-key { padding-right: 30px; }
+	.pk-key .fold { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: none;
+		color: #163a70; font-size: 18px; line-height: 22px; text-decoration: none; cursor: pointer; }
+	.pk-key .fold:hover { background: #e8eef7; }
+	.key-groups { list-style: none; margin: 0 0 2px 15px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
+	.key-groups li { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+	.pk-key i.sq, .pk-key-btn i.sq { box-shadow: 0 0 0 1px #1b1b1b; }
+	.pk-key-btn { position: absolute; z-index: 4; left: 50px; top: 66px; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+		border: 0; border-radius: 4px; background: rgba(255, 255, 255, .94); color: #163a70; font: 500 12px var(--roboto); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); cursor: pointer; }
+	.pk-key-btn i { width: 9px; height: 9px; border-radius: 50%; background: #2359a8; }
+	.pk-key-btn i.sq { border-radius: 0; }
+	.phone .pk-key { padding-right: 44px; }
+	.phone .pk-key .fold { width: 40px; height: 40px; top: 0; right: 0; font-size: 22px; }
+	.phone .pk-key-btn { left: 8px; top: 64px; min-height: 44px; font-size: 13px; }
+	.zoom-controls .full-btn { margin-top: 6px; border-bottom: 1px solid var(--marine-light) !important; font-size: 18px; }
+	.full-btn[aria-pressed='true'] { background: var(--marine); color: var(--off-white); }
+	.app-options-filters.folded { bottom: auto; padding-bottom: 0; }
+	.app-options-filters.folded .map-options { border-bottom: 0; }
+	.fold-stats { position: absolute; top: -24px; right: 0; height: 24px; border: 0; border-radius: 4px 4px 0 0; background: var(--ui-grey); color: var(--off-white);
+		font: 500 11px var(--roboto); text-transform: uppercase; cursor: pointer; padding: 0 10px; }
+	.fold-stats:hover { text-decoration: underline; }
+	.show-stats { position: absolute; z-index: 3; left: 10px; bottom: 26px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 4px;
+		background: var(--ui-grey); color: var(--off-white); font: 500 12px var(--roboto); text-transform: uppercase; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
+	.phone .show-stats { left: 12px; bottom: 16px; min-height: 44px; z-index: 6; }
+	.nostats :global(.maplibregl-ctrl-bottom-right) { bottom: 0; }
+	.app:not(.phone):not(.full).nostats :global(.maplibregl-ctrl-bottom-right) { left: 140px; }
+	.app.phone.nostats :global(.maplibregl-ctrl-bottom-right) { bottom: 64px; }
+	.app.phone.full :global(.maplibregl-ctrl-bottom-right) { bottom: 0; }
+	.phone.nostats .fab { bottom: 16px; }
+	.statsbar { padding-right: 56px; }
+	.fold-bar { position: absolute; z-index: 7; right: 6px; bottom: 18px; }
+	.phone-full { position: absolute; z-index: 6; right: 10px; top: 158px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 4px;
+		background: #fff; color: #333; font-size: 22px; box-shadow: 0 0 0 2px rgba(0, 0, 0, .1); cursor: pointer; }
 	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; max-height: 60%; overflow-y: auto; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+	/* a link on the dark card (the station house source): the yellow, not the browser's blue (1.6:1) */
+	.crash-card a { color: var(--yellow-orange); }
 	.crash-card .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.crash-card h6 { font-size: 15px; font-weight: 700; }
 	.crash-card .sub { font-size: 13px; margin: 0 0 8px; opacity: .9; }

@@ -123,8 +123,9 @@ export function discRing(lon, lat, r, sides = DISC_SIDES) {
 	const dLat = r / 111320; // meters in a degree of latitude
 	const dLon = dLat / Math.cos((lat * Math.PI) / 180);
 	const ring = [];
+	const turn = sides === 4 ? Math.PI / 4 : 0; // a square sits square to the map, not as a diamond
 	for (let j = 0; j < sides; j++) {
-		const a = (2 * Math.PI * j) / sides;
+		const a = (2 * Math.PI * j) / sides + turn;
 		ring.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
 	}
 	ring.push(ring[0]);
@@ -136,11 +137,12 @@ export function discRing(lon, lat, r, sides = DISC_SIDES) {
  * carries its base `b` and top `h` in meters (fill-extrusion-base / -height), its level `i`, the
  * spot's total `n` and the spot's place `k` in `rows` (a tap finds the spot by `k`, as for flat chips).
  */
-export function stackDiscs(rows, zoom, cap = STACK_CAP) {
+export function stackDiscs(rows, zoom, cap = STACK_CAP, { dxPx = 0, sides = DISC_SIDES } = {}) {
 	const { r, h, step } = discSize(zoom);
+	const dLon = (dxPx * metersPerPixel(zoom)) / (111320 * COS_NYC); // side-by-side piles (overlay.svelte.js)
 	const features = [];
 	rows.forEach((row, k) => {
-		const ring = discRing(row.lon, row.lat, r);
+		const ring = discRing(row.lon + dLon, row.lat, r, sides);
 		for (let i = 0; i < Math.min(row.n, cap); i++) {
 			const b = i * step;
 			features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] },
@@ -195,9 +197,9 @@ const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
  * @param {{startDate: string, endDate: string, geo: string, identifier: string, lngLats?: number[][]}} p
  * @param {string[]} off
  */
-export function parkingWhere(p, off = []) {
+export function parkingWhere(p, off = [], table = 'parking') {
 	const area = p.geo === 'custom'
-		? (p.lngLats?.length ? `AND ${POINT_KEY} IN (SELECT k FROM parking_custom)` : '')
+		? (p.lngLats?.length ? `AND ${POINT_KEY} IN (SELECT k FROM ${table}_custom)` : '')
 		: areaWhere(p.geo, p.identifier);
 	const types = off.length ? `AND descriptor NOT IN (${off.map(q).join(', ')})` : '';
 	return `${dateWhere(p.startDate, p.endDate)} ${area} ${types}`;
@@ -220,25 +222,25 @@ export function padBox(b, f = 0.5) {
 export const boxInside = (a, b) => a[0][0] >= b[0][0] && a[0][1] >= b[0][1] && a[1][0] <= b[1][0] && a[1][1] <= b[1][1];
 
 /** Grid cells in a box: count, and the count-weighted center of the complaints in each cell. */
-export function gridSQL(where, [dx, dy], box) {
+export function gridSQL(where, [dx, dy], box, table = 'parking') {
 	return `SELECT CAST(sum(n) AS DOUBLE) AS n,
       sum(n * CAST(lon5 AS DOUBLE)) / sum(n) / 1e5 AS lon, sum(n * CAST(lat5 AS DOUBLE)) / sum(n) / 1e5 AS lat
-    FROM parking WHERE ${where} ${bboxWhere(box)}
+    FROM ${table} WHERE ${where} ${bboxWhere(box)}
     GROUP BY floor(lon5 / ${dx}), floor(lat5 / ${dy})`;
 }
 
 /** The biggest cell anywhere in the filtered data at this cell size, for a size scale that does
  * not change while panning. */
-export function gridMaxSQL(where, [dx, dy]) {
-	return `SELECT CAST(max(s) AS DOUBLE) AS max FROM (SELECT sum(n) AS s FROM parking WHERE ${where}
+export function gridMaxSQL(where, [dx, dy], table = 'parking') {
+	return `SELECT CAST(max(s) AS DOUBLE) AS max FROM (SELECT sum(n) AS s FROM ${table} WHERE ${where}
     GROUP BY floor(lon5 / ${dx}), floor(lat5 / ${dy}))`;
 }
 
 /** How many points, and how many chips they would make, in a box. */
-export function chipCountSQL(where, box, cap = STACK_CAP) {
+export function chipCountSQL(where, box, cap = STACK_CAP, table = 'parking') {
 	return `SELECT COUNT(*) AS points, CAST(COALESCE(sum(LEAST(t, ${cap})), 0) AS DOUBLE) AS chips,
       CAST(COALESCE(MAX(t), 0) AS DOUBLE) AS max
-    FROM (SELECT sum(n) AS t FROM parking WHERE ${where} ${bboxWhere(box)} GROUP BY lat5, lon5)`;
+    FROM (SELECT sum(n) AS t FROM ${table} WHERE ${where} ${bboxWhere(box)} GROUP BY lat5, lon5)`;
 }
 
 /** One row per point in a box: count, address, and the count per type ("Blocked Hydrant: 3; ..."). */
@@ -254,8 +256,8 @@ export function pointsSQL(where, box) {
 }
 
 /** Complaints and points in the whole filtered data (what the switch's line reports). */
-export function totalSQL(where) {
-	return `SELECT CAST(COALESCE(sum(n), 0) AS DOUBLE) AS n FROM parking WHERE ${where}`;
+export function totalSQL(where, table = 'parking') {
+	return `SELECT CAST(COALESCE(sum(n), 0) AS DOUBLE) AS n FROM ${table} WHERE ${where}`;
 }
 
 /**

@@ -306,7 +306,7 @@
 	.iconbtn { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border: 0; background: transparent;
 		border-radius: 6px; color: var(--marine); font-size: 22px; padding: 0; cursor: pointer; line-height: 1; }
 	.iconbtn:hover { background: transparent; }
-	.apptitle { margin: 0; font-size: 19px; font-weight: 400; color: #3f9aa1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.apptitle { margin: 0; font-size: 19px; font-weight: 400; color: var(--title); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 	.apptitle span { font-size: 14px; }
 	.phone .legend { flex-wrap: wrap; padding: 6px 12px; row-gap: 4px; }
 	.phone .selections { flex-wrap: wrap; gap: 0 10px; }

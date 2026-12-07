@@ -104,28 +104,35 @@ export async function registerExtra(name, path, table) {
 	await dbRef.dropFile(name);
 }
 
-// Illegal parking complaints (#36): one file per month (data/parking/YYYY-MM.parquet, 20-380 KB),
-// loaded into the table `parking` only when the switch is on, and only the months the date filter
-// covers. Same queue as the crashes, so a month loads once.
-const parkingLoaded = new Set();
-let parkingVersion = 0;
+// Map overlays, one file per month, loaded into their own table only when their switch is on, and
+// only the months the date filter covers: illegal parking (#36, data/parking/YYYY-MM.parquet,
+// table `parking`) and traffic summonses (#84, data/summons/YYYY-MM.parquet, table `summons`).
+// Same queue as the crashes, so a month loads once.
+const overlayLoaded = /** @type {Record<string, Set<string>>} */ ({});
+const overlayVersions = /** @type {Record<string, number>} */ ({});
 
-/** Make sure the table `parking` holds these months ("YYYY-MM"). */
-export function loadParking(dataDir, months) {
+/** Make sure `table` holds these months ("YYYY-MM") from data/<folder>/. */
+export function loadOverlay(dataDir, table, folder, months) {
 	chain = chain.then(async () => {
-		const todo = months.filter((m) => !parkingLoaded.has(m));
+		const done = (overlayLoaded[table] ??= new Set());
+		const todo = months.filter((m) => !done.has(m));
 		if (!todo.length) return;
 		const conn = await connect(dataDir);
-		const names = todo.map((m) => `parking-${m}.parquet`);
-		await Promise.all(todo.map((m, i) => registerWhole(names[i], `${dataDir}parking/${m}.parquet`)));
+		const names = todo.map((m) => `${table}-${m}.parquet`);
+		await Promise.all(todo.map((m, i) => registerWhole(names[i], `${dataDir}${folder}/${m}.parquet`)));
 		const src = `SELECT * FROM read_parquet([${names.map((n) => `'${n}'`).join(',')}])`;
-		await conn.query(parkingLoaded.size ? `INSERT INTO parking ${src}` : `CREATE TABLE parking AS ${src}`);
+		await conn.query(done.size ? `INSERT INTO ${table} ${src}` : `CREATE TABLE ${table} AS ${src}`);
 		for (const n of names) await dbRef.dropFile(n);
-		for (const m of todo) parkingLoaded.add(m);
-		parkingVersion++;
+		for (const m of todo) done.add(m);
+		overlayVersions[table] = (overlayVersions[table] ?? 0) + 1;
 	});
 	return chain;
 }
 
-/** Changes each time more parking months load (custom.js redoes a drawn area then). */
-export const parkingLoadedVersion = () => parkingVersion;
+/** Changes each time more months of `table` load (custom.js redoes a drawn area then). */
+export const overlayLoadedVersion = (table) => overlayVersions[table] ?? 0;
+
+/** Make sure the table `parking` holds these months ("YYYY-MM"). */
+export const loadParking = (dataDir, months) => loadOverlay(dataDir, 'parking', 'parking', months);
+/** Changes each time more parking months load. */
+export const parkingLoadedVersion = () => overlayLoadedVersion('parking');

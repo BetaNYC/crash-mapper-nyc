@@ -15,7 +15,7 @@ Inputs
   data/raw/history/crashes-history.parquet   the same dataset, 2012-07-01 to the history cutoff
                                      (pipeline/pack_history.py; optional, a GitHub Release in CI)
   data/reference/boundaries_wkb/*.csv boundary tables: the districts from NYC Planning's release
-                                     on NYC Open Data (pipeline/fetch_boundaries.py, #82; boundaries.json
+                                     (Bytes of the Big Apple, pipeline/fetch_boundaries.py, #82; boundaries.json
                                      says which); boroughs and the vehicle table from the CARTO account
   data/reference/vehicletype_crosswalk_prod.csv   vehicle alias table, same source
 
@@ -95,7 +95,7 @@ def assign_sql(points: str, tbl: str, cast: str) -> str:
 def main() -> None:
     files = sorted(RAW.glob("part-*.csv"))
     if not files:
-        sys.exit(f"no raw files in {RAW}; run pipeline/fetch_soda.sh first")
+        sys.exit(f"no raw files in {RAW}; run pipeline/fetch_crashes.py first")
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
 
@@ -375,17 +375,22 @@ def main() -> None:
     # boundary outlines for the Filter by Boundary panel: dissolved by identifier, like filterByAreaSQL
     bdir = SITE / "boundaries"
     bdir.mkdir(exist_ok=True)
+    bnd = json.loads((REF / "boundaries_wkb" / "boundaries.json").read_text())
+    nta_boro = bnd.get("nta_boroughs") or {}
     for key, tbl in [("borough", "nyc_borough"), *[(k, v[0]) for k, v in BOUNDARIES.items()]]:
         ident = "borough" if key == "borough" else "identifier"
-        # Neighborhoods carry their borough so the list can tell apart look-alike names
-        # (Bay Terrace, Queens vs Bay Terrace, Staten Island). Placed by a point inside each NTA.
-        boro = ("""(SELECT b.borough FROM nyc_borough b
-                     WHERE ST_Within(ST_PointOnSurface(u.g), b.geom) LIMIT 1)"""
-                if key == "neighborhood" else "NULL")
         rows = con.execute(f"""
           WITH u AS (SELECT CAST({ident} AS VARCHAR) AS id, ST_Union_Agg(geom) AS g FROM {tbl} GROUP BY 1)
-          SELECT id, ST_AsGeoJSON(ST_SimplifyPreserveTopology(g, 0.0001)), {boro}
+          SELECT id, ST_AsGeoJSON(ST_SimplifyPreserveTopology(g, 0.0001)), NULL
           FROM u ORDER BY 1""").fetchall()
+        if key == "neighborhood":
+            # Neighborhoods carry their borough, "Bay Terrace (Queens)" (#95, Data SOP rule 1): NYC
+            # Planning's own BoroName for each NTA, recorded by fetch_boundaries.py. NTA names are
+            # unique (fetch_boundaries.py stops if one repeats); the borough is for the reader.
+            missing = [i for i, _, _ in rows if i not in nta_boro]
+            if missing:
+                sys.exit(f"no borough for NTA(s) {missing[:5]}; rerun pipeline/fetch_boundaries.py")
+            rows = [(i, g, nta_boro[i]) for i, g, _ in rows]
         fc = {"type": "FeatureCollection", "features": [
             {"type": "Feature",
              "properties": {"identifier": i, **({"borough": b} if b else {})},
@@ -433,10 +438,11 @@ def main() -> None:
             "lion_release": ix["lion_release"], "cols": cols, "boards": boards, "areas": areas}, separators=(",", ":")))
         meta["intersections"]["per_board"] = {k: pb[k] for k in ("districts", "jias", "on_a_line") if k in pb}
         print(f"wrote {SITE / 'ix_cd.json'}: {len(rows)} rows in {len(boards)} areas (districts and Joint Interest Areas)")
-    # Which release the district lines come from, for the About page (#82).
-    bnd = json.loads((REF / "boundaries_wkb" / "boundaries.json").read_text())
+    # Which release the district lines come from, for the About page (#82): NYC Planning's own
+    # files and pages for each layer, and the same layer's NYC Open Data id.
     meta["boundaries"] = {"release": bnd["release"], "publisher": bnd["publisher"],
-                          "datasets": {k.removeprefix("nyc_"): v["dataset"] for k, v in bnd["layers"].items()}}
+                          "layers": {k.removeprefix("nyc_"): {f: v[f] for f in ("file", "url", "page", "open_data")}
+                                     for k, v in bnd["layers"].items()}}
     (SITE / "meta.json").write_text(json.dumps(meta, indent=2))
 
 

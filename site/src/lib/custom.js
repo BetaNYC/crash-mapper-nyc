@@ -4,7 +4,7 @@
 // CHANGED: no spatial extension in the browser. We pick the crashes inside the polygon once
 // (bounding box in DuckDB, then a point-in-polygon test here) and keep their ids in the table
 // custom_ids, which every query then filters on.
-import { query, loadedVersion, parkingLoadedVersion } from './db.js';
+import { query, loadedVersion, overlayLoadedVersion } from './db.js';
 import { POINT_KEY } from './parking.js';
 
 /** Ray casting; ring is [[lng, lat], ...]. */
@@ -35,17 +35,20 @@ export async function setCustomArea(lngLats) {
 /** WHERE clause for crashes inside the drawn area. */
 export const customWhere = 'AND cartodb_id IN (SELECT cartodb_id FROM custom_ids)';
 
-let currentParking = '';
-/** The same for the illegal parking points (#36): their keys go in parking_custom. */
-export async function setParkingCustomArea(lngLats) {
-	const key = JSON.stringify(lngLats) + '@' + parkingLoadedVersion();
-	if (key === currentParking) return null;
+const currentOverlay = /** @type {Record<string, string>} */ ({});
+/** The same for a map overlay's points (#36 parking, #84 summons): their keys go in <table>_custom. */
+export async function setOverlayCustomArea(table, lngLats) {
+	const key = JSON.stringify(lngLats) + '@' + overlayLoadedVersion(table);
+	if (key === currentOverlay[table]) return null;
 	const xs = lngLats.map((p) => p[0]), ys = lngLats.map((p) => p[1]);
-	const rows = await query(`SELECT DISTINCT lon5, lat5, ${POINT_KEY} AS k FROM parking
+	const rows = await query(`SELECT DISTINCT lon5, lat5, ${POINT_KEY} AS k FROM ${table}
     WHERE lon5 BETWEEN ${Math.floor(Math.min(...xs) * 1e5)} AND ${Math.ceil(Math.max(...xs) * 1e5)}
       AND lat5 BETWEEN ${Math.floor(Math.min(...ys) * 1e5)} AND ${Math.ceil(Math.max(...ys) * 1e5)}`);
 	const ks = rows.filter((r) => inside([r.lon5 / 1e5, r.lat5 / 1e5], lngLats)).map((r) => r.k);
-	await query(`CREATE OR REPLACE TABLE parking_custom AS SELECT unnest([${ks.length ? ks.join(',') : 'NULL'}]::BIGINT[]) AS k`);
-	currentParking = key;
+	await query(`CREATE OR REPLACE TABLE ${table}_custom AS SELECT unnest([${ks.length ? ks.join(',') : 'NULL'}]::BIGINT[]) AS k`);
+	currentOverlay[table] = key;
 	return ks.length;
 }
+
+/** Illegal parking (#36). */
+export const setParkingCustomArea = (lngLats) => setOverlayCustomArea('parking', lngLats);

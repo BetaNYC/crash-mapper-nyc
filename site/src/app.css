@@ -1,0 +1,41 @@
+/* Crash Mapper's look on BetaNYC's version of the NYS Design System (#100), as BikeStat and the
+   POPS map use it (BetaNYC/bikestat site/src/app.css; BetaNYC/pops-map code/nysds.py): NYSDS
+   tokens (@nysds/styles 1.24.0, bundled in +layout.svelte), with CHEKPEDS's colors as the theme
+   (Noel, 2026-12-06) and BetaNYC's fonts in every NYSDS font token, so nothing falls back to the
+   State's fonts. No State header, footer, logo or fonts. Loaded after @nysds/styles, so these win.
+
+   CHEKPEDS's colors come from nyc-crash-mapper/scss/_variables.scss. Two were darkened for text,
+   to reach WCAG 2.2 AA (4.5:1 for small text) on the panels' light backgrounds; tests/nysds.test.mjs
+   checks every pair:
+     --marine-light  #18868f -> #13707a  (4.10:1 -> 5.48:1 on the off-white buttons)
+     --title         #3f9aa1 -> #2c7a80  (3.17:1 -> 4.79:1 on the phone's light bars)
+   The crash dot scale (yellow-orange, orange, orange-red) is data, and stays as it was. */
+:root {
+	/* CHEKPEDS */
+	--yellow-orange: #fecc5c; --orange: #fd8d3c; --orange-red: #f03b20;
+	--marine: #105b63; --marine-light: #13707a; --title: #2c7a80; --off-white: #fffad5;
+	--grey: #3d3d3d; --ui-grey: rgba(61, 61, 61, .94); --btn-hover: #fedd8f;
+	--hint: #595959;
+
+	/* NYSDS theme steps, from CHEKPEDS's marine */
+	--nys-color-theme-faint: #f2f8f8; --nys-color-theme-weaker: #dff0f0; --nys-color-theme-weak: #a9d3d6;
+	--nys-color-theme-mid: #13707a; --nys-color-theme: #105b63; --nys-color-theme-strong: #0b444a; --nys-color-theme-stronger: #062c30;
+	--nys-color-link: #105b63; --nys-color-link-strong: #0b444a; --nys-color-link-strongest: #062c30;
+	--nys-color-focus: #105b63; --nys-color-ink: #1b1b1b; --nys-color-text: #1b1b1b; --nys-color-text-weak: #4a4d4f;
+
+	/* BetaNYC's fonts (Google Fonts, app.html): Roboto for the interface, as CHEKPEDS's site had
+	   (it named Roboto but never loaded it, so pages fell back to Helvetica or Arial), and
+	   Poppins for running text in About and Help. */
+	--roboto: Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+	--poppins: Poppins, 'Helvetica Neue', Arial, sans-serif;
+	--nys-font-family-sans: var(--roboto); --nys-font-family-ui: var(--roboto); --nys-font-family-body: var(--poppins);
+	--nys-font-family-heading: var(--roboto); --nys-font-family-display: var(--roboto); --nys-font-family-agency: var(--roboto);
+	--nys-font-family-alt: var(--roboto);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: var(--roboto); background: #f2f1ee; color: var(--nys-color-ink); }
+
+/* Focus: a 3px marine ring with an off-white gap inside it, so it shows on the light panels
+   (the marine ring) and on the dark grey panels (the off-white gap). */
+:focus-visible { outline: 3px solid var(--nys-color-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--off-white); }
+.maplibregl-canvas:focus-visible { outline-offset: -3px; box-shadow: none; }

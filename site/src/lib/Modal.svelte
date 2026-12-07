@@ -21,6 +21,9 @@
 	];
 
 	const w = $derived(ixWords(ix.m));
+	const LAYER_NAME = { city_council: 'City Council districts', community_board: 'Community districts',
+		neighborhood: 'Neighborhood Tabulation Areas (2020)', nypd_precinct: 'Police precincts',
+		senate: 'State Senate districts', assembly: 'State Assembly districts' };
 	const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 	const since = minDate ? `${MONTHS[+minDate.slice(5, 7) - 1]} ${minDate.slice(0, 4)}` : 'November 2023';
 	let copied = $state(false);
@@ -52,9 +55,14 @@
 			NYC Planning's LION street map, release {w.release}, with the original Crash Mapper's method, along with the top 50 in each
 			community board and in each large park and airport. Both are rebuilt every year; these lists were built {w.built}.{/if}{#if ix.b}{' '}Community boards, council, Assembly and State Senate districts,
 			neighborhoods (2020 Neighborhood Tabulation Areas) and police precincts use NYC Planning's
-			release {ix.b.release} lines, published on NYC Open Data, and
-			every crash since 2012 is placed in today's lines. The original used older lines, so district numbers can differ from
-			crashmapper.org.{/if}{' '}Everything below is CHEKPEDS's text from crashmapper.org.
+			release {ix.b.release.toUpperCase()} lines (shoreline-clipped), from its <a href="https://www.nyc.gov/content/planning/pages/resources/datasets">Bytes of the Big Apple</a> files,
+			and every crash since 2012 is placed in today's lines. The address search and the NYPD station houses use NYC Planning's
+			address file (PAD) from the same release. The original used older lines, so district numbers can differ from
+			crashmapper.org.{/if}{' '}Three layers can go on the map next to the crashes, never blended with them into a score:
+			illegal parking reports to 311 (NYC 311, through BetaNYC's BoardStat), traffic summonses (NYPD, <a href="https://data.cityofnewyork.us/d/57p3-pdcj">Moving Violation B Summons</a>,
+			year to date and <a href="https://data.cityofnewyork.us/d/bme5-7ty4">historic</a>, on NYC Open Data) and NYPD station houses
+			(<a href="https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page">NYPD's precincts page</a>). BetaNYC modified each one to
+			put it on the map; How to Use says how. Everything below is CHEKPEDS's text from crashmapper.org.
 		</div>
 		<h6>TAKE ACTION</h6>
 		<ul>
@@ -122,6 +130,34 @@
 						about LION's accuracy.</p>
 				</div>
 			{/if}
+			<!-- Added in this rebuild (#84, #99, #101): not CHEKPEDS's copy. -->
+			<div class="added" id="help-fullscreen">
+				<h6>Full-screen map</h6>
+				<p>Press the <strong>full-screen map</strong> button (⤢, under the zoom buttons) to hide Map Options, the stats bar and the layer legend, and press it again (or Escape) to bring them back. Each one also folds on its own: the – on the legend, <strong>Hide stats</strong> above the stats bar, and the Map Options heading. On a phone the legend starts folded; tap <strong>Legend</strong> to open it. A shared link keeps what is hidden.</p>
+			</div>
+			<div class="added" id="help-summons">
+				<h6>Traffic summonses (NYPD)</h6>
+				<p>Turn on <strong>Traffic summonses (NYPD)</strong> under Map Options to see moving-violation summonses that NYPD wrote, for every kind of vehicle, on the same map as the crashes. They follow the map's dates and area. Zoomed out, dark teal circles add up the summonses nearby. Zoom in to see each summons as a small square, piled up at its point and colored by vehicle type: teal for cars and SUVs, purple for trucks and buses, light blue for bicycles, pink for e-bikes, e-scooters and mopeds, white for other or unclear codes. A pile stops at 12, its colors in proportion, with the total written above it. Tilt the map to see the piles stand up as columns as tall as their count, the tallest in view scaled to fit, one band per vehicle type. Tap a pile to read it: how many, by vehicle type and by violation code. Switch vehicle types on and off, or keep only bike types (bicycles, e-bikes, e-scooters, mopeds; <a href="https://betanyc.github.io/bikestat/">BikeStat</a> maps those on its own).</p>
+				<p>Illegal parking and summonses can be on together. Then the two piles at one spot stand side by side, parking on the left (round blue chips) and summonses on the right (square chips, colored by vehicle type), so neither hides the other.</p>
+				<p><strong>Where a point is.</strong> NYPD's point for the block or corner, not the exact spot. <strong>What a summons is.</strong> An enforcement record, not a crash: it shows where officers wrote summonses, which depends on where they were sent. The map shows no score or link between summonses and crashes; it only puts them side by side. NYC Traffic Rules are written "NYC" through 2024 and "NYCTRR" from 2024 on; the map shows them as one law.</p>
+				<p>Source: NYPD, <a href="https://data.cityofnewyork.us/d/57p3-pdcj">Moving Violation B Summons (Year to Date)</a> and <a href="https://data.cityofnewyork.us/d/bme5-7ty4">(Historic)</a>, on NYC Open Data, from January 2018, updated by NYPD each quarter. BetaNYC modified it: NYC Open Data counts the summonses per point, vehicle type, law and code for each month (no single summons and no license plate is downloaded); a month in both datasets comes from Year to Date, unless Year to Date has only a few late rows for it; points outside the city are left off and counted; each point is rounded to about 1 meter, points within about 3 meters are joined, and each is placed in the same areas as the crashes. NYPD's datasets are the official record.</p>
+			</div>
+			<div class="added" id="help-stations">
+				<h6>NYPD station houses</h6>
+				<p>Turn on <strong>NYPD station houses</strong> to see a blue shield at each of NYPD's 78 precinct station houses (the 77 numbered precincts and Central Park). The layer ignores every filter and always shows every house. Some summons piles sit on a station house's block, so they may show where summonses were written up; the data does not say which. The map shows no numbers about the houses.</p>
+				<p>Source: <a href="https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page">NYPD's precincts page</a> on nyc.gov, read 2026-12-04 for BetaNYC's BikeStat. BetaNYC placed each address with NYC Planning's address file (PAD){#if ix.b}, release {ix.b.release.toUpperCase()}{/if}. NYPD's page is the official record.</p>
+			</div>
+			{#if ix.b?.layers}
+				<div class="added" id="help-districts">
+					<h6>District lines</h6>
+					<p>Every district on the map comes from one NYC Planning release, {ix.b.release.toUpperCase()}, shoreline-clipped, from {ix.b.publisher ?? "NYC Planning's Bytes of the Big Apple"}. Modified by BetaNYC: each file turned into the map's projection, and each district given its number or name as the identifier; the lines are not otherwise changed. NYC Planning's files are the official record. Neighborhoods show NYC Planning's own borough name.</p>
+					<ul>
+						{#each Object.entries(ix.b.layers) as [k, l]}
+							<li><p>{LAYER_NAME[k] ?? k}: <a href={l.page}>dataset page</a>, <a href={l.url}>file</a>{#if l.open_data}, also on <a href="https://data.cityofnewyork.us/d/{l.open_data}">NYC Open Data</a>{/if}</p></li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 			<!-- Added in this rebuild (#36): not CHEKPEDS's copy. -->
 			<div class="added" id="help-parking">
 				<h6>Illegal parking (311)</h6>
@@ -153,10 +189,10 @@
 		max-height: calc(100vh - 60px); overflow-y: auto; background: #fff; border: 1px solid #999; border-radius: 4px; padding: 25px; color: var(--marine); }
 	h5 { font-size: 20px; font-weight: 400; margin: 0 0 14px; padding-right: 30px; }
 	h6 { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
-	p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--marine); }
+	p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--marine); font-family: var(--nys-font-family-body); }
 	ul { margin: 0 0 6px; padding-left: 20px; }
 	li p { margin: 0 0 4px; }
-	a { color: var(--marine-light); text-decoration: none; }
+	a { color: var(--marine-light); text-decoration: underline; }
 	a:hover { text-decoration: underline; }
 	.close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #aeaeae;
 		background: #888; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; padding: 0; }

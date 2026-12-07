@@ -13,11 +13,11 @@ test('person types: the buttons pick the groups; Unknown only when all three of 
 	assert.deepEqual(IJ.groupsOn(ALL), IJ.GROUP_ORDER);
 	const noPedKilled = { injury: ALL.injury, fatality: { ...ALL.fatality, pedestrian: false } };
 	assert.deepEqual(IJ.groupsOn(noPedKilled), ['ped_i', 'cyc_i', 'mot_i', 'unk_i', 'cyc_k', 'mot_k']);
-	const v = IJ.viewSQL(noPedKilled);
+	const v = IJ.viewSQL(noPedKilled, 'people');
 	assert.match(v, /CAST\(0 AS INTEGER\) AS ped_k/);
 	assert.match(v, /CAST\(0 AS INTEGER\) AS unk_k/);
 	assert.match(v, /COALESCE\(number_of_cyclist_killed, 0\) AS INTEGER\) AS cyc_k/);
-	assert.doesNotMatch(v.split('AS n')[0].split('AS unk_k,')[1], /pedestrian_killed/, '`n` leaves out what is off');
+	assert.doesNotMatch(v.split('AS c_fat,')[1].split('AS n')[0], /pedestrian_killed/, '`n` leaves out what is off');
 	const w = IJ.injuriesWhere({ startDate: '2026-01', endDate: '2026-09', geo: 'citywide', identifier: '', filterType: { ...ALL, noInjuryFatality: false },
 		filterVehicle: { car: true, truck: true, motorcycle: true, bicycle: true, suv: true, busvan: true, scooter: true, other: true } });
 	assert.match(w, /AND n > 0/);
@@ -118,7 +118,7 @@ test('dots: wiring: the disks toggle sets the crash layer from crashDotsVisibili
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	assert.match(page, /onToggle: \(\) => \{\s*map\.setLayoutProperty\('crashes', 'visibility', IJ\.crashDotsVisibility\(ij\.s\.on\)\)/);
 	// the disks follow the crash-type buttons: the view is built from the map's own filterType
-	assert.match(page, /IJ\.viewSQL\(p\.filterType\)/);
+	assert.match(page, /IJ\.viewSQL\(p\.filterType, ijCount\)/);
 	assert.doesNotMatch(page, /StatsBar[^\n]*ij\./, 'the stats bar does not read the disks');
 });
 
@@ -139,4 +139,69 @@ test('tap: the page opens the nearest pile of any layer, not the first layer it 
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	assert.match(page, /OVERLAYS\.map\(\(o\) => \(\{ o, d: o\.distance\(e\) \}\)\)/);
 	assert.doesNotMatch(page, /sm\.click\(e\) \|\| ij\.click\(e\)/);
+});
+
+// ---- Crash disks (Noel, 2026-12-06): one disk per crash, the dots' colors, dashed black rim
+test('crash disks: the default count; one disk per crash, classed as the dots are', () => {
+	assert.equal(IJ.readCount(null), 'crashes');
+	assert.equal(IJ.readCount('people'), 'people');
+	assert.equal(IJ.readCount('nonsense'), 'crashes');
+	const v = IJ.viewSQL(ALL);
+	assert.match(v, /CAST\(1 AS INTEGER\) AS n/, 'n is 1 per crash');
+	assert.match(v, /THEN 1 ELSE 0 END AS INTEGER\) AS c_fat/);
+	assert.match(IJ.viewSQL(ALL, 'people'), /number_of_pedestrian_killed, 0\) \+/, 'people: n adds the people');
+	const p = { startDate: '2026-01', endDate: '2026-09', geo: 'citywide', identifier: '', filterType: { ...ALL, noInjuryFatality: false },
+		filterVehicle: { car: true, truck: true, motorcycle: true, bicycle: true, suv: true, busvan: true, scooter: true, other: true } };
+	assert.notEqual(IJ.injuriesWhere(p, 'crashes'), IJ.injuriesWhere(p, 'people'), 'the count is part of the cache key');
+	assert.match(IJ.pointsSQL('TRUE', [[-74, 40.7], [-73.9, 40.8]]), /sum\(c_fat\) AS DOUBLE\) AS c_fat.*sum\(ped_i\)/s);
+});
+
+test('crash disks: colors are the crash dots\' own (app.css and +page.svelte), deaths on top', () => {
+	const css = readFileSync('src/app.css', 'utf8');
+	const v = (name) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))[1];
+	assert.equal(IJ.groupColor('c_fat'), v('orange-red'));
+	assert.equal(IJ.groupColor('c_inj'), v('orange'));
+	assert.equal(IJ.groupColor('c_none'), v('yellow-orange'));
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	assert.match(page, new RegExp(`FATALITY = '${IJ.CRASH_COLORS.fatality}'`));
+	assert.match(page, new RegExp(`INJURY = '${IJ.CRASH_COLORS.injury}'`));
+	assert.match(page, new RegExp(`NONE = '${IJ.CRASH_COLORS.none}'`));
+	assert.deepEqual(IJ.CRASH_ORDER, ['c_none', 'c_inj', 'c_fat'], 'bottom up: none, injury, fatality on top');
+	const g = IJ.rowGroups({ c_none: 5, c_inj: 3, c_fat: 1 }, 'crashes');
+	assert.deepEqual(PL.mixChips(g, IJ.orderFor('crashes')), ['c_none', 'c_none', 'c_none', 'c_none', 'c_none', 'c_inj', 'c_inj', 'c_inj', 'c_fat']);
+	// past the cap a fatal crash keeps its disk, on top
+	const big = PL.mixChips({ c_none: 30, c_inj: 60, c_fat: 1 }, IJ.CRASH_ORDER);
+	assert.equal(big.length, P.STACK_CAP);
+	assert.equal(big.at(-1), 'c_fat');
+	// every crash disk is the same size and dashed; people disks solid
+	const st = IJ.CRASH_ORDER.map(IJ.chipStyle);
+	assert.ok(st.every((x) => x.r === st[0].r && x.edgePx === st[0].edgePx && x.dashes === PL.DASHES && x.edge === '#000000'));
+	assert.equal(IJ.chipStyle('ped_i').dashes, 0);
+	assert.equal(IJ.dashFor('crashes'), PL.DASHES);
+	assert.equal(IJ.dashFor('people'), 0);
+});
+
+test('crash disks: card counts crashes by kind, names the source, never "midblock"', () => {
+	const r = { lat: 40.7429, lon: -73.9927, n: 9, crashes: 9, first: 202601, last: 202609, c_none: 5, c_inj: 3, c_fat: 1 };
+	const c = IJ.card(r, 'crashes');
+	assert.equal(c.line, '9 crashes at this point, January 2026 to September 2026');
+	assert.deepEqual(c.rows, ['1 crash with a death', '3 crashes with injuries, no death', '5 crashes with no one hurt']);
+	assert.match(c.source, /h9gi-nx95/);
+	assert.match(c.source, /Modified by BetaNYC/);
+	assert.match(IJ.popupHTML(r, 'crashes'), /By crash type/);
+	for (const t of [c.line, ...c.rows, ...c.notes, c.source, IJ.statusLine({ mode: 'stacks', total: 9, shown: 1, capNote: 12, count: 'crashes' })])
+		assert.doesNotMatch(t, /midblock|mid-block/i);
+	assert.match(IJ.statusLine({ mode: 'stacks', total: 9, shown: 1, capNote: 12, count: 'crashes' }), /dashed black rim/);
+});
+
+test('crash disks: wiring: disk images, count choice in the URL, dashes in 3D', () => {
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	assert.match(page, /shape: 'disk'/);
+	assert.match(page, /q\.set\('injc', 'people'\)/);
+	assert.match(page, /IJ\.readCount\(q\.get\('injc'\)\)/);
+	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
+	assert.match(overlay, /PL\.diskImage\(/);
+	const filters = readFileSync('src/lib/Filters.svelte', 'utf8');
+	assert.match(filters, /role="radiogroup"/);
+	assert.match(filters, />people hurt</);
 });

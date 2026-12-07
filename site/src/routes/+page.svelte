@@ -123,6 +123,7 @@
 		const parking0 = bool('parking') === true;
 		const summons0 = bool('summons') === true; // #84
 		const injuries0 = q.get('inj') === '1'; // injury disks demo
+		ijCount = IJ.readCount(q.get('injc')); // crash disks (default) or people hurt
 		const stations0 = ST.readLayer(q.get('sh')); // #99
 		const m = (k) => (/^\d{4}-\d{2}$/.test(q.get(k) ?? '') ? q.get(k) : '');
 		const view0 = q.get('view') ?? new URLSearchParams(location.search).get('view');
@@ -161,6 +162,7 @@
 		if (pk.s.on) q.set('parking', 'true'); // #36
 		if (sm.s.on) q.set('summons', 'true'); // #84
 		if (ij.s.on) q.set('inj', '1'); // injury disks demo
+		if (ij.s.on && ijCount === 'people') q.set('injc', 'people');
 		if (sh.on) q.set('sh', ST.writeLayer(true)); // #99
 		// tilt and turn only when used, so a flat map's link stays as it was
 		if (Math.round(map.getPitch())) q.set('pitch', String(Math.round(map.getPitch())));
@@ -255,8 +257,17 @@
 	const ovDeps = (kind) => ({
 		map: () => map, params, data: DATA, ready: () => ready, onMap: () => view === 'map', phone: () => phone, query,
 		load: loadOverlay, custom: setOverlayCustomArea, others: () => OVERLAYS.filter((o) => o.cfg.key !== kind),
-		onCard: (r) => { ovCard = r ? { kind, r } : null; if (r) crash = null; }, onToggle: () => writeHash()
+		onCard: (r) => { ovCard = r ? { kind, r } : null; if (r) crash = null; }, onToggle: () => writeHash(),
+		visibleHeight
 	});
+	/** The map's height not covered by the phone header or stats bar, for the 3D columns' height. */
+	function visibleHeight() {
+		const c = map.getCanvas().getBoundingClientRect();
+		const top = Math.max(c.top, document.querySelector('.appbar')?.getBoundingClientRect().bottom ?? 0);
+		const bar = document.querySelector('.statsbar')?.getBoundingClientRect();
+		const bottom = Math.min(c.bottom, bar && bar.height ? bar.top : c.bottom);
+		return Math.max(100, bottom - top);
+	}
 	const pk = createOverlay({
 		key: 'pk', table: 'parking', folder: 'parking', label: 'Illegal parking reports (311)', shape: 'circle', side: -1,
 		color: P.PARKING_COLOR, edge: P.PARKING_EDGE, disc: P.DISC_COLOR, circleEdge: P.CIRCLE_EDGE,
@@ -275,13 +286,17 @@
 	// Injury disks demo (Noel, 2026-12-06): one disk per person hurt or killed, at the crash point,
 	// beside the summons pile. Reads the crashes the map already loaded (injuries.js), so its
 	// "load" only makes sure the years are in and rebuilds the view for the person-type buttons.
+	// Crash disks (Noel, 2026-12-06), the default: one disk per crash in the dots' colors, dashed
+	// black rim; ijCount 'people' is the earlier one-disk-per-person version, kept to compare.
+	let ijCount = $state(/** @type {'crashes' | 'people'} */ ('crashes'));
 	const ij = createOverlay({
-		key: 'ij', table: IJ.TABLE, folder: '', label: 'Injuries & deaths (disks)', shape: 'circle', side: 0,
+		key: 'ij', table: IJ.TABLE, folder: '', label: 'Crashes as disks', shape: 'disk', side: 0,
 		color: IJ.INJ_COLOR, edge: IJ.EDGE, disc: IJ.INJ_COLOR, circleEdge: IJ.CIRCLE_EDGE,
-		where: (p) => IJ.injuriesWhere(p), types: () => [], meta: () => IJ.metaFor(minMonth, maxMonth),
-		pointsSQL: IJ.pointsSQL, line: IJ.statusLine, popup: IJ.popupHTML, stats: '__crashmapperInjuries',
-		failText: 'Injuries could not load. Try again later.',
-		groups: { order: IJ.GROUP_ORDER, color: IJ.groupColor, edge: IJ.groupEdge, wide: IJ.isDeath, rowGroups: IJ.rowGroups }
+		where: (p) => IJ.injuriesWhere(p, ijCount), types: () => [], meta: () => IJ.metaFor(minMonth, maxMonth),
+		pointsSQL: IJ.pointsSQL, line: (o) => IJ.statusLine({ ...o, count: ijCount }), popup: (r) => IJ.popupHTML(r, ijCount), stats: '__crashmapperInjuries',
+		failText: 'Crashes could not load. Try again later.',
+		groups: { all: IJ.ALL_ORDER, get order() { return IJ.orderFor(ijCount); }, get dash() { return IJ.dashFor(ijCount); },
+			color: IJ.groupColor, edge: IJ.groupEdge, chip: IJ.chipStyle, rowGroups: (r) => IJ.rowGroups(r, ijCount) }
 	}, { ...ovDeps('ij'),
 		// disks on: the crash dots hide (they would sit on the disks); off: they come back
 		onToggle: () => {
@@ -289,10 +304,16 @@
 			/** @type {any} */ (window).__crashmapperDots = map.getLayoutProperty('crashes', 'visibility'); // read back, for the browser checks
 			writeHash();
 		},
-		load: async () => { const p = params(); await loadYears(DATA, yearsBetween(p.startDate, p.endDate)); await query(IJ.viewSQL(p.filterType)); },
+		load: async () => { const p = params(); await loadYears(DATA, yearsBetween(p.startDate, p.endDate)); await query(IJ.viewSQL(p.filterType, ijCount)); },
 		custom: async () => {} // the crashes' own drawn-area table (custom_ids), set by refresh()
 	});
 	const OVERLAYS = [pk, ij, sm];
+	/** Crashes or people hurt, for the disks (URL injc=people). */
+	function setIjCount(c) {
+		ijCount = IJ.readCount(c);
+		writeHash();
+		ij.refresh(true);
+	}
 
 	/** What a tapped parking spot says: the plain facts, and that a report is not a proven violation. */
 	function pkHTML(r) {
@@ -657,7 +678,7 @@
 	{#if (pk.s.on || sm.s.on || ij.s.on || sh.on) && view === 'map' && !pn.full && !pn.legend}
 		<!-- #102: the legend folded (a phone starts this way): one small button brings it back -->
 		<button class="pk-key-btn" aria-expanded="false" aria-controls="pk-key" onclick={() => setPanel('legend', true)}>
-			{#if sm.s.on}<i class="sq" style:background={SM.GROUPS[0].color} aria-hidden="true"></i>{:else if ij.s.on}<i class="ijd" aria-hidden="true"></i>{:else if pk.s.on}<i aria-hidden="true"></i>{/if}Legend
+			{#if sm.s.on}<i class="sq" style:background={SM.GROUPS[0].color} aria-hidden="true"></i>{:else if ij.s.on}<i class="ijd" class:cd={ijCount === 'crashes'} aria-hidden="true"></i>{:else if pk.s.on}<i aria-hidden="true"></i>{/if}Legend
 		</button>
 	{:else if (pk.s.on || sm.s.on || ij.s.on || sh.on) && view === 'map' && !pn.full}
 		<!-- #36, #84, #99: what the marks are, in sight while a layer is on; folds away (#102) -->
@@ -671,13 +692,18 @@
 				</ul>
 				<span>{SM.POINT_NOTE}</span>{/if}
 			{#if sh.on}<strong><span class="shield" aria-hidden="true">{@html ST.shieldSVG(0.7)}</span>NYPD station houses</strong>{/if}
-			{#if ij.s.on}<strong><i class="ijd" aria-hidden="true"></i>Injuries &amp; deaths (disks)</strong>
+			{#if ij.s.on && ijCount === 'crashes'}<strong><i class="ijd cd" style:background={IJ.CRASH_COLORS.injury} aria-hidden="true"></i>Crashes (disks)</strong>
+				<ul class="key-groups" aria-label="Crash disk colors by crash type">
+					{#each [...IJ.CRASH_GROUPS].reverse() as g}<li><i class="ijd cd" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
+				</ul>
+				<span>One disk per crash, dashed black rim. {IJ.POINT_NOTE}</span>
+			{:else if ij.s.on}<strong><i class="ijd" aria-hidden="true"></i>Injuries &amp; deaths (disks)</strong>
 				<ul class="key-groups" aria-label="Injury disk colors by person type">
 					{#each IJ.TYPES as t}<li><i class="ijd" style:background={t.color} aria-hidden="true"></i>{t.label}</li>{/each}
 					<li class="death"><i class="ijd dead" aria-hidden="true"></i>Killed: dark, red rim</li>
 				</ul>
 				<span>One disk per person. {IJ.POINT_NOTE}</span>{/if}
-			{#if [pk.s.on, ij.s.on, sm.s.on].filter(Boolean).length > 1}<span>Side by side, left to right: {[pk.s.on && 'parking', ij.s.on && 'injuries', sm.s.on && 'summonses'].filter(Boolean).join(', ')}. Tilted, all piles share one height scale, so taller means more.</span>{/if}
+			{#if [pk.s.on, ij.s.on, sm.s.on].filter(Boolean).length > 1}<span>Side by side, left to right: {[pk.s.on && 'parking', ij.s.on && (ijCount === 'crashes' ? 'crashes' : 'injuries'), sm.s.on && 'summonses'].filter(Boolean).join(', ')}. Tilted, all piles share one height scale, so taller means more.</span>{/if}
 			<span><button onclick={() => openModal('help')}>More</button></span>
 		</div>
 	{/if}
@@ -715,7 +741,7 @@
 				<summary>Map Options</summary>
 				<div class="scroll">
 					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
-						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
+						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {ijCount} onijcount={setIjCount} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
 				</div>
 			</details>
 		</aside>{/if}
@@ -760,14 +786,14 @@
 				<p class="sub">{c.notes.join(' ')} Source: NYPD via NYC Open Data, modified by BetaNYC.</p>
 			</section>
 		{:else if ovCard?.kind === 'ij'}
-			{@const c = IJ.card(ovCard.r)}
-			<section class="crash-card" aria-label="Injuries and deaths">
+			{@const c = IJ.card(ovCard.r, ijCount)}
+			<section class="crash-card" aria-label={c.title}>
 				<div class="ph"><h6>{c.title}</h6>
 					<button class="iconbtn light" aria-label="Close" onclick={() => (ovCard = null)}>✕</button></div>
 				<p class="sub">{c.line}</p>
-				<h6 class="card-h">By person type</h6>
+				<h6 class="card-h">{ijCount === 'people' ? 'By person type' : 'By crash type'}</h6>
 				<ul class="card-list">{#each c.rows as x}<li>{x}</li>{/each}</ul>
-				<p class="sub">{c.notes.join(' ')} {IJ.SOURCE_LINE}</p>
+				<p class="sub">{c.notes.join(' ')} {c.source}</p>
 			</section>
 		{:else if ovCard?.kind === 'sh'}
 			<section class="crash-card" aria-label="NYPD station house">
@@ -822,7 +848,7 @@
 	{#if phone && sheetOpen}
 		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
 			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
-				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
+				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {ijCount} onijcount={setIjCount} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
 		</Sheet>
 	{/if}
 
@@ -991,6 +1017,8 @@
 	.pk-key-btn i.sq { border-radius: 0; }
 	.pk-key i.ijd, .pk-key-btn i.ijd { width: 9px; height: 9px; border-radius: 50%; background: #55aaff; box-shadow: 0 0 0 1px #1b1b1b; }
 	.pk-key i.ijd.dead { background: #244024; box-shadow: 0 0 0 1.5px #c8281a; }
+	/* crash disks: the dashed black rim, as on the map (piles.js diskImage) */
+	.pk-key i.ijd.cd, .pk-key-btn i.ijd.cd { box-shadow: none; border: 1.5px dashed #000; width: 10px; height: 10px; box-sizing: border-box; background: #fd8d3c; }
 	.phone .pk-key { padding-right: 44px; }
 	.phone .pk-key .fold { width: 40px; height: 40px; top: 0; right: 0; font-size: 22px; }
 	.phone .pk-key-btn { left: 8px; top: 64px; min-height: 44px; font-size: 13px; }

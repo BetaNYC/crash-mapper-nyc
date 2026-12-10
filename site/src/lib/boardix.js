@@ -1,6 +1,7 @@
 // The top 50 intersections in each community district (#83), from data/ix_cd.json, which
 // pipeline/build.py writes from pick_intersections.py's list. Kept free of browser-only imports
 // so the tests can load it in Node.
+import { monthYear } from './ixlist.js';
 
 /** "306", "Brooklyn, Community Board 306", 164 -> "306", "164": a community district or a Joint
  * Interest Area (park or airport, numbers above 18; #83). Whether it has a list is up to the file. */
@@ -51,8 +52,43 @@ export function boardPoints(rows) {
 	return {
 		type: 'FeatureCollection',
 		features: rows.map((r) => ({
-			type: 'Feature', properties: { rank: r.cd_rank, name: r.name },
+			// #106: every column rides along, so a tap on the ring can show the row's counts.
+			type: 'Feature', properties: { ...r, rank: r.cd_rank },
 			geometry: { type: 'Point', coordinates: [r.lon, r.lat] }
 		}))
 	};
+}
+
+/** "7 pedestrians, 3 cyclists, 9 motorists" (only the ones above zero; the rest of the total is "other"). */
+export function modes(r, what) {
+	const parts = [];
+	const add = (v, one, many) => { if (v > 0) parts.push(`${n(v)} ${v === 1 ? one : many}`); };
+	add(r[`pedestrians_${what}`], 'pedestrian', 'pedestrians');
+	add(r[`cyclists_${what}`], 'cyclist', 'cyclists');
+	add(r[`motorists_${what}`], 'motorist', 'motorists');
+	add(r[`persons_${what}`] - r[`pedestrians_${what}`] - r[`cyclists_${what}`] - r[`motorists_${what}`], 'other', 'others');
+	return parts.join(', ');
+}
+
+// #106: what a click or tap on a numbered ring says: its rank, the corner, and the row's own counts.
+// w: the list's window (meta.json `intersections`), so the note names its real months.
+export function ringCard(p, w) {
+	return {
+		title: `${p.rank}. ${p.name}`,
+		lines: [
+			`${n(p.crashcount)} crash${p.crashcount === 1 ? '' : 'es'} that injured or killed someone`,
+			`${n(p.persons_injured)} injured${p.persons_injured ? ` (${modes(p, 'injured')})` : ''}`,
+			...(p.persons_killed ? [`${n(p.persons_killed)} killed (${modes(p, 'killed')})`] : [])
+		],
+		note: w?.window_start && w?.window_end
+			? `Counts are for ${monthYear(w.window_start)} to ${monthYear(w.window_end)}, the months used to build the list, not the dates picked.`
+			: "Counts are for the list's 24 months, not the dates picked."
+	};
+}
+
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** The desktop popup for a ring, as HTML. */
+export function ringPopup(p, w) {
+	const c = ringCard(p, w);
+	return `<div class="pop bix"><h4>${esc(c.title)}</h4>${c.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p class="pk-note">${esc(c.note)}</p></div>`;
 }

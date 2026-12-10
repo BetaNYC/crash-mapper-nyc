@@ -122,7 +122,8 @@
 						Joint Interest Areas, such as Central Park or LaGuardia Airport) get their own lists, picked the same way. NYC
 						Planning's street map has few corners inside some of them, so their lists can be short, and many of their crashes are
 						on highways and parkways, which have no corners on the map; each of those lists says how many crashes it cannot
-						count. Crashes without a location are in no list. It is rebuilt with the 500 every year.</p>
+						count. Crashes without a location are in no list. It is rebuilt with the 500 every year. On the map the list shows as
+						numbered rings; click or tap a ring for its rank and its counts over those 24 months.</p>
 					<p><strong>Sources.</strong> Crashes: NYPD, <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions –
 						Crashes</a>, on NYC Open Data. Street corners: NYC Department of City Planning,
 						<a href="https://www.nyc.gov/content/planning/pages/resources/datasets/lion">LION single-line street base map</a>,

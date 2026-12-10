@@ -96,10 +96,12 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
   `data/validation/intersections-2026-11.md` compares the two.
 - **Top 50 in each community board** (#83, asked for by CHEKPEDS): pick a community board on the
-  map or the chart pages and its own list shows: the 50 places in that board with the most
+  map or the chart pages and its own list shows: the places in that board (up to 50; parks and airports have fewer) with the most
   crashes that injured or killed someone, with the same circles, twin rule, window and tie rule
   as the 500, and the crashes, people injured and people killed (pedestrians, cyclists,
-  motorists) in the window. The map rings and numbers them; tap one in the list to go there.
+  motorists) in the window. The map rings and numbers them, and the legend says what the rings are;
+  tap one in the list to go there, or click a ring for its rank, name and counts (#106; any crash
+  dots under the ring are listed below its counts, and a ring click never un-picks the board).
   Boards are NYC Planning's 26d community districts (#82, #101). A place belongs to every board whose
   line its corner is on or inside (within 1 ft): community district lines run down streets, so
   places on a line are in two lists (Noel approved, 2026-11-21).

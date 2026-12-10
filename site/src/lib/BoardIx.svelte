@@ -3,7 +3,7 @@
 	// the map (Map Options) and on the chart pages (Chart Options). Counts are for the list's own
 	// 24 months, from data/ix_cd.json; not for the dates picked.
 	import { asset } from '$app/paths';
-	import { areaTitle, boardRows, coverageLine, loadBoardIx } from './boardix.js';
+	import { areaTitle, boardRows, coverageLine, loadBoardIx, modes } from './boardix.js';
 	import { longDate, monthYear } from './ixlist.js';
 
 	/** @type {{ cd: string, label: string, onfly?: (r: any) => void }} */
@@ -20,17 +20,6 @@
 	let cover = $derived(coverageLine(data, cd, rows.length));
 
 	const n = (v) => Number(v ?? 0).toLocaleString('en-US');
-	/** "7 pedestrians, 3 cyclists, 9 motorists" (only the ones above zero; the rest of the total is "other"). */
-	function modes(r, what) {
-		const parts = [];
-		const add = (v, one, many) => { if (v > 0) parts.push(`${n(v)} ${v === 1 ? one : many}`); };
-		add(r[`pedestrians_${what}`], 'pedestrian', 'pedestrians');
-		add(r[`cyclists_${what}`], 'cyclist', 'cyclists');
-		add(r[`motorists_${what}`], 'motorist', 'motorists');
-		const other = r[`persons_${what}`] - r[`pedestrians_${what}`] - r[`cyclists_${what}`] - r[`motorists_${what}`];
-		add(other, 'other', 'others');
-		return parts.join(', ');
-	}
 </script>
 
 {#if failed}

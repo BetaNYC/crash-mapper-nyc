@@ -35,3 +35,9 @@ test('nameField: boards and precincts do not read NYPD borough', () => {
 	assert.doesNotMatch(nameField('community_board'), /\bborough\b/);
 	assert.doesNotMatch(nameField('nypd_precinct'), /\bborough\b/);
 });
+
+test('areaHint (#108): every chart page says what its two picks do', async () => {
+	const { areaHint } = await import('../src/lib/chart/names.js');
+	for (const v of ['trend', 'compare', 'vehicle', 'rank']) assert.ok(areaHint(v).length > 10, v);
+	assert.equal(areaHint('map'), '');
+});

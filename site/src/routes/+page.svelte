@@ -794,7 +794,7 @@
 				<summary>Map Options</summary>
 				<div class="scroll">
 					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
-						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {ijCount} onijcount={setIjCount} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
+						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {ijCount} onijcount={setIjCount} {sh} onstations={toggleStations} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
 				</div>
 			</details>
 		</aside>{/if}
@@ -911,7 +911,7 @@
 	{#if phone && sheetOpen}
 		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
 			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
-				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {ijCount} onijcount={setIjCount} {sh} onstations={toggleStations} onhelp={helpIx} onfly={flyToIx} />
+				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {ijCount} onijcount={setIjCount} {sh} onstations={toggleStations} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
 		</Sheet>
 	{/if}
 

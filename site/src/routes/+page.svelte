@@ -466,7 +466,7 @@
 		crash = null;
 		if (phone) ovCard = { kind: 'bix', r: hit.properties, groups };
 		else ringPop = new maplibregl.Popup({ maxWidth: '240px', className: 'crash-pop' }).setLngLat(/** @type {any} */ (hit.geometry).coordinates)
-			.setHTML(ringPopup(hit.properties) + (groups ? crashHTML(groups) : '')).addTo(map);
+			.setHTML(ringPopup(hit.properties, ix.m) + (groups ? crashHTML(groups) : '')).addTo(map);
 	}
 	function flyToIx(r) {
 		map.flyTo({ center: [r.lon, r.lat], zoom: 17 });
@@ -843,7 +843,7 @@
 				<p class="sub">Source: <a href={ST.safeUrl(ovCard.r.source_url)} target="_blank" rel="noopener">NYPD's precincts page</a>, read {ovCard.r.checked}; placed on the map by BetaNYC.</p>
 			</section>
 		{:else if ovCard?.kind === 'bix'}
-			{@const c = ringCard(ovCard.r)}
+			{@const c = ringCard(ovCard.r, ix.m)}
 			{@const g = ovCard.groups}
 			<section class="crash-card" aria-label="Top intersection in this board">
 				<div class="ph"><h6>{c.title}</h6>

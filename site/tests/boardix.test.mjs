@@ -58,6 +58,8 @@ test('ringCard / ringPopup (#106): rank, corner, counts by mode; killed only whe
 	assert.deepEqual(c.lines, ['12 crashes that injured or killed someone', '14 injured (5 pedestrians, 2 cyclists, 6 motorists, 1 other)',
 		'1 killed (1 pedestrian)']);
 	assert.equal(c.note, "Counts are for the list's 24 months, not the dates picked.");
+	assert.equal(ringCard(p[0], { window_start: '2024-11-01', window_end: '2026-10-31' }).note,
+		'Counts are for November 2024 to October 2026, the months used to build the list, not the dates picked.');
 	assert.deepEqual(ringCard(p[1]).lines, ['1 crash that injured or killed someone', '1 injured (1 motorist)']);
 	assert.match(ringPopup(p[1]), /<h4>12\. A &amp; &lt;B&gt;<\/h4>/); // names are escaped
 });

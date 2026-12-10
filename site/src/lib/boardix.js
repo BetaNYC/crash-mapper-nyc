@@ -1,6 +1,7 @@
 // The top 50 intersections in each community district (#83), from data/ix_cd.json, which
 // pipeline/build.py writes from pick_intersections.py's list. Kept free of browser-only imports
 // so the tests can load it in Node.
+import { monthYear } from './ixlist.js';
 
 /** "306", "Brooklyn, Community Board 306", 164 -> "306", "164": a community district or a Joint
  * Interest Area (park or airport, numbers above 18; #83). Whether it has a list is up to the file. */
@@ -70,7 +71,8 @@ export function modes(r, what) {
 }
 
 // #106: what a click or tap on a numbered ring says: its rank, the corner, and the row's own counts.
-export function ringCard(p) {
+// w: the list's window (meta.json `intersections`), so the note names its real months.
+export function ringCard(p, w) {
 	return {
 		title: `${p.rank}. ${p.name}`,
 		lines: [
@@ -78,13 +80,15 @@ export function ringCard(p) {
 			`${n(p.persons_injured)} injured${p.persons_injured ? ` (${modes(p, 'injured')})` : ''}`,
 			...(p.persons_killed ? [`${n(p.persons_killed)} killed (${modes(p, 'killed')})`] : [])
 		],
-		note: "Counts are for the list's 24 months, not the dates picked."
+		note: w?.window_start && w?.window_end
+			? `Counts are for ${monthYear(w.window_start)} to ${monthYear(w.window_end)}, the months used to build the list, not the dates picked.`
+			: "Counts are for the list's 24 months, not the dates picked."
 	};
 }
 
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /** The desktop popup for a ring, as HTML. */
-export function ringPopup(p) {
-	const c = ringCard(p);
+export function ringPopup(p, w) {
+	const c = ringCard(p, w);
 	return `<div class="pop bix"><h4>${esc(c.title)}</h4>${c.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p class="pk-note">${esc(c.note)}</p></div>`;
 }

@@ -1,5 +1,5 @@
 <script>
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import * as maplibregl from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	// MapLibre 6 runs its worker as a separate module; same fix as SLAM-v2's map page.
@@ -24,7 +24,7 @@
 	import Trend from '#lib/chart/Trend.svelte';
 	import Rank from '#lib/chart/Rank.svelte';
 	import { ix } from '#lib/ixstate.svelte.js';
-	import { boardId, boardPoints, boardRows, loadBoardIx } from '#lib/boardix.js';
+	import { boardId, boardPoints, boardRows, loadBoardIx, ringCard, ringPopup } from '#lib/boardix.js';
 	import Compare from '#lib/chart/Compare.svelte';
 	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
@@ -253,7 +253,7 @@
 		await img.decode();
 		return img;
 	}
-	let ovCard = $state(/** @type {{ kind: 'pk' | 'sm' | 'ij' | 'sh', r: any } | null} */ (null)); // phone: the tapped spot
+	let ovCard = $state(/** @type {{ kind: 'pk' | 'sm' | 'ij' | 'sh' | 'bix', r: any, groups?: any } | null} */ (null)); // phone: the tapped spot
 	const ovDeps = (kind) => ({
 		map: () => map, params, data: DATA, ready: () => ready, onMap: () => view === 'map', phone: () => phone, query,
 		load: loadOverlay, custom: setOverlayCustomArea, others: () => OVERLAYS.filter((o) => o.cfg.key !== kind),
@@ -437,10 +437,37 @@
 		const id = boardShown;
 		if (!mapReady) return;
 		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('boardix'));
+		ringsOn = false;
+		// #106: a new board closes the old board's ring card or popup. untrack: reading ovCard here must not
+		// make every phone card re-run this effect (it would close the ring card as soon as it opened).
+		untrack(() => { if (ovCard?.kind === 'bix') ovCard = null; });
+		ringPop?.remove();
+		ringPop = null;
 		if (!id) { src.setData(/** @type {any} */ (EMPTY)); return; }
-		loadBoardIx(`${DATA}ix_cd.json`).then((d) => { if (boardShown === id) src.setData(/** @type {any} */ (boardPoints(boardRows(d, id)))); })
-			.catch(() => src.setData(/** @type {any} */ (EMPTY)));
+		loadBoardIx(`${DATA}ix_cd.json`).then((d) => {
+			if (boardShown !== id) return;
+			const fc = boardPoints(boardRows(d, id));
+			src.setData(/** @type {any} */ (fc));
+			ringsOn = fc.features.length > 0; // #106: the legend names the rings only while they show
+		}).catch(() => src.setData(/** @type {any} */ (EMPTY)));
 	});
+	let ringsOn = $state(false);
+	/** @type {maplibregl.Popup | null} */
+	let ringPop = null; // #106: the open ring popup (desktop), closed when the board changes
+	/** #106: the numbered ring under a click, if any. */
+	function ringAt(e) {
+		const pad = phone ? 12 : 3;
+		return map.queryRenderedFeatures(/** @type {any} */ ([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]]), { layers: ['boardix-ring'] })[0];
+	}
+	/** #106: a ring opens its rank, corner and counts, and never un-picks the board. Crash dots under
+	 * the ring still show: below the ring in the popup, a button away on a phone. */
+	function ringClick(e, hit) {
+		const groups = groupsAt(e.point, phone ? 12 : 3);
+		crash = null;
+		if (phone) ovCard = { kind: 'bix', r: hit.properties, groups };
+		else ringPop = new maplibregl.Popup({ maxWidth: '240px', className: 'crash-pop' }).setLngLat(/** @type {any} */ (hit.geometry).coordinates)
+			.setHTML(ringPopup(hit.properties) + (groups ? crashHTML(groups) : '')).addTo(map);
+	}
 	function flyToIx(r) {
 		map.flyTo({ center: [r.lon, r.lat], zoom: 17 });
 		if (phone) sheetOpen = false;
@@ -604,14 +631,25 @@
 				// Picking an area comes first (#27): with a boundary type chosen, a click on any area other
 				// than the one already picked picks it, even over a crash dot. Inside the picked area,
 				// a dot opens its crashes and an empty spot unpicks the area, as before.
+				// #106: a numbered ring is the picked board's own, so a click on one never picks another
+				// area (a corner on a board line sits in both boards) and never unpicks this one. A station
+				// shield or an overlay pile at the same spot still wins: the ring opens only when neither does.
+				const ring = ringAt(e);
 				const area = map.getLayer('area-fill') ? map.queryRenderedFeatures(e.point, { layers: ['area-fill'] })[0] : null;
 				const id = area ? String(area.properties.identifier) : '';
-				if (area && id !== f.identifier) {
+				if (area && id !== f.identifier && !ring) {
 					crash = null;
 					setArea(f.geo, id);
 					return;
 				}
 				if (stationClick(e)) return;
+				// the nearest pile under the tap, of any layer (side-by-side piles are 9 px apart)
+				const pile = () => OVERLAYS.map((o) => ({ o, d: o.distance(e) })).filter((x) => x.d < Infinity).sort((a, b) => a.d - b.d)[0];
+				if (ring) {
+					const near = pile();
+					if (!(near && near.o.click(e))) ringClick(e, ring);
+					return;
+				}
 				const groups = groupsAt(e.point, phone ? 12 : 3);
 				if (groups) {
 					if (phone) crash = groups;
@@ -619,8 +657,7 @@
 						.setLngLat([groups[0].longitude, groups[0].latitude]).setHTML(crashHTML(groups)).addTo(map);
 					return;
 				}
-				// the nearest pile under the tap, of any layer (side-by-side piles are 9 px apart)
-				const near = OVERLAYS.map((o) => ({ o, d: o.distance(e) })).filter((x) => x.d < Infinity).sort((a, b) => a.d - b.d)[0];
+				const near = pile();
 				if (near && near.o.click(e)) return;
 				crash = null;
 				if (area) setArea(f.geo, '');
@@ -630,7 +667,7 @@
 			map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#105b63', 'fill-opacity': 0.08 } });
 			map.addLayer({ id: 'draw-line', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#105b63', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
 			map.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
-			for (const l of ['crashes', 'area-fill']) {
+			for (const l of ['crashes', 'area-fill', 'boardix-ring']) {
 				map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
 				map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
 			}
@@ -675,12 +712,12 @@
 
 <div class="app" class:phone class:full={pn.full} class:nostats={!showStats}>
 	<div class="map" bind:this={mapEl}></div>
-	{#if (pk.s.on || sm.s.on || ij.s.on || sh.on) && view === 'map' && !pn.full && !pn.legend}
+	{#if (pk.s.on || sm.s.on || ij.s.on || sh.on || ringsOn) && view === 'map' && !pn.full && !pn.legend}
 		<!-- #102: the legend folded (a phone starts this way): one small button brings it back -->
 		<button class="pk-key-btn" aria-expanded="false" aria-controls="pk-key" onclick={() => setPanel('legend', true)}>
-			{#if sm.s.on}<i class="sq" style:background={SM.GROUPS[0].color} aria-hidden="true"></i>{:else if ij.s.on}<i class="ijd" class:cd={ijCount === 'crashes'} aria-hidden="true"></i>{:else if pk.s.on}<i aria-hidden="true"></i>{/if}Legend
+			{#if sm.s.on}<i class="sq" style:background={SM.GROUPS[0].color} aria-hidden="true"></i>{:else if ij.s.on}<i class="ijd" class:cd={ijCount === 'crashes'} aria-hidden="true"></i>{:else if pk.s.on}<i aria-hidden="true"></i>{:else if ringsOn}<i class="ring" aria-hidden="true"></i>{/if}Legend
 		</button>
-	{:else if (pk.s.on || sm.s.on || ij.s.on || sh.on) && view === 'map' && !pn.full}
+	{:else if (pk.s.on || sm.s.on || ij.s.on || sh.on || ringsOn) && view === 'map' && !pn.full}
 		<!-- #36, #84, #99: what the marks are, in sight while a layer is on; folds away (#102) -->
 		<div class="pk-key" id="pk-key" role="note" aria-label="Map layers legend">
 			<button class="fold" aria-expanded="true" aria-controls="pk-key" aria-label="Fold the legend" title="Fold the legend" onclick={() => setPanel('legend', false)}>–</button>
@@ -691,6 +728,8 @@
 					{#each SM.GROUPS as g}<li><i class="sq" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
 				</ul>
 				<span>{SM.POINT_NOTE}</span>{/if}
+			{#if ringsOn}<strong><i class="ring" aria-hidden="true"></i>Numbered rings</strong>
+				<span>The top intersections here (up to 50) with the most crashes that injured or killed someone, numbered by rank. Click or tap one for its counts.</span>{/if}
 			{#if sh.on}<strong><span class="shield" aria-hidden="true">{@html ST.shieldSVG(0.7)}</span>NYPD station houses</strong>{/if}
 			{#if ij.s.on && ijCount === 'crashes'}<strong><i class="ijd cd" style:background={IJ.CRASH_COLORS.injury} aria-hidden="true"></i>Crashes (disks)</strong>
 				<ul class="key-groups" aria-label="Crash disk colors by crash type">
@@ -801,6 +840,16 @@
 					<button class="iconbtn light" aria-label="Close" onclick={() => (ovCard = null)}>✕</button></div>
 				<p class="sub">{ovCard.r.address}{ovCard.r.borough ? `, ${ovCard.r.borough}` : ''}</p>
 				<p class="sub">Source: <a href={ST.safeUrl(ovCard.r.source_url)} target="_blank" rel="noopener">NYPD's precincts page</a>, read {ovCard.r.checked}; placed on the map by BetaNYC.</p>
+			</section>
+		{:else if ovCard?.kind === 'bix'}
+			{@const c = ringCard(ovCard.r)}
+			{@const g = ovCard.groups}
+			<section class="crash-card" aria-label="Top intersection in this board">
+				<div class="ph"><h6>{c.title}</h6>
+					<button class="iconbtn light" aria-label="Close" onclick={() => (ovCard = null)}>✕</button></div>
+				<ul class="card-list">{#each c.lines as x}<li>{x}</li>{/each}</ul>
+				<p class="sub">{c.note}</p>
+				{#if g}<p class="sub"><button class="link" onclick={() => { crash = g; ovCard = null; }}>Show the crashes for the dates picked</button></p>{/if}
 			</section>
 		{:else if crash}
 			<section class="crash-card" aria-label="Crash details">
@@ -995,6 +1044,7 @@
 		border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); padding: 6px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
 	.pk-key strong { display: flex; align-items: center; gap: 6px; }
 	.pk-key i.sq { border-radius: 0; background: #105b63; }
+	.pk-key i.ring, .pk-key-btn i.ring { background: #fff; box-shadow: 0 0 0 2px #105b63; } /* #106: like the map's numbered rings */
 	.pk-key .shield { display: inline-flex; }
 	.card-h { margin: 6px 0 2px; font-size: 12px; }
 	.card-list { margin: 0 0 4px; padding-left: 16px; font-size: 12px; }
@@ -1044,6 +1094,7 @@
 	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; max-height: 60%; overflow-y: auto; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
 	/* a link on the dark card (the station house source): the yellow, not the browser's blue (1.6:1) */
 	.crash-card a { color: var(--yellow-orange); }
+	.crash-card button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; } /* #106 */
 	.crash-card .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.crash-card h6 { font-size: 15px; font-weight: 700; }
 	.crash-card .sub { font-size: 13px; margin: 0 0 8px; opacity: .9; }

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { areaTitle, boardId, boardPoints, boardRows, coverageLine } from '../src/lib/boardix.js';
+import { areaTitle, boardId, boardPoints, boardRows, coverageLine, ringCard, ringPopup } from '../src/lib/boardix.js';
 
 test('boardId: districts and Joint Interest Areas (parks, airports) both get a list', () => {
 	assert.equal(boardId('306'), '306');
@@ -44,6 +44,22 @@ test('boardPoints: one numbered point per intersection', () => {
 	assert.equal(fc.features.length, 2);
 	assert.deepEqual(fc.features[1].geometry.coordinates, [-73.99, 40.68]);
 	assert.equal(fc.features[1].properties.rank, 2);
+	assert.equal(fc.features[1].properties.crashcount, 15); // #106: the counts ride along for the popup
+});
+
+test('ringCard / ringPopup (#106): rank, corner, counts by mode; killed only when someone was', () => {
+	const p = boardPoints(boardRows({
+		cols: ['cd_rank', 'name', 'crashcount', 'persons_injured', 'persons_killed', 'pedestrians_injured', 'pedestrians_killed',
+			'cyclists_injured', 'cyclists_killed', 'motorists_injured', 'motorists_killed', 'lon', 'lat'],
+		boards: { 104: [[11, '11 AVENUE & WEST 42 STREET', 12, 14, 1, 5, 1, 2, 0, 6, 0, -74, 40.76], [12, 'A & <B>', 1, 1, 0, 0, 0, 0, 0, 1, 0, -74, 40.7]] }
+	}, '104')).features.map((f) => f.properties);
+	const c = ringCard(p[0]);
+	assert.equal(c.title, '11. 11 AVENUE & WEST 42 STREET');
+	assert.deepEqual(c.lines, ['12 crashes that injured or killed someone', '14 injured (5 pedestrians, 2 cyclists, 6 motorists, 1 other)',
+		'1 killed (1 pedestrian)']);
+	assert.equal(c.note, "Counts are for the list's 24 months, not the dates picked.");
+	assert.deepEqual(ringCard(p[1]).lines, ['1 crash that injured or killed someone', '1 injured (1 motorist)']);
+	assert.match(ringPopup(p[1]), /<h4>12\. A &amp; &lt;B&gt;<\/h4>/); // names are escaped
 });
 
 // The real file, when a build has made it: 59 boards and 12 parks and airports, 0 to 50 rows each,

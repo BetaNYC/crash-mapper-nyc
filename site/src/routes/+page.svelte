@@ -350,8 +350,12 @@
 		return true;
 	}
 
+	// Each switch gets a number; a slow boundary file that lands after a newer switch is dropped,
+	// so the lines on the map always match the type picked last.
+	let areaSeq = 0;
 	/** Set the boundary type, and optionally one area of it. */
 	async function setArea(geo, id = '') {
+		const seq = ++areaSeq;
 		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('area'));
 		if (geo === 'custom') return startDrawing();
 		drawing = false;
@@ -359,11 +363,20 @@
 		showDraw([]);
 		if (geo !== f.geo || !identifiers.length) {
 			f.geo = geo;
+			f.identifier = id; // not the old type's area while the new file loads
 			if (geo === 'citywide') {
 				identifiers = [];
 				src.setData({ type: 'FeatureCollection', features: [] });
 			} else {
-				const fc = await (await fetch(asset(`/data/boundaries/${geo}.geojson`))).json();
+				let fc;
+				try {
+					const r = await fetch(asset(`/data/boundaries/${geo}.geojson`));
+					if (!r.ok) throw new Error(`${r.status}`);
+					fc = await r.json();
+				} catch {
+					fc = { type: 'FeatureCollection', features: [] }; // no lines beat the wrong type's lines
+				}
+				if (seq !== areaSeq) return;
 				identifiers = fc.features.map((x) => ({ id: x.properties.identifier, label: areaLabel(geo, x.properties) }))
 					.sort((a, b) => (isNaN(a.id) || isNaN(b.id) ? a.label.localeCompare(b.label) : a.id - b.id));
 				src.setData(fc);

@@ -88,6 +88,15 @@ test('disk colors: injured apart from each other, killed apart from each other a
 	for (const c of [...inj, ...dead]) { const { h, s } = hsl(c); assert.ok(s < 0.2 || (h >= 70 && h <= 330), `${c}: no red, orange or yellow fill`); }
 });
 
+test('#110: the fatality red is red, not orange-red, and stands apart from the injury orange for every viewer', () => {
+	const { h } = hsl(IJ.CRASH_COLORS.fatality);
+	assert.ok(h >= 350 || h <= 5, `fatality hue ${h.toFixed(0)}: red, not orange-red (#f03b20 was 8)`);
+	for (const [name, m] of Object.entries(CVD)) {
+		const d = dE(IJ.CRASH_COLORS.fatality, IJ.CRASH_COLORS.injury, m);
+		assert.ok(d >= 18, `fatality vs injury, ${name}: ${d.toFixed(1)} (#f03b20 was 14.0 for deuteranopia)`);
+	}
+});
+
 test('disk contrast: injured fills stand off their dark outline; killed fills and the red rim reach 3:1 on the basemap', () => {
 	for (const t of IJ.TYPES) assert.ok(contrast(t.color, IJ.EDGE) >= 3, `${t.key} vs outline`);
 	for (const bg of BASEMAP) {

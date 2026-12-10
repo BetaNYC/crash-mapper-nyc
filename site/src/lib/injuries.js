@@ -38,7 +38,7 @@ export const CIRCLE_EDGE = '#3a1747';
 /** Outline of an injured disk, and the rim of its 3D disc. */
 export const EDGE = '#1b1b1b';
 /** Outline of a killed disk, and the rim of its 3D disc: a deep red (the crash dots' fatality red,
- * #e31a1c since #110, darkened to reach 3:1 on every basemap fill). */
+ * then #f03b20, darkened to reach 3:1 on every basemap fill; #110 made the dots #e31a1c). */
 export const DEATH_RIM = '#c8281a';
 
 /** The person types, as NYPD counts them. "Unknown" is persons_injured (or killed) minus the

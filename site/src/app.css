@@ -9,7 +9,8 @@
    checks every pair:
      --marine-light  #18868f -> #13707a  (4.10:1 -> 5.48:1 on the off-white buttons)
      --title         #3f9aa1 -> #2c7a80  (3.17:1 -> 4.79:1 on the phone's light bars)
-   The crash dot scale (yellow-orange, orange, orange-red) is data, and stays as it was. */
+   The crash dot scale (yellow-orange, orange, orange-red) is data; #110 made orange-red a brighter
+   red (#f03b20 -> #e31a1c) so fatalities stand apart from injuries. */
 :root {
 	/* CHEKPEDS */
 	--yellow-orange: #fecc5c; --orange: #fd8d3c; --orange-red: #e31a1c;

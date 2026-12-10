@@ -7,7 +7,8 @@
 	import { areaLabel } from './areas.js';
 	import { boardId } from './boardix.js';
 	import { BORO_NAME } from './address.js';
-	import { listMatches, typeName } from './chart/names.js';
+	import { pickPrompt } from './combo.js';
+	import AreaCombo from './AreaCombo.svelte';
 	import { ixWords } from './ixlist.js';
 	import { ix } from './ixstate.svelte.js';
 	import * as SM from './summons.js';
@@ -54,20 +55,6 @@
 		for (let y = +maxMonth.slice(0, 4); y >= +minMonth.slice(0, 4); y--) out.push(y);
 		return out;
 	});
-	// #66: long lists (intersections, neighborhoods) get a search box. The picked area stays in
-	// the menu so the select never loses its value.
-	let term = $state('');
-	let lastGeo = '';
-	$effect.pre(() => { if (f.geo !== lastGeo) { lastGeo = f.geo; term = ''; } });
-	let searchable = $derived(identifiers.length > 40);
-	let hits = $derived.by(() => {
-		if (!term.trim()) return identifiers;
-		const ranked = identifiers.map((a) => [a, listMatches(f.geo, a.id, a.label, term)]);
-		const best = Math.max(0, ...ranked.map(([, r]) => r));
-		return best ? ranked.filter(([, r]) => r === best).map(([a]) => a) : [];
-	});
-	let shown = $derived(hits === identifiers || !f.identifier || hits.some((a) => a.id === f.identifier) ? hits
-		: [...identifiers.filter((a) => a.id === f.identifier), ...hits]);
 	const ym = (s) => (s ? [+s.slice(0, 4), +s.slice(5, 7)] : [0, 0]);
 	const pad = (m) => String(m).padStart(2, '0');
 
@@ -157,19 +144,10 @@
 					{#if drawing}<button class="fbtn" onclick={oncancel}>Cancel drawing</button>{/if}
 				</div>
 			{:else if f.geo !== 'citywide'}
-				{#if searchable}
-					<label class="pick">Search {typeName(f.geo, true)}
-						<input type="search" bind:value={term} placeholder={f.geo === 'intersection' ? 'e.g. Bruckner, Queens Blvd' : 'Type a name or number'}
-							autocomplete="off" spellcheck="false" />
-					</label>
-					{#if term.trim()}<p class="msg small count">{hits.length} of {identifiers.length} match</p>{/if}
-				{/if}
-				<label class="pick">{searchable ? 'Then choose' : 'Or choose from the list'}
-					<select bind:value={f.identifier} onchange={() => onarea(f.geo, f.identifier)}>
-						<option value="">All</option>
-						{#each shown as a}<option value={a.id}>{a.label}</option>{/each}
-					</select>
-				</label>
+				<!-- #107: one field to type and pick (was #66's search box over a select) -->
+				<AreaCombo geo={f.geo} areas={identifiers} value={f.identifier} label={pickPrompt(f.geo)}
+					placeholder={f.geo === 'intersection' ? 'e.g. Bruckner, Queens Blvd, or pick' : 'Type a name or number, or pick'}
+					onpick={(id) => onarea(f.geo, id)} />
 				{#if board}
 					<!-- #83: the board's own top 50 -->
 					<BoardIx cd={board} label={areaLabel('community_board', { identifier: board })} {onfly} />
@@ -373,10 +351,6 @@
 	label { display: block; font-size: 12px; font-weight: 500; }
 	select { display: block; width: 100%; height: 25px; margin-top: 4px; border: 0; border-radius: 4px; background: var(--off-white);
 		color: var(--marine-light); font: 500 12px var(--roboto); padding: 0 6px; min-width: 0; max-width: 100%; }
-	.pick { margin-top: 10px; margin-right: 10px; }
-	input[type='search'] { display: block; width: 100%; box-sizing: border-box; height: 25px; margin-top: 4px; border: 0; border-radius: 4px;
-		background: var(--off-white); color: var(--marine); font: 500 12px var(--roboto); padding: 0 6px; }
-	.msg.count { margin: 4px 10px 0 0; }
 	.ix-note { margin: 10px 10px 8px 0; }
 	.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; }
 	.msg.custom { margin: 12px 10px 8px 0; color: var(--yellow-orange); }
@@ -421,7 +395,7 @@
 	.type-list input { margin: 0; accent-color: #2359a8; }
 
 	/* phone: bigger touch targets */
-	:global(.phone) .fbtn, :global(.phone) select, :global(.phone) input[type='search'] { height: 44px; line-height: 44px; font-size: 14px; }
+	:global(.phone) .fbtn, :global(.phone) select { height: 44px; line-height: 44px; font-size: 14px; }
 	:global(.phone) .fbtn { width: 100%; }
 	:global(.phone) .list.one { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 	:global(.phone) .list.one .fbtn, :global(.phone) .draw-btns .fbtn { width: 100%; }

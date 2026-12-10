@@ -144,6 +144,12 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   second or third year when narrow. Checked at 390×844, 360×740 and 900px wide. Before this,
   phones showed a blank map for Vehicle, Compare and Rank, and a simpler Trend.
 - **Colors** now come from the original app's `scss/_variables.scss` on desktop and phone.
+- **Pick an area by typing** (Filter by Boundary; #66, then #107): once a boundary type is
+  chosen, one field lists its areas. Type to narrow it ("Queens Blvd", "Bruckner", "QN1",
+  "114th"; the same matching as the chart pages), then click, tap, or use the arrow keys and
+  Enter. Pick "All" or clear the field to show every area. An area picked on the map, from a link or from the
+  address chips shows its name in the field. `src/lib/AreaCombo.svelte`, logic in
+  `src/lib/combo.js`. Before #107 a search box narrowed a separate menu below it.
 - **Address search** (desktop panel and phone sheet): type "250 Broadway". It reads the City's
   address file (PAD, normalized by NYC Planning Labs, from the same release as the district
   lines: 26d; #97) in the browser; no geocoding service is

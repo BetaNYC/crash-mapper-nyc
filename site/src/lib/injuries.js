@@ -38,7 +38,7 @@ export const CIRCLE_EDGE = '#3a1747';
 /** Outline of an injured disk, and the rim of its 3D disc. */
 export const EDGE = '#1b1b1b';
 /** Outline of a killed disk, and the rim of its 3D disc: a deep red (the crash dots' fatality red,
- * #f03b20, darkened to reach 3:1 on every basemap fill). */
+ * #e31a1c since #110, darkened to reach 3:1 on every basemap fill). */
 export const DEATH_RIM = '#c8281a';
 
 /** The person types, as NYPD counts them. "Unknown" is persons_injured (or killed) minus the
@@ -55,7 +55,7 @@ export const readCount = (v) => (v === 'people' ? 'people' : 'crashes');
 
 /** The crash dots' colors (+page.svelte FATALITY, INJURY, NONE = app.css --orange-red, --orange,
  * --yellow-orange; nyc-crash-mapper cartocss.js). */
-export const CRASH_COLORS = { fatality: '#f03b20', injury: '#fd8d3c', none: '#fecc5c' };
+export const CRASH_COLORS = { fatality: '#e31a1c', injury: '#fd8d3c', none: '#fecc5c' };
 /** The dashed rim of a crash disk. */
 export const CRASH_EDGE = '#000000';
 /** Crash groups bottom up: no one hurt, then injuries, then deaths on top, as the crash dots draw

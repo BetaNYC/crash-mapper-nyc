@@ -13,7 +13,7 @@ test('the shield is the NYSDS blue, never red', () => {
 	assert.equal(SH.BLUE, '#2359a8');
 	const svg = SH.shieldSVG();
 	assert.ok(svg.includes(SH.BLUE));
-	for (const red of ['#f03b20', '#fd8d3c', '#ff0000', '#b3261e']) assert.ok(!svg.toLowerCase().includes(red));
+	for (const red of ['#e31a1c', '#fd8d3c', '#ff0000', '#b3261e']) assert.ok(!svg.toLowerCase().includes(red));
 	assert.match(svg, /width="40" height="46"/);
 });
 

@@ -113,7 +113,7 @@ test('chip and circle edge colors reach 3:1 on every basemap fill', () => {
 });
 
 test('3D discs: every lit face reaches 3:1 on every basemap fill, and the top reads as the chip blue', () => {
-	for (const crash of ['#f03b20', '#fd8d3c', '#fecc5c']) {
+	for (const crash of ['#e31a1c', '#fd8d3c', '#fecc5c']) {
 		const d = Math.abs(hue(P.DISC_COLOR) - hue(crash));
 		assert.ok(Math.min(d, 360 - d) >= 120, `disc hue vs ${crash}: ${d}`);
 	}
@@ -186,7 +186,7 @@ test('stackDiscs: one disc per report from the street up, gaps between, stopping
 });
 
 test('parking blue is far in hue from every crash color (red, orange, yellow)', () => {
-	for (const crash of ['#f03b20', '#fd8d3c', '#fecc5c']) {
+	for (const crash of ['#e31a1c', '#fd8d3c', '#fecc5c']) {
 		const d = Math.abs(hue(P.PARKING_COLOR) - hue(crash));
 		assert.ok(Math.min(d, 360 - d) >= 120, `${crash}: ${d}`);
 	}

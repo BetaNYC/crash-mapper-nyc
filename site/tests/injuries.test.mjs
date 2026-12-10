@@ -71,7 +71,7 @@ const hsl = (hex) => {
 	return { h: (h * 60 + 360) % 360, s: d / (1 - Math.abs(mx + mn - 1)) };
 };
 const BASEMAP = ['#f2f3f0', '#eaeae6', '#e6e9e5', '#dce0dc', '#c2c8ca', '#ffffff'];
-const OTHERS = { fatality: '#f03b20', injury: '#fd8d3c', none: '#fecc5c', parking: P.PARKING_COLOR, ...Object.fromEntries(SM.GROUPS.map((g) => [`summons ${g.key}`, g.color])) };
+const OTHERS = { fatality: '#e31a1c', injury: '#fd8d3c', none: '#fecc5c', parking: P.PARKING_COLOR, ...Object.fromEntries(SM.GROUPS.map((g) => [`summons ${g.key}`, g.color])) };
 
 test('disk colors: injured apart from each other, killed apart from each other and from injured, all apart from crashes, parking and summons', () => {
 	const inj = IJ.TYPES.map((t) => t.color), dead = IJ.TYPES.map((t) => t.dark);

@@ -12,7 +12,7 @@
    The crash dot scale (yellow-orange, orange, orange-red) is data, and stays as it was. */
 :root {
 	/* CHEKPEDS */
-	--yellow-orange: #fecc5c; --orange: #fd8d3c; --orange-red: #f03b20;
+	--yellow-orange: #fecc5c; --orange: #fd8d3c; --orange-red: #e31a1c;
 	--marine: #105b63; --marine-light: #13707a; --title: #2c7a80; --off-white: #fffad5;
 	--grey: #3d3d3d; --ui-grey: rgba(61, 61, 61, .94); --btn-hover: #fedd8f;
 	--hint: #595959;

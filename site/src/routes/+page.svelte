@@ -652,14 +652,15 @@
 				}
 				const groups = groupsAt(e.point, phone ? 12 : 3);
 				if (groups) {
-					if (phone) crash = groups;
+					// an open overlay or ring card draws over the crash card, so it closes (#106)
+					if (phone) { crash = groups; ovCard = null; }
 					else new maplibregl.Popup({ maxWidth: '190px', className: 'crash-pop' })
 						.setLngLat([groups[0].longitude, groups[0].latitude]).setHTML(crashHTML(groups)).addTo(map);
 					return;
 				}
 				const near = pile();
 				if (near && near.o.click(e)) return;
-				crash = null;
+				crash = null; ovCard = null; // an empty spot closes any open card
 				if (area) setArea(f.geo, '');
 			});
 			map.on('dblclick', (e) => { if (drawing) { e.preventDefault(); finishDrawing(); } });

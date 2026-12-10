@@ -21,11 +21,15 @@
 	let hits = $derived(options.filter((o) => o.id !== ''));
 	/** @type {HTMLUListElement | undefined} */
 	let list = $state();
+	/** @type {HTMLInputElement | undefined} */
+	let input = $state();
 
 	function pick(o) {
 		open = false; typed = false; active = -1;
 		text = o.id ? o.label : '';
 		if (String(o.id) !== String(value ?? '')) onpick(String(o.id));
+		// focus stays here after Enter or a list click: select the new name so typing replaces it
+		tick().then(() => { if (document.activeElement === input) input.select(); });
 	}
 	// Leaving the field: an empty field un-picks; anything else half-typed goes back to the pick.
 	function settle() {
@@ -50,7 +54,10 @@
 			e.preventDefault();
 			const wasOpen = open;
 			open = true;
-			if (wasOpen || !e.altKey) active = moveIndex(active, e.key, options.length);
+			// the first arrow before typing lands on the picked area, not on "All"
+			const cur = active < 0 && !typed ? options.findIndex((o) => o.id && String(o.id) === String(value ?? '')) : -1;
+			if (cur >= 0) active = cur;
+			else if (wasOpen || !e.altKey) active = moveIndex(active, e.key, options.length);
 			await tick(); // a list that was closed is drawn only now
 			list?.children[active]?.scrollIntoView({ block: 'nearest' });
 		} else if (e.key === 'Enter') {
@@ -63,7 +70,7 @@
 </script>
 
 <label class="pick" for={uid}>{label}</label>
-<input id={uid} type="text" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${uid}-list`}
+<input bind:this={input} id={uid} type="text" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${uid}-list`}
 	aria-activedescendant={open && active >= 0 ? `${uid}-${active}` : undefined}
 	bind:value={text} {placeholder} autocomplete="off" spellcheck="false"
 	{oninput} {onkeydown} onblur={settle} onfocus={selectAll}
@@ -89,7 +96,8 @@
 	input { display: block; width: calc(100% - 10px); box-sizing: border-box; height: 25px; margin-top: 4px; border: 0; border-radius: 4px;
 		background: var(--off-white); color: var(--marine); font: 500 12px var(--roboto); padding: 0 6px; }
 	.count { font-size: 12px; margin: 4px 10px 0 0; opacity: .9; }
-	.count:empty { display: none; }
+	/* not display:none: a live region hidden from the a11y tree may miss its first announcement */
+	.count:empty { margin: 0; }
 	ul { list-style: none; margin: 4px 10px 0 0; padding: 2px 0; max-height: 220px; overflow-y: auto; border-radius: 4px;
 		background: var(--off-white); color: var(--marine-light); font: 500 12px var(--roboto); }
 	li { padding: 5px 8px; cursor: pointer; line-height: 1.3; }

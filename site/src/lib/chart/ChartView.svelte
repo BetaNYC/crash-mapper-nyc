@@ -13,7 +13,7 @@
 	import Sheet from '../Sheet.svelte';
 	import Timeline from './Timeline.svelte';
 	import { loadChart, loadChartIx, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
-	import { canonicalKey, matches, nextPicks, selectPrompt, typeName } from './names.js';
+	import { canonicalKey, matches, nextPicks, selectPrompt, typeName, areaHint } from './names.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
 	import { loadYears, yearsBetween } from '../db.js';
@@ -144,6 +144,7 @@
 	</details>
 	<div class="areas">
 		<h6 class="sec">Select Areas (Up to Two)</h6>
+		{#if areaHint(c.view)}<p class="pick-note">{areaHint(c.view)}</p>{/if}
 		{#if c.primary && c.secondary}<p class="pick-note">Picking another area replaces {label(c.geo, c.secondary)}.</p>{/if}
 		<input type="search" placeholder="Search {typeName(c.geo, true)}" bind:value={term} />
 		<ul class="list">

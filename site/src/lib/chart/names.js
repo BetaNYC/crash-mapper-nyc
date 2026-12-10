@@ -149,3 +149,12 @@ export function nextPicks(primary, secondary, key) {
 	if (!primary) return { primary: key, secondary };
 	return { primary, secondary: key };
 }
+
+// #108: what the two area picks do on each chart page (a tester asked why "Up to Two" shows on all of them).
+const AREA_HINTS = {
+	trend: 'Each area gets its own line on the chart.',
+	compare: 'Each area gets its own before-and-after block.',
+	vehicle: 'Each area gets its own vehicle counts.',
+	rank: 'Picks are outlined in the cards. Then open Trend or Compare to see them side by side.'
+};
+export const areaHint = (view) => AREA_HINTS[view] ?? '';

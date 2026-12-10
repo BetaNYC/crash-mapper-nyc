@@ -33,14 +33,14 @@
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
 	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void,
 	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
-	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void,
+	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void, onrank?: () => void,
 	 *   onfly?: (r: any) => void, sm?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
 	 *   onsummons?: () => void, onsummonstype?: (t: any) => void, sh?: { on: boolean, line: string },
 	 *   onstations?: () => void, ij?: { on: boolean, line: string, busy: boolean }, oninjuries?: () => void,
 	 *   ijCount?: 'crashes' | 'people', onijcount?: (c: string) => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
 		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
-		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onfly,
+		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onrank = () => {}, onfly,
 		sm = { on: false, meta: null, off: [], line: '', busy: false }, onsummons = () => {}, onsummonstype = () => {},
 		sh = { on: false, line: '' }, onstations = () => {}, ij = { on: false, line: '', busy: false }, oninjuries = () => {},
 		ijCount = 'crashes', onijcount = (_c) => {} } = $props();
@@ -135,7 +135,9 @@
 				<p class="msg small ix-note">The 500 intersections with the most crashes that injured or killed someone, {w.start} to {w.end}.
 					Each one covers the street within 90 feet of the corner; zoom in to see the circles. The crash numbers shown are for the
 					dates you pick above, not for the dates used to pick the list. List built {w.built}, rebuilt every year.
-					<button class="linkish" onclick={onhelp}>About this list</button></p>
+					<button class="linkish" onclick={onhelp}>About this list</button>
+					<!-- #108: the 500 are already ranked as cards on Rank; a tester could not find them -->
+					<button class="linkish" onclick={onrank}>See them ranked</button></p>
 			{/if}
 			{#if f.geo === 'custom'}
 				<p class="msg custom">{drawing ? 'Click the map to add points. Click the first point, or double-click, to finish.' : f.lngLats?.length ? 'Showing crashes inside your area.' : ''}</p>

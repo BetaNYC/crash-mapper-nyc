@@ -71,7 +71,7 @@ const hsl = (hex) => {
 	return { h: (h * 60 + 360) % 360, s: d / (1 - Math.abs(mx + mn - 1)) };
 };
 const BASEMAP = ['#f2f3f0', '#eaeae6', '#e6e9e5', '#dce0dc', '#c2c8ca', '#ffffff'];
-const OTHERS = { fatality: '#f03b20', injury: '#fd8d3c', none: '#fecc5c', parking: P.PARKING_COLOR, ...Object.fromEntries(SM.GROUPS.map((g) => [`summons ${g.key}`, g.color])) };
+const OTHERS = { fatality: '#e31a1c', injury: '#fd8d3c', none: '#fecc5c', parking: P.PARKING_COLOR, ...Object.fromEntries(SM.GROUPS.map((g) => [`summons ${g.key}`, g.color])) };
 
 test('disk colors: injured apart from each other, killed apart from each other and from injured, all apart from crashes, parking and summons', () => {
 	const inj = IJ.TYPES.map((t) => t.color), dead = IJ.TYPES.map((t) => t.dark);
@@ -86,6 +86,15 @@ test('disk colors: injured apart from each other, killed apart from each other a
 		}
 	}
 	for (const c of [...inj, ...dead]) { const { h, s } = hsl(c); assert.ok(s < 0.2 || (h >= 70 && h <= 330), `${c}: no red, orange or yellow fill`); }
+});
+
+test('#110: the fatality red is red, not orange-red, and stands apart from the injury orange for every viewer', () => {
+	const { h } = hsl(IJ.CRASH_COLORS.fatality);
+	assert.ok(h >= 350 || h <= 5, `fatality hue ${h.toFixed(0)}: red, not orange-red (#f03b20 was 8)`);
+	for (const [name, m] of Object.entries(CVD)) {
+		const d = dE(IJ.CRASH_COLORS.fatality, IJ.CRASH_COLORS.injury, m);
+		assert.ok(d >= 18, `fatality vs injury, ${name}: ${d.toFixed(1)} (#f03b20 was 14.0 for deuteranopia)`);
+	}
 });
 
 test('disk contrast: injured fills stand off their dark outline; killed fills and the red rim reach 3:1 on the basemap', () => {

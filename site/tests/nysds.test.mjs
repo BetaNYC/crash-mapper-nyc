@@ -46,8 +46,8 @@ test('CHEKPEDS colors are the theme', () => {
 	assert.equal(token('nys-color-theme'), '#105b63');
 	assert.equal(token('marine'), '#105b63');
 	assert.equal(token('off-white'), '#fffad5');
-	assert.equal(token('yellow-orange'), '#fecc5c'); // the crash scale is data and stays
-	assert.equal(token('orange-red'), '#f03b20');
+	assert.equal(token('yellow-orange'), '#fecc5c'); // the crash scale is data; #110 made fatality a brighter red
+	assert.equal(token('orange-red'), '#e31a1c');
 });
 
 test('text contrast: WCAG 2.2 AA (4.5:1) for the four fixed pairs', () => {

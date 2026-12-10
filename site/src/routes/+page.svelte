@@ -33,7 +33,7 @@
 	maplibregl.setWorkerUrl(workerUrl);
 
 	// Same colors and size steps as nyc-crash-mapper/src/constants/cartocss.js
-	const FATALITY = '#f03b20';
+	const FATALITY = '#e31a1c'; // #110: bright red (was the original's #f03b20, too close to the injury orange)
 	const INJURY = '#fd8d3c';
 	const NONE = '#fecc5c';
 	const VIEWS = [

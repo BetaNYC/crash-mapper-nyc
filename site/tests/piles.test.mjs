@@ -129,7 +129,7 @@ const hsl = (hex) => {
 };
 // The basemap fills under the points (tests/parking.test.mjs, OpenFreeMap positron, 2026-11-20).
 const BASEMAP = ['#f2f3f0', '#eaeae6', '#e6e9e5', '#dce0dc', '#c2c8ca', '#ffffff'];
-const CRASH = { fatality: '#f03b20', injury: '#fd8d3c', none: '#fecc5c' };
+const CRASH = { fatality: '#e31a1c', injury: '#fd8d3c', none: '#fecc5c' };
 
 test('chip colors: the dark outline carries 3:1 on every fill, and each fill stands off its outline', () => {
 	for (const bg of BASEMAP) assert.ok(contrast(SM.EDGE, bg) >= 3, `outline on ${bg}`);

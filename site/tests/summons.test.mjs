@@ -96,7 +96,7 @@ test('colors: 3:1 on every basemap fill, flat and 3D, and far from the crash col
 			assert.ok(contrast(face, bg) >= 3, `disc face ${face} on ${bg}: ${contrast(face, bg).toFixed(2)}`);
 		}
 	}
-	for (const crash of ['#f03b20', '#fd8d3c', '#fecc5c']) {
+	for (const crash of ['#e31a1c', '#fd8d3c', '#fecc5c']) {
 		const d = Math.abs(hue(SM.SUMMONS_COLOR) - hue(crash));
 		assert.ok(Math.min(d, 360 - d) >= 120, `${crash}: ${d}`);
 	}

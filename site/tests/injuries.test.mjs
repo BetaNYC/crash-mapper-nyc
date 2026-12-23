@@ -72,14 +72,12 @@ const hsl = (hex) => {
 };
 const OTHERS = { parking: P.PARKING_COLOR, ...Object.fromEntries(SM.GROUPS.map((g) => [`summons ${g.key}`, g.color])) };
 
-test('#118 disk colors: injured are orange shades apart from each other, from deaths, parking and summons, for every viewer', () => {
-	const inj = IJ.TYPES.map((t) => t.color);
-	for (const c of inj) { const { h, s } = hsl(c); assert.ok(h >= 20 && h <= 40 && s > 0.8, `${c}: orange family (hue ${h.toFixed(0)})`); }
-	for (const [name, m] of Object.entries(CVD)) for (let i = 0; i < 4; i++) {
-		for (let j = i + 1; j < 4; j++) assert.ok(dE(inj[i], inj[j], m) >= 15, `injured ${i} vs ${j}, ${name}`);
-		const d = dE(inj[i], IJ.KILLED_COLOR, m);
-		assert.ok(d >= 18, `${IJ.TYPES[i].key} vs killed, ${name}: ${d.toFixed(1)}`);
-		for (const [k, c] of Object.entries(OTHERS)) assert.ok(dE(inj[i], c, m) >= 15, `${IJ.TYPES[i].key} vs ${k}, ${name}: ${dE(inj[i], c, m).toFixed(1)}`);
+test('#118 disk colors: everyone injured is one orange, apart from deaths, parking and summons, for every viewer', () => {
+	assert.ok(IJ.GROUPS.filter((g) => !g.killed).every((g) => g.color === IJ.INJ_COLOR));
+	for (const [name, m] of Object.entries(CVD)) {
+		const d = dE(IJ.INJ_COLOR, IJ.KILLED_COLOR, m);
+		assert.ok(d >= 18, `injured vs killed, ${name}: ${d.toFixed(1)}`);
+		for (const [k, c] of Object.entries(OTHERS)) assert.ok(dE(IJ.INJ_COLOR, c, m) >= 15, `injured vs ${k}, ${name}: ${dE(IJ.INJ_COLOR, c, m).toFixed(1)}`);
 	}
 });
 

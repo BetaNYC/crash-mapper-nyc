@@ -377,8 +377,8 @@ legend starts folded as a small **Legend** button. The link keeps it: `full=true
 ## Injury and death disks
 
 Map Options > Filter by Crash Type > **Show as disks** (`inj=1`): one disk per person hurt or
-killed, piled where the crash was, in place of the crash dots (#118). Injured people are shades
-of orange, killed people the crash dots' red, on top. A mark gives the person type too: none for
+killed, piled where the crash was, in place of the crash dots (#118). Injured people are the
+crash dots' orange, killed people their red, on top. A mark gives the person type: none for
 pedestrians, a dot for cyclists, a stripe for motorists, a cross for unknown. The old choice to
 count crashes instead is gone, and an old link's `injc=` is ignored. The **3D** button under the
 zoom buttons tilts the map so every pile stands up as a column (#121).

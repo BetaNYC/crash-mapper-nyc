@@ -1,13 +1,31 @@
 <script>
 	// The phone slide-up panel (approved mockups 2026-11-18): Map Options and Stats on the map page,
 	// Chart Options on the chart pages (#30). The page draws its own scrim behind it.
+	import { onMount, tick } from 'svelte';
 	/** @type {{ title: string, onclose: () => void, children: import('svelte').Snippet }} */
 	let { title, onclose, children } = $props();
+
+	let closeButton;
+	onMount(() => {
+		const opener = document.activeElement;
+		closeButton.focus();
+		return () => {
+			if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus();
+			// The chart pages remove their Options button while the panel is open, and draw a new one after.
+			else tick().then(() => { if (document.activeElement === document.body) /** @type {HTMLElement | null} */ (document.querySelector('.fab'))?.focus(); });
+		};
+	});
+
+	function onkeydown(e) {
+		if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog:modal')) onclose();
+	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <section class="sheet" aria-label={title}>
 	<div class="grab"></div>
-	<div class="sheet-head"><h2>{title}</h2><button class="close" aria-label="Close" onclick={onclose}>✕</button></div>
+	<div class="sheet-head"><h2>{title}</h2><button bind:this={closeButton} class="close" aria-label="Close" onclick={onclose}>✕</button></div>
 	<div class="sheet-body">{@render children()}</div>
 </section>
 

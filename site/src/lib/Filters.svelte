@@ -35,15 +35,13 @@
 	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
 	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void, onrank?: () => void,
 	 *   onfly?: (r: any) => void, sm?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
-	 *   onsummons?: () => void, onsummonstype?: (t: any) => void, sh?: { on: boolean, line: string },
-	 *   onstations?: () => void, ij?: { on: boolean, line: string, busy: boolean }, oninjuries?: () => void,
-	 *   ijCount?: 'crashes' | 'people', onijcount?: (c: string) => void }} */
+	 *   onsummons?: () => void, onsummonstype?: (t: any) => void, sh?: { line: string },
+	 *   top?: boolean, ontop?: () => void, ij?: { on: boolean, line: string, busy: boolean }, oninjuries?: () => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
 		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
 		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onrank = () => {}, onfly,
 		sm = { on: false, meta: null, off: [], line: '', busy: false }, onsummons = () => {}, onsummonstype = () => {},
-		sh = { on: false, line: '' }, onstations = () => {}, ij = { on: false, line: '', busy: false }, oninjuries = () => {},
-		ijCount = 'crashes', onijcount = (_c) => {} } = $props();
+		sh = { line: '' }, top = false, ontop = () => {}, ij = { on: false, line: '', busy: false }, oninjuries = () => {} } = $props();
 	const fmt = (v) => (v ?? 0).toLocaleString('en-US');
 	const monthName = (m) => (m ? `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : '');
 	let board = $derived(f.geo === 'community_board' ? boardId(f.identifier) : '');
@@ -126,9 +124,9 @@
 			<p class="msg">Choose a boundary type, then click an area on the map to filter crashes within that area.</p>
 			<ul class="list one">
 				{#each AREAS as [k, label]}
-					<li><button class="fbtn" class:active={f.geo === k} onclick={() => onarea(k)}>{label}</button></li>
+					<li><button class="fbtn" class:active={f.geo === k} aria-pressed={f.geo === k} onclick={() => onarea(k)}>{label}</button></li>
 				{/each}
-				<li><button class="fbtn" class:active={f.geo === 'custom'} onclick={() => onarea('custom')}>Custom</button></li>
+				<li><button class="fbtn" class:active={f.geo === 'custom'} aria-pressed={f.geo === 'custom'} onclick={() => onarea('custom')}>Custom</button></li>
 			</ul>
 			{#if f.geo === 'intersection' && w}
 				<!-- #65: what the list is. Not CHEKPEDS's text; theirs said "The 500 most dangerous intersections over last 2 years." -->
@@ -150,10 +148,6 @@
 				<AreaCombo geo={f.geo} areas={identifiers} value={f.identifier} label={pickPrompt(f.geo)}
 					placeholder={f.geo === 'intersection' ? 'e.g. Bruckner, Queens Blvd, or pick' : 'Type a name or number, or pick'}
 					onpick={(id) => onarea(f.geo, id)} />
-				{#if board}
-					<!-- #83: the board's own top 50 -->
-					<BoardIx cd={board} label={areaLabel('community_board', { identifier: board })} {onfly} />
-				{/if}
 			{/if}
 		</div>
 	</details>
@@ -163,13 +157,13 @@
 		<div class="body cols">
 			<ul class="list">
 				{#each ['cyclist', 'motorist', 'pedestrian'] as t}
-					<li><button class="fbtn" class:active={f.filterType.fatality[t]} onclick={() => toggleType('fatality', t)}>{t} fatality</button></li>
+					<li><button class="fbtn" class:active={f.filterType.fatality[t]} aria-pressed={f.filterType.fatality[t]} onclick={() => toggleType('fatality', t)}>{t} fatality</button></li>
 				{/each}
-				<li><button class="fbtn" class:active={f.filterType.noInjuryFatality} onclick={toggleNone}>No Injury / Fatality</button></li>
+				<li><button class="fbtn" class:active={f.filterType.noInjuryFatality} aria-pressed={f.filterType.noInjuryFatality} onclick={toggleNone}>No Injury / Fatality</button></li>
 			</ul>
 			<ul class="list">
 				{#each ['cyclist', 'motorist', 'pedestrian'] as t}
-					<li><button class="fbtn" class:active={f.filterType.injury[t]} onclick={() => toggleType('injury', t)}>{t} injury</button></li>
+					<li><button class="fbtn" class:active={f.filterType.injury[t]} aria-pressed={f.filterType.injury[t]} onclick={() => toggleType('injury', t)}>{t} injury</button></li>
 				{/each}
 			</ul>
 		</div>
@@ -180,30 +174,15 @@
 				<span class="knob" aria-hidden="true"></span>Show as disks
 			</button>
 			{#if ij.on}
-				<div class="ij-count" role="radiogroup" aria-label="One disk per">
-					<span>Count:</span>
-					<button class="fbtn" role="radio" aria-checked={ijCount === 'crashes'} class:active={ijCount === 'crashes'} onclick={() => onijcount('crashes')}>crashes</button>
-					<button class="fbtn" role="radio" aria-checked={ijCount === 'people'} class:active={ijCount === 'people'} onclick={() => onijcount('people')}>people hurt</button>
-				</div>
 				<p class="msg small pk-line" aria-live="polite">{ij.busy ? 'Loading crashes…' : ij.line}</p>
-				{#if ijCount === 'crashes'}
 				<div class="pk-legend" aria-label="Disk legend">
-					<span>One disk per crash, piled at the crash point, in place of the crash dots, all one size, in the dots' colors, with a dashed black rim:</span>
+					<span>One disk per person, piled where the crash was, in place of the crash dots:</span>
 					<ul class="sm-groups">
-						{#each [...IJ.CRASH_GROUPS].reverse() as g}<li><i class="ijchip cd" style:background={g.color} aria-hidden="true"></i>{g.label}</li>{/each}
+						{#each IJ.TYPES as t}<li><i class="ijchip {t.mark}" style:background-color={t.color} style:color={t.ink} aria-hidden="true"></i>{t.label} injured</li>{/each}
+						{#each IJ.TYPES as t}<li><i class="ijchip {t.mark}" style:background-color={IJ.KILLED_COLOR} style:color="#fff" aria-hidden="true"></i>{t.label} killed</li>{/each}
 					</ul>
-				</div>
-				<p class="msg small">The buttons above pick the crashes, with the same dates, area and vehicles as the dots.</p>
-				{:else}
-				<div class="pk-legend" aria-label="Disk legend">
-					<span>One disk per person injured or killed, piled at the crash point, in place of the crash dots, colored by person type:</span>
-					<ul class="sm-groups">
-						{#each IJ.TYPES as t}<li><i class="ijchip" style:background={t.color} aria-hidden="true"></i><i class="ijchip dead" style:background={t.dark} aria-hidden="true"></i>{t.label}: injured, killed</li>{/each}
-					</ul>
-					<span>Killed: a darker disk with a red rim, on top of the pile.</span>
 				</div>
 				<p class="msg small">The buttons above pick the people (Unknown counts when all three types of a harm are on), with the same dates, area and vehicles as the dots.</p>
-				{/if}
 				<p class="msg small">{IJ.POINT_NOTE}</p>
 				<p class="msg small">Source: NYPD, <a href={IJ.SOURCE.url}>{IJ.SOURCE.name}</a> ({IJ.SOURCE.id}), via NYC Open Data. Modified by BetaNYC: people counted per crash point.</p>
 			{/if}
@@ -216,10 +195,26 @@
 			{#each VEHICLES as col}
 				<ul class="list">
 					{#each col as [k, label]}
-						<li><button class="fbtn" class:active={f.filterVehicle[k]} onclick={() => { f.filterVehicle[k] = !f.filterVehicle[k]; onchange(); }}>{label}</button></li>
+						<li><button class="fbtn" class:active={f.filterVehicle[k]} aria-pressed={f.filterVehicle[k]} onclick={() => { f.filterVehicle[k] = !f.filterVehicle[k]; onchange(); }}>{label}</button></li>
 					{/each}
 				</ul>
 			{/each}
+		</div>
+	</details>
+
+	<!-- #119: the picked board's top 50 (#83), on its own switch, off at first; the switch is always in
+	     sight, so people can find the lists (#93) -->
+	<details class="acc" open={!folded || top}>
+		<summary>Top Intersections</summary>
+		<div class="body">
+			<button class="fbtn pk-switch" class:active={top} role="switch" aria-checked={top} onclick={ontop}>
+				<span class="knob" aria-hidden="true"></span>Top intersections
+			</button>
+			{#if top && board}
+				<BoardIx cd={board} label={areaLabel('community_board', { identifier: board })} {onfly} />
+			{:else if top}
+				<p class="msg small pk-line" aria-live="polite">Pick a community board under Filter by Boundary to see its top 50 intersections, numbered on the map.</p>
+			{/if}
 		</div>
 	</details>
 
@@ -286,24 +281,12 @@
 						</ul>
 						<p class="msg small">Bikes, e-bikes, e-scooters and mopeds have their own map: <a href={SM.BIKESTAT_URL}>BikeStat</a>.</p>
 					</details>
+					<!-- #120: station houses come and go with the summonses; on their own they made no sense to a tester -->
+					<p class="msg small">{sh.line || `Blue shields: ${ST.LAYER_LABEL}. ${ST.LAYER_SCOPE}`} Some summons piles sit on a station house's block, so they may show where summonses were written up; the data does not say which.
+						Source: <a href="https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page">NYPD's precincts page</a> (78 houses, read 2026-12-04). Placed on the map by BetaNYC with NYC Planning's address file (PAD 26d).</p>
 					<p class="msg small">{SM.POINT_NOTE} {SM.RECORD_NOTE} NYC Traffic Rules are "NYC" through 2024 and "NYCTRR" from 2024; shown as one law.</p>
 					<p class="msg small">Source: NYPD, {#each sm.meta.sources as src, i}{i ? ' and ' : ''}<a href={src.url}>{src.name}</a> ({src.id}){/each}, via NYC Open Data, {monthName(sm.meta.first_month)} through {monthName(sm.meta.last_month)}. Modified by BetaNYC: counted per point, vehicle type and code, no license plates, points joined within about 3 meters, placed in the map's areas.</p>
 				{/if}
-			{/if}
-		</div>
-	</details>
-
-	<!-- #99: NYPD station houses, own switch, off by default, ignores every filter. -->
-	<details class="acc" open={!folded || sh.on}>
-		<summary>NYPD Station Houses</summary>
-		<div class="body">
-			<button class="fbtn pk-switch sh-switch" class:active={sh.on} role="switch" aria-checked={sh.on} onclick={onstations}>
-				<span class="knob" aria-hidden="true"></span>{ST.LAYER_LABEL}
-			</button>
-			{#if sh.line}<p class="msg small pk-line" aria-live="polite">{sh.line}</p>{/if}
-			{#if sh.on}
-				<p class="msg small">{ST.LAYER_SCOPE} Some summons piles sit on a station house's block, so they may show where summonses were written up; the data does not say which.</p>
-				<p class="msg small">Source: <a href="https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page">NYPD's precincts page</a> (78 houses, read 2026-12-04). Placed on the map by BetaNYC with NYC Planning's address file (PAD 26d).</p>
 			{/if}
 		</div>
 	</details>
@@ -376,13 +359,14 @@
 	.pk-legend .smchip.up { margin-left: -6px; transform: translateY(-3px); }
 	.pk-legend .ring.sm { background: rgba(16, 91, 99, .45); border-color: #062c30; }
 	.sm-switch.active .knob { background: #105b63 !important; }
-	.ij-switch.active .knob { background: #5b2a6e !important; }
+	.ij-switch.active .knob { background: #a63603 !important; }
 	.ij-body { padding-top: 0; }
-	.ij-count { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: 12px; }
-	.ij-count .fbtn { padding: 2px 8px; font-size: 12px; }
-	.ijchip.cd { box-shadow: none !important; border: 1.5px dashed #000; box-sizing: border-box; width: 10px; height: 10px; }
-	.ijchip { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px #1b1b1b; }
-	.ijchip.dead { box-shadow: 0 0 0 1.5px #c8281a; margin-left: 2px; }
+	/* the disks' marks, as on the map (piles.js onMark); `color` is the mark's ink */
+	.ijchip { display: inline-block; flex: 0 0 auto; width: 13px; height: 13px; margin: 1px; border-radius: 50%; box-shadow: 0 0 0 1px #1b1b1b; }
+	.ijchip.dot { background-image: radial-gradient(circle, currentColor 2.5px, transparent 3px); }
+	.ijchip.stripe { background-image: linear-gradient(90deg, transparent 5px, currentColor 5px 8px, transparent 8px); }
+	.ijchip.cross { background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
+		background-size: 9px 2px, 2px 9px; background-position: center; background-repeat: no-repeat; }
 	.type-list .n { color: #555; font-size: 11px; }
 	.pk-legend .ring { width: 14px; height: 14px; border-radius: 50%; background: rgba(35, 89, 168, .45); border: 1px solid #163a70; background-clip: padding-box; box-shadow: 0 0 0 1px #fff; }
 	details.types { margin: 0 10px 6px 0; }

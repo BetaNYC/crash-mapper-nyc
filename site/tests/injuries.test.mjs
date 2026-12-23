@@ -157,3 +157,14 @@ test('#118 one count: a disk is a person; the crashes / people choice is gone; o
 	assert.doesNotMatch(filters, /people hurt<|ijCount/);
 	for (const f of [page, filters]) assert.match(f, /each IJ\.TYPES as t[\s\S]{0,120}\{t\.mark\}/, 'the legend shows the marks');
 });
+
+test('injury disks are EXTRA_R px more in radius than the other piles, flat and in 3D', async () => {
+	const { CHIP_RADIUS, metersPerPixel } = await import('../src/lib/parking.js');
+	assert.equal(IJ.chipStyle('ped_i').r, CHIP_RADIUS + IJ.EXTRA_R);
+	const row = { lon: -73.99, lat: 40.7, n: 1, g: { ped_i: 1 } };
+	const wide = (o) => { // px across, east to west
+		const x = PL.stackColumns([row], 17, { order: IJ.GROUP_ORDER, rim: null, ...o }).fc.features[0].geometry.coordinates[0].map((p) => p[0]);
+		return ((Math.max(...x) - Math.min(...x)) * 111320 * Math.cos((40.7 * Math.PI) / 180)) / metersPerPixel(17);
+	};
+	assert.ok(Math.abs(wide({ extraR: IJ.EXTRA_R }) - wide({}) - 2 * IJ.EXTRA_R) < 0.01);
+});

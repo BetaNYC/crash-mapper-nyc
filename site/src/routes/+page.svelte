@@ -291,7 +291,7 @@
 	// beside the summons pile. Reads the crashes the map already loaded (injuries.js), so its
 	// "load" only makes sure the years are in and rebuilds the view for the person-type buttons.
 	const ij = createOverlay({
-		key: 'ij', table: IJ.TABLE, folder: '', label: 'Injuries and deaths as disks', shape: 'disk', side: 0,
+		key: 'ij', table: IJ.TABLE, folder: '', label: 'Injuries and deaths as disks', shape: 'disk', side: 0, extraR: IJ.EXTRA_R,
 		color: IJ.INJ_COLOR, edge: IJ.EDGE, disc: IJ.INJ_COLOR, circleEdge: IJ.CIRCLE_EDGE,
 		where: (p) => IJ.injuriesWhere(p), types: () => [], meta: () => IJ.metaFor(minMonth, maxMonth),
 		pointsSQL: IJ.pointsSQL, line: IJ.statusLine, popup: IJ.popupHTML, stats: '__crashmapperInjuries',

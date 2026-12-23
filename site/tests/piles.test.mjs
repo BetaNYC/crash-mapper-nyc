@@ -219,7 +219,7 @@ test('shared scale: a 1-item pile next to an 872-item column still shows (MIN_CO
 test('shared scale: wiring: every overlay draws 3D through stackColumns with the shared max', () => {
 	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
 	assert.match(overlay, /PL\.sharedMax\(\[pileRows\(\), \.\.\.dep\.others\(\)\.map\(\(o\) => o\.pileRows\(\)\)\]\)/);
-	assert.match(overlay, /PL\.stackColumns\(rws, zoom, \{[^}]*maxN, dash: G\?\.dash \?\? 0 \}\)/);
+	assert.match(overlay, /PL\.stackColumns\(rws, zoom, \{[^}]*maxN, dash: G\?\.dash \?\? 0, extraR: cfg\.extraR \?\? 0 \}\)/);
 	assert.doesNotMatch(overlay, /P\.stackDiscs\(/, 'parking no longer stops at 12 discs in 3D');
 	assert.match(overlay, /function rescaleOthers\(\)/);
 });

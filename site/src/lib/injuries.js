@@ -49,10 +49,14 @@ export const GROUPS = [
 ];
 export const GROUP_ORDER = GROUPS.map((g) => g.key);
 export const groupColor = (key) => GROUPS.find((g) => g.key === key)?.color ?? INJ_COLOR;
+/** Injury disks are this many px more in radius than the other layers' piles, flat and in 3D, so 4 px
+ * wider across (Noel, 2026-12-23). To resize the disks, change this. */
+export const EXTRA_R = 2;
+
 /** How a flat chip of a group is drawn (piles.js diskImage). */
 export function chipStyle(key) {
 	const g = GROUPS.find((x) => x.key === key);
-	return { fill: groupColor(key), edge: EDGE, r: CHIP_RADIUS, edgePx: 0.75, mark: g?.mark ?? '', ink: g?.ink ?? EDGE };
+	return { fill: groupColor(key), edge: EDGE, r: CHIP_RADIUS + EXTRA_R, edgePx: 0.75, mark: g?.mark ?? '', ink: g?.ink ?? EDGE };
 }
 
 /** The words for a point, in the legend and the card (tested for the summons wording rule). */

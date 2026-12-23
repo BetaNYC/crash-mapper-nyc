@@ -88,3 +88,20 @@ test('real data: every board and park has 0 to 50, ranked 1..n by count', { skip
 		});
 	}
 });
+
+test('#119: rings only with the Top intersections switch, off at first, kept in the link as top=1', () => {
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	assert.match(page, /let topOn = \$state\(false\)/);
+	assert.match(page, /boardShown = \$derived\(topOn && /);
+	assert.match(page, /topOn = q\.get\('top'\) === '1'/);
+	assert.match(page, /if \(topOn\) q\.set\('top', '1'\)/);
+	assert.match(readFileSync('src/lib/Filters.svelte', 'utf8'), /role="switch" aria-checked=\{top\}/);
+});
+
+test('#121, #130: a 3D button per layout, and every on/off filter button says so to a screen reader', () => {
+	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	assert.equal((page.match(/class="tilt-btn[^"]*" aria-pressed=\{tilted\}/g) ?? []).length, 2, 'desktop and phone');
+	const buttons = readFileSync('src/lib/Filters.svelte', 'utf8').match(/<button class="fbtn[^>]*class:active[^>]*>/g);
+	assert.ok(buttons.length >= 6);
+	for (const b of buttons) assert.match(b, /aria-(pressed|checked)=/, b);
+});

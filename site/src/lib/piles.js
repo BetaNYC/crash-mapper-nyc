@@ -172,12 +172,13 @@ export const RIM_DASH = { out: 1.5, thick: 2 };
 /**
  * A chip image for a symbol layer: a disk of `fill`, radius `r` CSS px, with an `edgePx` rim of
  * `edge` outside it, solid, or in `dashes` dashes (and as many gaps, which show the fill), drawn
- * at `ratio` device pixels per CSS px and 4x4 supersampled for smooth edges.
+ * at `ratio` device pixels per CSS px and 4x4 supersampled for smooth edges. `mark` ('dot', 'stripe'
+ * or 'cross') is drawn on the fill in `ink`, so a disk's type does not depend on color alone (#118).
  * @returns {{ width: number, height: number, data: Uint8Array }}
  */
-export function diskImage(fill, edge, { r = 3.5, edgePx = 0.75, dashes = 0, ratio = 4 } = {}) {
+export function diskImage(fill, edge, { r = 3.5, edgePx = 0.75, dashes = 0, ratio = 4, mark = '', ink = edge } = {}) {
 	const rgb = (h) => h.match(/\w\w/g).map((x) => parseInt(x, 16));
-	const F = rgb(fill), E = rgb(edge);
+	const F = rgb(fill), E = rgb(edge), I = rgb(ink);
 	const outer = r + edgePx;
 	const n = Math.ceil(2 * outer * ratio) + 2;
 	const c = n / 2, S = 4;
@@ -188,12 +189,20 @@ export function diskImage(fill, edge, { r = 3.5, edgePx = 0.75, dashes = 0, rati
 			const dx = (x + (sx + 0.5) / S - c) / ratio, dy = (y + (sy + 0.5) / S - c) / ratio;
 			const d = Math.hypot(dx, dy);
 			if (d > outer) continue;
-			const pick = d > r && isDash(Math.atan2(dy, dx), dashes) ? E : F;
+			const pick = d > r && isDash(Math.atan2(dy, dx), dashes) ? E : d <= r && onMark(mark, dx, dy, r) ? I : F;
 			a++; acc[0] += pick[0]; acc[1] += pick[1]; acc[2] += pick[2];
 		}
 		if (a) data.set([Math.round(acc[0] / a), Math.round(acc[1] / a), Math.round(acc[2] / a), Math.round((255 * a) / (S * S))], (y * n + x) * 4);
 	}
 	return { width: n, height: n, data };
+}
+
+/** Is the point (dx, dy) CSS px from the center on the mark of a disk of radius `r`? */
+export function onMark(mark, dx, dy, r) {
+	if (mark === 'dot') return Math.hypot(dx, dy) <= r * 0.4;
+	if (mark === 'stripe') return Math.abs(dx) <= r * 0.2;
+	if (mark === 'cross') return Math.min(Math.abs(dx), Math.abs(dy)) <= r * 0.16 && Math.max(Math.abs(dx), Math.abs(dy)) <= r * 0.65;
+	return false;
 }
 
 /** Is angle `a` (radians) on a dash? `dashes` 0 is a solid rim. Dash j covers

@@ -96,7 +96,8 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
   `data/validation/intersections-2026-11.md` compares the two.
 - **Top 50 in each community board** (#83, asked for by CHEKPEDS): pick a community board on the
-  map or the chart pages and its own list shows: the places in that board (up to 50; parks and airports have fewer) with the most
+  map and turn on **Top intersections** (#119, off at first, `top=1` in the link), or pick one on
+  the chart pages, and its own list shows: the places in that board (up to 50; parks and airports have fewer) with the most
   crashes that injured or killed someone, with the same circles, twin rule, window and tie rule
   as the 500, and the crashes, people injured and people killed (pedestrians, cyclists,
   motorists) in the window. The map rings and numbers them, and the legend says what the rings are;
@@ -373,11 +374,20 @@ heading (the sidebar shrinks to its heading). On a phone, or a screen under 500 
 legend starts folded as a small **Legend** button. The link keeps it: `full=true`, and
 `hide=options,stats,legend` for the panels folded on their own (`src/lib/panels.js`).
 
+## Injury and death disks
+
+Map Options > Filter by Crash Type > **Show as disks** (`inj=1`): one disk per person hurt or
+killed, piled where the crash was, in place of the crash dots (#118). Injured people are shades
+of orange, killed people the crash dots' red, on top. A mark gives the person type too: none for
+pedestrians, a dot for cyclists, a stripe for motorists, a cross for unknown. The old choice to
+count crashes instead is gone, and an old link's `injc=` is ignored. The **3D** button under the
+zoom buttons tilts the map so every pile stands up as a column (#121).
+
 ## NYPD station houses
 
-Map Options > **NYPD station houses**: a blue shield (#2359a8, the NYSDS blue, never red) at
-each of NYPD's 78 precinct station houses, as in BikeStat (#99, BikeStat #8). Own switch, off by
-default, kept in the link as `sh=1`; it ignores every filter. The card shows the name, address
+Shown with **Traffic summonses (NYPD)** (#120): a blue shield (#2359a8, the NYSDS blue, never red) at
+each of NYPD's 78 precinct station houses, as in BikeStat (#99, BikeStat #8). No switch of its own
+(an old link's `sh=1` is ignored); it ignores every filter. The card shows the name, address
 and one source line, no numbers. Data: `data/reference/nypd_station_houses.json`, BikeStat's
 list (NYPD's precincts page, read 2026-12-04, placed with PAD), re-checked against PAD 26d by
 `build_stations.py --verify` (every building's BIN in PAD 26d, every point within 60 m of it).

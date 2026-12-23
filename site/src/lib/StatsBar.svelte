@@ -31,8 +31,10 @@
 		</div>
 	</div>
 	<div class="c3">
-		<h6>Contributing Factors</h6>
-		<ul class="factors">
+		<h6 id="factors-h">Contributing Factors</h6>
+		<!-- it scrolls, so a keyboard must reach it (#130) -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<ul class="factors" tabindex="0" aria-labelledby="factors-h">
 			{#each factors as fx}
 				<li title="{n(fx.count_factor)} {fx.factor}"><span class="num">{n(fx.count_factor)}</span><span class="type">{fx.factor}</span></li>
 			{/each}

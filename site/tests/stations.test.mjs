@@ -25,15 +25,11 @@ test('every house is drawn, whatever the filters', () => {
 	assert.match(SH.LAYER_SCOPE, /ignores every filter, areas included/);
 });
 
-test('the switch: off by default, kept in the link as sh=1', () => {
-	assert.equal(SH.readLayer('1'), true);
-	assert.equal(SH.readLayer('yes'), false);
-	assert.equal(SH.readLayer(null), false);
-	assert.equal(SH.writeLayer(true), '1');
+test('#120: no switch of its own: the houses come and go with the traffic summonses; an old sh=1 link is ignored', () => {
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	assert.match(page, /let sh = \$state\(\{ on: false/);
-	assert.match(page, /if \(sh\.on\) q\.set\('sh', ST\.writeLayer\(true\)\)/);
-	assert.match(page, /ST\.readLayer\(q\.get\('sh'\)\)/);
+	assert.match(page, /onToggle: \(\) => \{ showStations\(sm\.s\.on\); writeHash\(\); \}/);
+	assert.doesNotMatch(page, /q\.(get|set)\('sh'/);
+	assert.doesNotMatch(readFileSync('src/lib/Filters.svelte', 'utf8'), /<summary>NYPD Station Houses/);
 });
 
 test('card: the house, its address, one source line, no numbers', () => {

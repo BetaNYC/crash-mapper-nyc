@@ -2,6 +2,7 @@
 	// The original pop-up pages (nyc-crash-mapper src/components/Modal/, AboutCopy.js, HelpCopy.js).
 	// Titles from ModalContent.js; text copied word for word, CHEKPEDS's own copy. The one
 	// addition is the prototype note at the top of About, which says how this rebuild differs.
+	import { onMount } from 'svelte';
 	import { ixWords } from './ixlist.js';
 	import { ix } from './ixstate.svelte.js';
 	/** @type {{ type: string, minDate?: string, onclose: () => void }} */
@@ -36,14 +37,37 @@
 	async function copy() {
 		try { await navigator.clipboard.writeText(href); copied = true; } catch {}
 	}
-	function onkeydown(e) { if (e.key === 'Escape') onclose(); }
+	let dialog;
+	onMount(() => {
+		const node = dialog;
+		node.showModal();
+		// Chromium otherwise tabs from the last control into the browser toolbar.
+		node.addEventListener('keydown', (e) => {
+			if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+			const controls = node.querySelectorAll('button, a[href], input, iframe');
+			const first = controls[0], last = controls[controls.length - 1];
+			if (e.target !== (e.shiftKey ? first : last)) return;
+			e.preventDefault();
+			(e.shiftKey ? last : first).focus();
+		});
+		// Backdrop clicks target the dialog too. Keep clicks in its padding inside.
+		node.addEventListener('click', (e) => {
+			if (e.target !== node) return;
+			const { left, right, top, bottom } = node.getBoundingClientRect();
+			if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) node.close();
+		});
+		return () => {
+			node.close();
+			// The About dropdown and phone menu remove their items on selection.
+			// The last match: a chart page has its own header, drawn over the map's.
+			if (document.activeElement === document.body)
+				[...document.querySelectorAll('button[aria-haspopup="menu"], button[aria-label="Menu"]')].at(-1)?.focus();
+		};
+	});
 </script>
 
-<svelte:window {onkeydown} />
-
-<div class="overlay" role="presentation" onclick={onclose}></div>
-<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-	<button class="close" aria-label="Close" onclick={onclose}>×</button>
+<dialog bind:this={dialog} class="modal" aria-labelledby="modal-title" {onclose}>
+	<button class="close" aria-label="Close" onclick={() => dialog.close()}>×</button>
 	<h5 id="modal-title">{TITLE[type]}</h5>
 
 	{#if type === 'about'}
@@ -114,8 +138,8 @@
 					<p><strong>What the numbers mean.</strong> The numbers on the map and charts are for the dates you choose. The list was
 						picked from {w.start} to {w.end}, so an intersection can show fewer crashes for other dates. A crash within 90 feet
 						of two intersections on the list counts for both.</p>
-					<p><strong>The top 50 in each community board.</strong> Pick a community board on the map or on the chart pages to
-						see its own list: the 50 intersections in that board with the most crashes that injured or killed someone, counted the
+					<p><strong>The top 50 in each community board.</strong> Pick a community board on the map and turn on
+						<strong>Top intersections</strong> under Map Options, or pick a board on the chart pages, to see its own list: the 50 intersections in that board with the most crashes that injured or killed someone, counted the
 						same way over the same 24 months, with the people injured and killed (pedestrians, cyclists, motorists). An
 						intersection on the line between two boards is in both boards' lists. Boards use NYC Planning's community district
 						lines{#if ix.b} (release {ix.b.release}){/if}. The large parks and airports that belong to no board (NYC Planning's
@@ -145,7 +169,7 @@
 			</div>
 			<div class="added" id="help-stations">
 				<h6>NYPD station houses</h6>
-				<p>Turn on <strong>NYPD station houses</strong> to see a blue shield at each of NYPD's 78 precinct station houses (the 77 numbered precincts and Central Park). The layer ignores every filter and always shows every house. Some summons piles sit on a station house's block, so they may show where summonses were written up; the data does not say which. The map shows no numbers about the houses.</p>
+				<p>Turn on <strong>Traffic summonses (NYPD)</strong> and the map also shows a blue shield at each of NYPD's 78 precinct station houses (the 77 numbered precincts and Central Park). The layer ignores every filter and always shows every house. Some summons piles sit on a station house's block, so they may show where summonses were written up; the data does not say which. The map shows no numbers about the houses.</p>
 				<p>Source: <a href="https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page">NYPD's precincts page</a> on nyc.gov, read 2026-12-04 for BetaNYC's BikeStat. BetaNYC placed each address with NYC Planning's address file (PAD){#if ix.b}, release {ix.b.release.toUpperCase()}{/if}. NYPD's page is the official record.</p>
 			</div>
 			{#if ix.b?.layers}
@@ -173,7 +197,7 @@
 		<p>NYC Crash Mapper &copy; CHECKPEDS {new Date().getFullYear()}</p>
 	{:else if type === 'share-url'}
 		<p>The current map view and any active filters may be shared using this URL:</p>
-		<div class="url"><input type="text" value={href} readonly onfocus={(e) => e.currentTarget.select()} /><button onclick={copy}>Copy</button></div>
+		<div class="url"><input type="text" aria-label="Link to this view" value={href} readonly onfocus={(e) => e.currentTarget.select()} /><button onclick={copy}>Copy</button></div>
 		<span class="copied">{copied ? 'Copied!' : ''}</span>
 		<p class="also">Or share it on <a rel="noopener noreferrer" target="_blank" href={fb}>Facebook</a> or <a rel="noopener noreferrer" target="_blank" href={tw}>Twitter</a>.</p>
 	{:else if type === 'share-fb'}
@@ -181,12 +205,12 @@
 	{:else if type === 'share-tw'}
 		<p><a rel="noopener noreferrer" target="_blank" href={tw}>Share NYC Crash Mapper on Twitter</a></p>
 	{/if}
-</div>
+</dialog>
 
 <style>
 	/* scss/components/_modal.scss */
-	.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(255, 255, 255, .75); }
-	.modal { position: fixed; z-index: 21; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 32px));
+	.modal::backdrop { background: rgba(255, 255, 255, .75); }
+	.modal { margin: auto; max-width: none; width: min(760px, calc(100vw - 32px));
 		max-height: calc(100vh - 60px); overflow-y: auto; background: #fff; border: 1px solid #999; border-radius: 4px; padding: 25px; color: var(--marine); }
 	h5 { font-size: 20px; font-weight: 400; margin: 0 0 14px; padding-right: 30px; }
 	h6 { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }

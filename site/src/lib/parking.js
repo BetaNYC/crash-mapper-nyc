@@ -82,6 +82,8 @@ const COS_NYC = Math.cos((40.7 * Math.PI) / 180);
  * numbers so a map held near the line does not flicker between the two. MapLibre tilts to 60. */
 export const TILT_ON = 10;
 export const TILT_OFF = 5;
+/** The 3D button's tilt (#121), as BikeStat's. */
+export const TILT_3D = 60;
 
 /** '3d' or 'flat' for a pitch, given what is shown now. */
 export function chipView(pitch, now = 'flat') {

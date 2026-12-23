@@ -1,4 +1,4 @@
-// NYPD station houses (#99, as BikeStat #8): one small blue shield per precinct house, on its own switch.
+// NYPD station houses (#99, as BikeStat #8): one small blue shield per precinct house, shown with the traffic summonses (#120).
 // From BetaNYC/bikestat site/src/lib/stations.js (main, 5736c87), BikeStat #8. Noel, 2026-12-04: some
 // summons piles may sit on a station house's block, so the map shows where the houses are, to compare by
 // eye. No numbers about the houses on the site. The layer ignores every filter (dates, vehicle types,
@@ -31,11 +31,6 @@ export function shieldSVG(scale = 2) {
 		+ `<path d="M10 0.3 18.7 3.5V10.6C18.7 16.2 15 20.4 10 22.8 5 20.4 1.3 16.2 1.3 10.6V3.5Z" fill="none" stroke="${OUTLINE}" stroke-width="0.8" stroke-linejoin="round"/>`
 		+ `<path d="M10 6.2 11.2 8.9 14.1 9.1 11.9 11 12.6 13.9 10 12.3 7.4 13.9 8.1 11 5.9 9.1 8.8 8.9Z" fill="#fff"/></svg>`;
 }
-
-/** Whether a link turns the layer on: `sh=1`. */
-export const readLayer = (value) => String(value ?? '').trim() === '1';
-/** The `sh` value: '1' when on, '' when off. */
-export const writeLayer = (on) => (on ? '1' : '');
 
 /** The features to draw: all of them, whatever the filters. `k` is each one's place in the file. */
 export function visible(fc) {

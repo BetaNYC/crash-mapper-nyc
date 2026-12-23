@@ -11,10 +11,10 @@
 // only count the types switched on. The rows kept are the crash map's own: the same dates, area,
 // person-type and vehicle filters as the dots (sql.js crashWhere).
 //
-// Colors (#118): everyone injured is a shade of orange, everyone killed is the crash dots' fatality
-// red, on top of the pile. A mark says the person type too (none, dot, stripe, cross), so it never
-// depends on color alone. Motorists, the most common, get the crash dots' own injury orange. Round
-// disks, so they never read as the summons' square tickets. Tested in tests/injuries.test.mjs.
+// Colors (#118): everyone injured is the crash dots' injury orange, everyone killed their fatality
+// red, on top of the pile. Only the mark says the person type (none, dot, stripe, cross). Four shades
+// of orange were live for a day: the darkest read as black, the palest as white (Noel, 2026-12-23).
+// Round disks, so they never read as the summons' square tickets. Tested in tests/injuries.test.mjs.
 //
 // Until #118 a second count, one disk per crash ("crashes"), was the default. A tester found a count
 // of crashes no use, so one disk is always one person. Old links' injc= key is ignored.
@@ -24,7 +24,7 @@ import { monthSpan, CHIP_RADIUS } from './parking.js';
 export const TABLE = 'injuries';
 const CRASHES = 'crashes_all_prod_v2';
 
-/** The big circles zoomed out (every person added up): the injury orange. */
+/** Everyone injured, and the big circles zoomed out: the crash dots' injury orange (+page.svelte INJURY). */
 export const INJ_COLOR = '#fd8d3c';
 /** Their outline, and the halo and color of the numbers on circles and piles: a dark orange. */
 export const CIRCLE_EDGE = '#662500';
@@ -33,27 +33,30 @@ export const EDGE = '#1b1b1b';
 /** Everyone killed: the crash dots' fatality red (+page.svelte FATALITY, app.css --orange-red, #110). */
 export const KILLED_COLOR = '#e31a1c';
 
-/** The person types, as NYPD counts them, with the injured shade and the mark drawn on the disk
- * (piles.js diskImage). "Unknown" is persons_injured (or killed) minus the three named types, as
+/** The person types, as NYPD counts them, with the mark drawn on the disk (piles.js diskImage). "Unknown" is persons_injured (or killed) minus the three named types, as
  * the crash popup's Unknown row. */
 export const TYPES = [
-	{ key: 'ped', person: 'pedestrian', label: 'Pedestrian', color: '#ffc885', mark: '', ink: EDGE },
-	{ key: 'cyc', person: 'cyclist', label: 'Cyclist', color: CIRCLE_EDGE, mark: 'dot', ink: '#ffffff' },
-	{ key: 'mot', person: 'motorist', label: 'Motorist', color: INJ_COLOR, mark: 'stripe', ink: EDGE },
-	{ key: 'unk', person: 'unknown', label: 'Unknown', color: '#fff0d6', mark: 'cross', ink: EDGE }
+	{ key: 'ped', person: 'pedestrian', label: 'Pedestrian', mark: '' },
+	{ key: 'cyc', person: 'cyclist', label: 'Cyclist', mark: 'dot' },
+	{ key: 'mot', person: 'motorist', label: 'Motorist', mark: 'stripe' },
+	{ key: 'unk', person: 'unknown', label: 'Unknown', mark: 'cross' }
 ];
 
 /** Groups bottom up: every injured type, then every killed type, so deaths sit on top. */
 export const GROUPS = [
-	...TYPES.map((t) => ({ key: `${t.key}_i`, killed: false, label: `${t.label} injured`, color: t.color, mark: t.mark, ink: t.ink })),
+	...TYPES.map((t) => ({ key: `${t.key}_i`, killed: false, label: `${t.label} injured`, color: INJ_COLOR, mark: t.mark, ink: EDGE })),
 	...TYPES.map((t) => ({ key: `${t.key}_k`, killed: true, label: `${t.label} killed`, color: KILLED_COLOR, mark: t.mark, ink: '#ffffff' }))
 ];
 export const GROUP_ORDER = GROUPS.map((g) => g.key);
 export const groupColor = (key) => GROUPS.find((g) => g.key === key)?.color ?? INJ_COLOR;
+/** Injury disks are this many px more in radius than the other layers' piles, flat and in 3D, so 4 px
+ * wider across (Noel, 2026-12-23). To resize the disks, change this. */
+export const EXTRA_R = 2;
+
 /** How a flat chip of a group is drawn (piles.js diskImage). */
 export function chipStyle(key) {
 	const g = GROUPS.find((x) => x.key === key);
-	return { fill: groupColor(key), edge: EDGE, r: CHIP_RADIUS, edgePx: 0.75, mark: g?.mark ?? '', ink: g?.ink ?? EDGE };
+	return { fill: groupColor(key), edge: EDGE, r: CHIP_RADIUS + EXTRA_R, edgePx: 0.75, mark: g?.mark ?? '', ink: g?.ink ?? EDGE };
 }
 
 /** The words for a point, in the legend and the card (tested for the summons wording rule). */

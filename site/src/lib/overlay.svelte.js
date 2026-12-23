@@ -14,9 +14,9 @@ import * as P from './parking.js';
 import * as PL from './piles.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
-/** Screen pixels each pile moves sideways when both overlays are on: a chip is 7 px wide, so the
- * two piles sit 2 px apart. */
-export const SIDE_PX = 4.5;
+/** Screen pixels each pile moves sideways when both overlays are on: piles stand 11 px
+ * apart, center to center, so a 12.5 px injury disk clears an 8.5 px chip beside it. */
+export const SIDE_PX = 5.5;
 
 
 /** A square chip image for a symbol layer: `fill` with a 1.5 px `edge`, `px` CSS pixels wide. */
@@ -37,7 +37,7 @@ function squareImage(fill, edge, px = 7, ratio = 2) {
  *   side: -1 | 1, color: string, edge: string, disc: string, circleEdge: string,
  *   where: (p: any, off: string[]) => string, types: (meta: any) => string[],
  *   pointsSQL: (where: string, box: number[][]) => string, line: (o: any) => string,
- *   popup: (r: any) => string, stats: string, failText: string,
+ *   popup: (r: any) => string, stats: string, failText: string, extraR?: number,
  *   groups?: { order: string[], color: (g: string) => string, rowGroups: (r: any) => Record<string, number> } }} cfg
  * `groups` (the summons layer): chips colored by group. Tilted, every overlay's columns are as tall as
  * their count, on ONE height scale shared by every overlay on (piles.js sharedMax, 2026-12-06).
@@ -102,7 +102,7 @@ export function createOverlay(cfg, dep) {
 			layout: { visibility: 'none', 'text-field': ['number-format', ['get', 'n'], { locale: 'en-US' }], 'text-font': font, 'text-size': 11,
 				'text-allow-overlap': true, 'text-ignore-placement': true },
 			paint: { 'text-color': cfg.circleEdge, 'text-halo-color': '#fff', 'text-halo-width': 1.5,
-				'text-translate': [0, -(P.STACK_CAP * P.STACK_STEP_PX + 8)], 'text-translate-anchor': 'viewport' } });
+				'text-translate': [0, -(P.STACK_CAP * P.STACK_STEP_PX + 8 + (cfg.extraR ?? 0))], 'text-translate-anchor': 'viewport' } });
 		map.addLayer({ id: id('discs'), type: 'fill-extrusion', source: id('discs'), layout: { visibility: 'none' },
 			paint: { 'fill-extrusion-color': discColor, 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'],
 				'fill-extrusion-opacity': 1 } }, before);
@@ -130,7 +130,7 @@ export function createOverlay(cfg, dep) {
 		map.setPaintProperty(id('circles'), 'circle-translate', [dx * 2, 0]);
 		map.setPaintProperty(id('circles-label'), 'text-translate', [dx * 2, 0]);
 		STACKS.forEach((lid, i) => map.setPaintProperty(lid, cfg.shape !== 'circle' ? 'icon-translate' : 'circle-translate', [dx, -i * P.STACK_STEP_PX]));
-		map.setPaintProperty(id('stack-label'), 'text-translate', [dx * 3, -(P.STACK_CAP * P.STACK_STEP_PX + 8)]);
+		map.setPaintProperty(id('stack-label'), 'text-translate', [dx * 3, -(P.STACK_CAP * P.STACK_STEP_PX + 8 + (cfg.extraR ?? 0))]);
 		map.setPaintProperty(id('col-label'), 'text-translate', [dx * 3, 0]);
 		return true;
 	}
@@ -263,7 +263,7 @@ export function createOverlay(cfg, dep) {
 			const maxN = sharedMax();
 			const order = G ? G.order : ['_'];
 			const rws = G ? rows : rows.map((r) => ({ ...r, g: { _: r.n } }));
-			const c = PL.stackColumns(rws, zoom, { order, maxPx, sides: cfg.shape === 'square' ? 4 : P.DISC_SIDES, dxPx: dx * 1.6, maxN, dash: G?.dash ?? 0 });
+			const c = PL.stackColumns(rws, zoom, { order, maxPx, sides: cfg.shape === 'square' ? 4 : P.DISC_SIDES, dxPx: dx * 1.6, maxN, dash: G?.dash ?? 0, extraR: cfg.extraR ?? 0 });
 			set('discs', c.fc); set('chips', EMPTY); set('points', PL.labelFeatures(rows, c.tops));
 			Object.assign(stats, { rims: c.fc.features.filter((f) => f.properties.rim).length, dashed: G?.dash ?? 0, scaled: c.scaled, shared_max: maxN, unit_px: Math.round((c.unit / P.metersPerPixel(zoom)) * 100) / 100 });
 			discZoom = zoom;
@@ -319,7 +319,7 @@ export function createOverlay(cfg, dep) {
 	}
 
 	/** How far (screen px, sideways) a tap is from the middle of this layer's pile under it, or
-	 * Infinity. Side-by-side piles are 9 px apart, inside a finger's box, so the page opens the
+	 * Infinity. Side-by-side piles are 11 px apart, inside a finger's box, so the page opens the
 	 * nearest one rather than whichever layer it asks first (injury disks demo, 2026-12-06). */
 	function distance(e) {
 		const hit = hitAt(e);

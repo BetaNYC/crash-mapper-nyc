@@ -77,16 +77,18 @@ export function unitHeight(zoom, maxN, maxPx = MAX_COLUMN_PX) {
  * Tilted piles: features (discs, segments and rims) with base `b` and top `h` in meters, group
  * `g`, total `n`, row `k`, and `rim: 1` on rims; `tops` is each row's label height in meters.
  * @param {{ order: string[], cap?: number, maxPx?: number, rim?: { out: number, thick: number } | null,
- *   sides?: number, dxPx?: number, maxN?: number | null, dash?: number }} o
+ *   sides?: number, dxPx?: number, maxN?: number | null, dash?: number, extraR?: number }} o
+ * `extraR`: px added to the disc's radius.
  * `dash`: a dashed rim of that many dashes (dashRing, RIM_DASH) in place of the solid one.
  */
-export function stackColumns(rows, zoom, { order, cap = STACK_CAP, maxPx = MAX_COLUMN_PX, rim = RIM_3D, sides = DISC_SIDES, dxPx = 0, maxN = null, dash = 0 }) {
+export function stackColumns(rows, zoom, { order, cap = STACK_CAP, maxPx = MAX_COLUMN_PX, rim = RIM_3D, sides = DISC_SIDES, dxPx = 0, maxN = null, dash = 0, extraR = 0 }) {
 	if (dash && rim) rim = RIM_DASH;
 	// maxN: the tallest pile across every overlay in view (sharedMax), so all overlays share one
 	// height scale; this overlay's own tallest when not given
 	maxN = Math.max(maxN ?? 0, rows.reduce((m, r) => Math.max(m, r.n), 0));
 	const unit = unitHeight(zoom, maxN, maxPx);
-	const { r: radius, step } = discSize(zoom);
+	const { r, step } = discSize(zoom);
+	const radius = r + extraR * metersPerPixel(zoom);
 	const scaled = unit < step - 1e-9;
 	const thick = unit * (DISC_HEIGHT_PX / (DISC_HEIGHT_PX + DISC_GAP_PX));
 	const mpp = metersPerPixel(zoom);

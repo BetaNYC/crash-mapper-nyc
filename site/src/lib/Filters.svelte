@@ -178,7 +178,7 @@
 				<div class="pk-legend" aria-label="Disk legend">
 					<span>One disk per person, piled where the crash was, in place of the crash dots:</span>
 					<ul class="sm-groups">
-						{#each IJ.TYPES as t}<li><i class="ijchip {t.mark}" style:background-color={t.color} style:color={t.ink} aria-hidden="true"></i>{t.label} injured</li>{/each}
+						{#each IJ.TYPES as t}<li><i class="ijchip {t.mark}" style:background-color={IJ.INJ_COLOR} style:color={IJ.EDGE} aria-hidden="true"></i>{t.label} injured</li>{/each}
 						{#each IJ.TYPES as t}<li><i class="ijchip {t.mark}" style:background-color={IJ.KILLED_COLOR} style:color="#fff" aria-hidden="true"></i>{t.label} killed</li>{/each}
 					</ul>
 				</div>

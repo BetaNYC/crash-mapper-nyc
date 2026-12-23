@@ -291,7 +291,7 @@
 	// beside the summons pile. Reads the crashes the map already loaded (injuries.js), so its
 	// "load" only makes sure the years are in and rebuilds the view for the person-type buttons.
 	const ij = createOverlay({
-		key: 'ij', table: IJ.TABLE, folder: '', label: 'Injuries and deaths as disks', shape: 'disk', side: 0,
+		key: 'ij', table: IJ.TABLE, folder: '', label: 'Injuries and deaths as disks', shape: 'disk', side: 0, extraR: IJ.EXTRA_R,
 		color: IJ.INJ_COLOR, edge: IJ.EDGE, disc: IJ.INJ_COLOR, circleEdge: IJ.CIRCLE_EDGE,
 		where: (p) => IJ.injuriesWhere(p), types: () => [], meta: () => IJ.metaFor(minMonth, maxMonth),
 		pointsSQL: IJ.pointsSQL, line: IJ.statusLine, popup: IJ.popupHTML, stats: '__crashmapperInjuries',
@@ -750,11 +750,11 @@
 			{#if ij.s.on}<strong><i class="ijd" aria-hidden="true"></i>Injuries &amp; deaths (disks)</strong>
 				<ul class="key-groups" aria-label="Injury and death disks by person type">
 					{#each IJ.TYPES as t}
-						<li><i class="ijd {t.mark}" style:background-color={t.color} style:color={t.ink} aria-hidden="true"></i>{t.label} injured</li>
+						<li><i class="ijd {t.mark}" style:background-color={IJ.INJ_COLOR} style:color={IJ.EDGE} aria-hidden="true"></i>{t.label} injured</li>
 						<li><i class="ijd {t.mark}" style:background-color={IJ.KILLED_COLOR} style:color="#fff" aria-hidden="true"></i>{t.label} killed</li>
 					{/each}
 				</ul>
-				<span>One disk per person. {#if tilted}In 3D the marks are hidden: click or tap a column to see who. {/if}{IJ.POINT_NOTE}</span>{/if}
+				<span>One disk per person. {#if tilted}In 3D the marks are hidden: click or tap a column to see who.{' '}{/if}{IJ.POINT_NOTE}</span>{/if}
 			{#if [pk.s.on, ij.s.on, sm.s.on].filter(Boolean).length > 1}<span>Side by side, left to right: {[pk.s.on && 'parking', ij.s.on && 'injuries', sm.s.on && 'summonses'].filter(Boolean).join(', ')}. Tilted, all piles share one height scale, so taller means more.</span>{/if}
 			<span><button onclick={() => openModal('help')}>More</button></span>
 		</div>

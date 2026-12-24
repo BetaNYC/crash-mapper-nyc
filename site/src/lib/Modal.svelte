@@ -5,6 +5,7 @@
 	import { onMount } from 'svelte';
 	import { ixWords } from './ixlist.js';
 	import { ix } from './ixstate.svelte.js';
+	import { codeList } from './summons.js';
 	/** @type {{ type: string, minDate?: string, onclose: () => void }} */
 	let { type, minDate = '', onclose } = $props();
 
@@ -28,6 +29,7 @@
 	const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 	const since = minDate ? `${MONTHS[+minDate.slice(5, 7) - 1]} ${minDate.slice(0, 4)}` : 'November 2023';
 	let copied = $state(false);
+	let find = $state(''); // Help's code list (#122)
 	const href = typeof location === 'undefined' ? '' : location.href;
 	const fb = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(href)}`;
 	// The original used twitter.com/home?status=, which no longer works; intent/tweet is the current form.
@@ -167,6 +169,16 @@
 				<p><strong>Where a point is.</strong> NYPD's point for the block or corner, not the exact spot. <strong>What a summons is.</strong> An enforcement record, not a crash: it shows where officers wrote summonses, which depends on where they were sent. The map shows no score or link between summonses and crashes; it only puts them side by side. NYC Traffic Rules are written "NYC" through 2024 and "NYCTRR" from 2024 on; the map shows them as one law.</p>
 				<p>Source: NYPD, <a href="https://data.cityofnewyork.us/d/57p3-pdcj">Moving Violation B Summons (Year to Date)</a> and <a href="https://data.cityofnewyork.us/d/bme5-7ty4">(Historic)</a>, on NYC Open Data, from January 2018, updated by NYPD each quarter. BetaNYC modified it: NYC Open Data counts the summonses per point, vehicle type, law and code for each month (no single summons and no license plate is downloaded); a month in both datasets comes from Year to Date, unless Year to Date has only a few late rows for it; points outside the city are left off and counted; each point is rounded to about 1 meter, points within about 3 meters are joined, and each is placed in the same areas as the crashes. NYPD's datasets are the official record.</p>
 			</div>
+			<div class="added" id="help-codes">
+				<h6>What the violation codes mean</h6>
+				<p>Every code on the map's summonses, in words. NYPD publishes the codes without words. The words are the NYS Department of Motor Vehicles' own, from <a href="https://data.ny.gov/d/q4hy-kbtf">Traffic Tickets Issued: Four Year Window</a>, so some are short or clipped. BetaNYC joined the two lists, only where the code is exactly the same, and took the words out of capitals. "No words" means DMV's list does not have that code. On the map's cards, "State law" is the NYS Vehicle and Traffic Law and "City rule" is the NYC Traffic Rules. This is not legal advice; the law itself is the official record.</p>
+				<p class="url"><input type="search" bind:value={find} placeholder="Find a code or word, such as 1110A or helmet" aria-label="Find a violation code" /></p>
+				{#each codeList(find) as l (l.name)}
+					<details open={!!find.trim()}><summary>{l.name} ({l.rows.length})</summary>
+						<ul class="codes">{#each l.rows as [c, w] (c)}<li><b>{c}</b> <span>{w ?? 'No words'}</span></li>{/each}</ul>
+					</details>
+				{:else}<p>No code or word matches.</p>{/each}
+			</div>
 			<div class="added" id="help-stations">
 				<h6>NYPD station houses</h6>
 				<p>Turn on <strong>Traffic summonses (NYPD)</strong> and the map also shows a blue shield at each of NYPD's 78 precinct station houses (the 77 numbered precincts and Central Park). The layer ignores every filter and always shows every house. Some summons piles sit on a station house's block, so they may show where summonses were written up; the data does not say which. The map shows no numbers about the houses.</p>
@@ -229,6 +241,9 @@
 	.url { display: flex; gap: 8px; }
 	.url input { flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #ccc; font: 13px var(--roboto); }
 	.url button { height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--yellow-orange); color: var(--marine); font-weight: 500; cursor: pointer; }
+	details { margin: 0 0 8px; } summary { cursor: pointer; font-size: 14px; }
+	.codes { list-style: none; padding: 0; margin: 6px 0 0; font-size: 13px; }
+	.codes li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; padding: 3px 0; border-bottom: 1px solid #ddd; }
 	.copied { font-size: 13px; }
 	@media (max-width: 767px) {
 		.modal { padding: 20px 16px; }

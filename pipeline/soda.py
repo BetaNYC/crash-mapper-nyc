@@ -91,7 +91,8 @@ class Portal:
     @staticmethod
     def url(path: str, params: dict | None = None) -> str:
         q = urllib.parse.urlencode(params or {}, safe="$(),:'*", quote_via=urllib.parse.quote)
-        return PORTAL + path + (("?" + q) if q else "")
+        base = "" if path.startswith("https://") else PORTAL  # a full URL: another Socrata portal (data.ny.gov)
+        return base + path + (("?" + q) if q else "")
 
     def get(self, path: str, params: dict | None = None) -> bytes:
         url = self.url(path, params)

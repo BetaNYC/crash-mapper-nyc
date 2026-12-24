@@ -836,7 +836,7 @@
 				<h6 class="card-h">Top violation codes</h6>
 				<ul class="card-list">{#each c.codes as x}<li>{x}</li>{/each}</ul>
 				{#if c.more}<p class="sub">and {c.more} more code{c.more === 1 ? '' : 's'}</p>{/if}
-				<p class="sub">{c.notes.join(' ')} Source: NYPD via NYC Open Data, modified by BetaNYC.</p>
+				<p class="sub">{c.notes.join(' ')} Source: NYPD via NYC Open Data, modified by BetaNYC. {SM.WORDS_NOTE}</p>
 			</section>
 		{:else if ovCard?.kind === 'ij'}
 			{@const c = IJ.card(ovCard.r)}

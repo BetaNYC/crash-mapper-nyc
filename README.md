@@ -347,9 +347,14 @@ crash; the legend, card and Help say so.
 - **Words for the codes** (#122): NYPD publishes none, so `pipeline/build_codes.py` joins NYPD's
   codes to NYS DMV's [Traffic Tickets Issued: Four Year Window](https://data.ny.gov/d/q4hy-kbtf)
   and writes `site/src/lib/violation-codes.json`. Exact matches only, by law; a code with no match
-  shows alone. As of 2026-12-23, 99.7% of the summonses have words. Run it by hand after NYPD's
-  quarterly update (`uv run pipeline/build_codes.py`), read the "check by hand" list it prints, and
-  commit the file. Cards show the words first; Help lists every code.
+  shows alone. As of 2026-12-23, 99.7% of the summonses have words. A code already in the file
+  keeps its words when DMV's four years no longer list it. Cards show the words first; Help lists every code.
+- **Once a month** (`.github/workflows/check-summons.yml`, #136), on the 3rd: runs `build_codes.py` and
+  opens a pull request if the words changed (a person reads the "check by hand" list and merges;
+  run "PR check" by hand first), and runs `check_summons.py`, which opens an issue if the site is
+  missing a month NYPD has. Nothing leaves GitHub. Run it any time from the Actions tab.
+- **New year** (#136): NYPD's Year to Date file starts over, and last year reaches the Historic file
+  later. `fetch_summons.py` keeps last year's months from its last pull until Historic has them.
 - **Nightly**: the deploy keeps the raw pulls in an Actions cache, so most nights it reads only
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.
   `check_no_plates.py` stops the deploy if a plate column name is anywhere in the built data.

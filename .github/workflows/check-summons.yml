@@ -1,0 +1,99 @@
+# Once a month (#136): are there new words for NYPD's violation codes, and does the site have every
+# month of summonses NYPD has published? The nightly deploy.yml brings in the summonses themselves.
+#  - Words changed: opens a pull request a person reads and merges. Never two at once.
+#  - A month is missing: opens an issue, unless one is already open.
+# Nothing leaves GitHub. About ten requests to NYC Open Data and data.ny.gov, 2 s apart (soda.py).
+#
+# Note: a pull request opened with the workflow's own token does not start pr-check.yml (a GitHub
+# rule). Before merging, run "PR check" by hand on the branch (Actions > PR check > Run workflow).
+name: Check summons
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 15 3 * *" # the 3rd of each month, 15:41 UTC (after the nightly deploy)
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: check-summons
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with pipefail, so a failed script in front of `tee` stops the job
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+
+jobs:
+  months:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Compare the site's months with NYPD's
+        run: |
+          site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          curl -sfSL --retry 3 -o "$RUNNER_TEMP/meta.json" "$site/data/summons/meta.json"
+          uv run pipeline/check_summons.py "$RUNNER_TEMP/meta.json" > "$RUNNER_TEMP/missing.md"
+          if [ -s "$RUNNER_TEMP/missing.md" ]; then cat "$RUNNER_TEMP/missing.md"; else echo "The site has every month NYPD has."; fi | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Open an issue if a month is missing
+        run: |
+          [ -s "$RUNNER_TEMP/missing.md" ] || exit 0
+          title="Traffic summonses: the site is missing months"
+          open=$(gh issue list --state open --limit 500 --json title --jq "[.[] | select(.title == \"$title\")] | length")
+          if [ "$open" -gt 0 ]; then echo "already open"; exit 0; fi
+          { cat "$RUNNER_TEMP/missing.md"; echo; echo "Found by .github/workflows/check-summons.yml (#136)."; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FILE: site/src/lib/violation-codes.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Is one already open?
+        id: open
+        run: |
+          n=$(gh pr list --state open --limit 200 --json headRefName --jq '[.[] | select(.headRefName | startswith("rebuild/codes-"))] | length')
+          echo "n=$n" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Ask NYPD and NYS DMV for the codes and words
+        if: steps.open.outputs.n == '0'
+        run: uv run pipeline/build_codes.py | tee "$RUNNER_TEMP/codes.txt"
+
+      - name: Open a pull request if the words changed
+        if: steps.open.outputs.n == '0'
+        run: |
+          if git diff --quiet -- "$FILE"; then echo "Same words; nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          day=$(date -u +%F)
+          branch="rebuild/codes-$day"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "$FILE"
+          git commit -m "New words for the violation codes ($day)" -m "Made by .github/workflows/check-summons.yml (#136)."
+          git push origin "$branch"
+          {
+            echo "NYPD's codes or NYS DMV's words for them changed (#122, #136). The words show on the map's summons cards and in Help."
+            echo
+            echo "**Please read** the codes under \"changed\". Also look for them under \"check by hand\": DMV has a second code there that differs only by a dash and means something else."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/codes.txt"
+            echo '```'
+            echo
+            echo "A person merges this. Before merging, run **PR check** on this branch by hand (Actions > PR check > Run workflow): pull requests opened by a workflow do not start it."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$branch" --title "New words for the violation codes ($day)" --body-file "$RUNNER_TEMP/body.md"

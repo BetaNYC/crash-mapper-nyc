@@ -17,6 +17,8 @@ What BetaNYC changes (say so wherever this is shown):
   copy is counted in meta.json as dropped, unless Year to Date holds less than half as many (a few
   late rows dated in an earlier year): then the historic month stays. On 2026-12-06 they did not
   overlap. Months before 2018-01 (typo dates) are left out;
+- when Year to Date starts over in a new year, last year's months stay from the last pull until
+  Historic has them (#136; fetch_summons.py `kept`, listed in meta.json as kept_months);
 - points outside NYC_BOX, or at 0/0, are counted as "not on the map" and left off;
 - each point is rounded to 5 decimals (about 1 m), and points within MERGE_LAT5 / MERGE_LON5 of
   each other (about 3 m north-south, 3.4 m east-west) are joined at the busiest one, as BikeStat
@@ -150,7 +152,10 @@ def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.
     recs = {ds: read_fetch(ds, raw) for ds in (YTD, HIST)}
     if not recs[YTD]:
         sys.exit(f"no {raw / YTD / 'fetch.json'}; run pipeline/fetch_summons.py first")
-    use, dropped = pick_months(recs[YTD]["months"], (recs[HIST] or {}).get("months", {}))
+    hist = (recs[HIST] or {}).get("months", {})
+    kept = {m: n for m, n in recs[YTD].get("kept", {}).items() if hist.get(m, 0) * 2 < n}  # #136
+    recs[YTD]["months"].update(kept)
+    use, dropped = pick_months(recs[YTD]["months"], hist)
     load_raw(con, use, raw)
     w, s, e, n = NYC_BOX
     con.execute(f"""CREATE OR REPLACE TABLE c AS
@@ -252,6 +257,7 @@ def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.
         "in_a_borough": int(in_boro or 0),
         "points_joined": len(moved),
         "historic_months_dropped": dropped,
+        "kept_months": sorted(kept),
         "months": listed,
         "years": [{"year": int(y), "summonses": int(k)} for y, k in years],
         "categories": [{"category": c, "summonses": int(k), "on_map": int(m or 0)} for c, k, m in cats],

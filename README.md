@@ -344,6 +344,12 @@ crash; the legend, card and Help say so.
   joins points within about 3 m (BikeStat's `merge_points`), and places each point in the crash
   map's own districts. One file per month in `site/static/data/summons/` plus `meta.json`.
   2018-01 to 2026-09 as of 2026-12-06: 6,135,186 summonses (4,654 with no usable point), 11.6 MB.
+- **Words for the codes** (#122): NYPD publishes none, so `pipeline/build_codes.py` joins NYPD's
+  codes to NYS DMV's [Traffic Tickets Issued: Four Year Window](https://data.ny.gov/d/q4hy-kbtf)
+  and writes `site/src/lib/violation-codes.json`. Exact matches only, by law; a code with no match
+  shows alone. As of 2026-12-23, 99.7% of the summonses have words. Run it by hand after NYPD's
+  quarterly update (`uv run pipeline/build_codes.py`), read the "check by hand" list it prints, and
+  commit the file. Cards show the words first; Help lists every code.
 - **Nightly**: the deploy keeps the raw pulls in an Actions cache, so most nights it reads only
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.
   `check_no_plates.py` stops the deploy if a plate column name is anywhere in the built data.

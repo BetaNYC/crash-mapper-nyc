@@ -18,6 +18,7 @@
 // tests/summons.test.mjs.
 import { dateWhere, areaWhere } from './sql.js';
 import { POINT_KEY, monthSpan } from './parking.js';
+import CODES from './violation-codes.json' with { type: 'json' }; // pipeline/build_codes.py (#122)
 
 export const TABLE = 'summons';
 export const FOLDER = 'summons';
@@ -85,10 +86,27 @@ export const NYC_RULES = ['NYC', 'NYCTRR'];
 export const lawGroup = (law) => (NYC_RULES.includes(String(law ?? '').toUpperCase()) ? 'NYC' : law ?? '');
 /** From the column description on NYC Open Data. */
 export const LAW = { VTL: 'NYS Vehicle and Traffic Law', NYC: 'NYC Traffic Rules' };
-/** "1110A · NYS Vehicle and Traffic Law"; no description: NYPD publishes none for the codes. */
+export const lawName = (law) => LAW[lawGroup(law)] ?? (lawGroup(law) || 'law not given');
+/** Where the words come from: NYPD publishes none, NYS DMV does (#122). */
+export const WORDS_NOTE = 'Words for the codes: NYS DMV, matched by BetaNYC.';
+/** The law in a card, short so the words fit; Help has the full names (LAW). */
+const LAW_SHORT = { VTL: 'State law', NYC: 'City rule' };
+/** "Disobeyed traffic device (1110A, State law)", or with no match the code alone,
+ * "4011AG (State law)". Never a guess. */
 export function codeLabel(law, code) {
-	const g = lawGroup(law);
-	return `${code || '(no code)'} · ${LAW[g] ?? (g || 'law not given')}`;
+	const words = CODES.laws[lawGroup(law)]?.[code], short = LAW_SHORT[lawGroup(law)] ?? lawName(law);
+	return words ? `${words} (${code}, ${short})` : `${code || '(no code)'} (${short})`;
+}
+/** Every law and code on the map for Help: [{ name, rows: [[code, words or null]] }], the ones whose code
+ * or words hold `find`, biggest law first. */
+export function codeList(find = '') {
+	const f = find.trim().toLowerCase();
+	return Object.entries(CODES.laws)
+		.map(([law, codes]) => ({ name: lawName(law), rows: Object.entries(codes)
+			.filter(([c, w]) => `${c} ${w ?? ''}`.toLowerCase().includes(f))
+			.sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })) }))
+		.filter((l) => l.rows.length)
+		.sort((a, b) => b.rows.length - a.rows.length);
 }
 const LAW_SQL = `CASE WHEN chg_law_cd IN (${NYC_RULES.map((l) => `'${l}'`).join(', ')}) THEN 'NYC' ELSE coalesce(chg_law_cd, '') END`;
 
@@ -158,7 +176,7 @@ export function popupHTML(r) {
 	return `<div class="pop pk sm"><h4>${esc(c.title)}</h4><p>${esc(c.line)}</p>
 		<h4>By vehicle type</h4><ul>${li(c.cats)}</ul>
 		<h4>Top violation codes</h4><ul>${li(c.codes)}</ul>${c.more ? `<p class="pk-note">and ${c.more} more code${c.more === 1 ? '' : 's'}</p>` : ''}
-		<p class="pk-note">${esc(POINT_NOTE)} ${esc(RECORD_NOTE)} Source: NYPD via NYC Open Data, modified by BetaNYC.</p></div>`;
+		<p class="pk-note">${esc(POINT_NOTE)} ${esc(RECORD_NOTE)} Source: NYPD via NYC Open Data, modified by BetaNYC. ${WORDS_NOTE}</p></div>`;
 }
 
 const ymInt = (s) => +s.replace('-', '');

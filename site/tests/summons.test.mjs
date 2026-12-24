@@ -37,10 +37,22 @@ test('law: NYC through 2024 and NYCTRR from 2024 are one law', () => {
 	assert.equal(SM.lawGroup('NYCTRR'), 'NYC');
 	assert.equal(SM.lawGroup('nyc'), 'NYC');
 	assert.equal(SM.lawGroup('VTL'), 'VTL');
-	assert.equal(SM.codeLabel('NYCTRR', '406B1'), '406B1 · NYC Traffic Rules');
-	assert.equal(SM.codeLabel('NYC', '406B1'), '406B1 · NYC Traffic Rules');
-	assert.equal(SM.codeLabel('TBTA', '1'), '1 · TBTA');
+	assert.equal(SM.codeLabel('NYCTRR', '403A5'), 'Disobeyed stop sign NYC (403A5, City rule)');
+	assert.equal(SM.codeLabel('NYC', '403A5'), SM.codeLabel('NYCTRR', '403A5'));
+	assert.equal(SM.codeLabel('TBTA', '1'), '1 (TBTA)');
 	assert.match(SM.pointsSQL('TRUE', [[-74, 40.7], [-73.9, 40.8]]), /CASE WHEN chg_law_cd IN \('NYC', 'NYCTRR'\) THEN 'NYC'/);
+});
+
+test('#122 codes: words only for that law, the code alone with no match, and Help lists them all', () => {
+	assert.equal(SM.codeLabel('VTL', '4011AG'), '4011AG (State law)'); // DMV has no 4011AG
+	assert.equal(SM.codeLabel('NYC', '1110A'), '1110A (City rule)', 'a State code under City rules gets no State words');
+	assert.equal(SM.codeLabel('', ''), '(no code) (law not given)');
+	const all = SM.codeList();
+	assert.equal(all[0].name, 'NYS Vehicle and Traffic Law');
+	assert.ok(all[0].rows.some(([c, w]) => c === '4011AG' && w === null), 'codes with no words are listed too');
+	assert.deepEqual(SM.codeList(' 1110a ')[0].rows.map(([c]) => c), ['1110A', '1110AB']);
+	assert.ok(SM.codeList('HELMET').length);
+	assert.deepEqual(SM.codeList('zzzz'), []);
 });
 
 test('where: the crash map\'s dates and area, the categories switched off, the drawn area table', () => {
@@ -69,7 +81,7 @@ test('card: total, months, by vehicle type, top codes, and the two notes', () =>
 	const c = SM.card(r, 3);
 	assert.equal(c.line, '14 summonses at this point, January 2026 to March 2026');
 	assert.deepEqual(c.cats, ['Car or SUV (CAR/SUV): 10', 'Bicycle (BIKE): 4']);
-	assert.deepEqual(c.codes, ['1110A · NYS Vehicle and Traffic Law: 6', '406B1 · NYC Traffic Rules: 4', '1111D1C · NYS Vehicle and Traffic Law: 2']);
+	assert.deepEqual(c.codes, ['Disobeyed traffic device (1110A, State law): 6', '406B1 (City rule): 4', 'NYC bike/skate red light (1111D1C, State law): 2']);
 	assert.equal(c.more, 2);
 	assert.deepEqual(c.notes, [SM.POINT_NOTE, SM.RECORD_NOTE]);
 	assert.equal(SM.card({ ...r, n: 1 }).line.startsWith('1 summons at'), true);

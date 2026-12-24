@@ -15,6 +15,7 @@ import duckdb
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import build_codes as bc  # noqa: E402
 import build_summons as bs  # noqa: E402
 import fetch_crashes as fc  # noqa: E402
 import fetch_pad as fp  # noqa: E402
@@ -289,6 +290,20 @@ class NoPlates(unittest.TestCase):
             duckdb.sql(f"COPY (SELECT 'X' AS Plate_ID, 'NY' AS reg_state) TO '{d / 'renamed.parquet'}'")
             self.assertEqual(len(cnp.plate_hits(d)), 2)
 
+
+
+class CodesTest(unittest.TestCase):
+    """build_codes.py (#122): words only on an exact, single match."""
+
+    def test_join(self):
+        nypd = [("VTL", "1151A"), ("VTL", "9G"), ("NYC", "50"), ("NYCTRR", "50"), ("VTL", "60"), ("NYC", "60"),
+                ("VTL", "70"), ("TBT", "80"), ("TBTA", "80")]
+        dmv = [("1151A", "NO YIELD"), ("1151-A", "NO YIELD ON SIDEWALK"), ("9", "NINE"), ("50", "STOP SIGN NYC"),
+               ("60", "SIXTY"), ("70", "ONE"), ("70", "TWO"), ("80", "TOLL-TBTA")]
+        laws, check = bc.join(nypd, dmv)
+        self.assertEqual(laws, {"NYC": {"50": "Stop sign NYC", "60": None}, "TBT": {"80": "Toll-TBTA"},
+                                "TBTA": {"80": "Toll-TBTA"}, "VTL": {"1151A": "No yield", "60": None, "70": None, "9G": None}})
+        self.assertEqual([c.split(":")[0] for c in check], ["1151A", "60", "70"])
 
 if __name__ == "__main__":
     unittest.main()

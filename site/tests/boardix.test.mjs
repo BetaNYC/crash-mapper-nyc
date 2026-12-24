@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { areaTitle, boardId, boardPoints, boardRows, coverageLine, ringCard, ringPopup } from '../src/lib/boardix.js';
+import { areaTitle, boardId, boardPoints, boardRows, coverageLine, ixAreaId, ixFile, ringCard, ringPopup } from '../src/lib/boardix.js';
 
 test('boardId: districts and Joint Interest Areas (parks, airports) both get a list', () => {
 	assert.equal(boardId('306'), '306');
@@ -104,4 +104,33 @@ test('#121, #130: a 3D button per layout, and every on/off filter button says so
 	const buttons = readFileSync('src/lib/Filters.svelte', 'utf8').match(/<button class="fbtn[^>]*class:active[^>]*>/g);
 	assert.ok(buttons.length >= 6);
 	for (const b of buttons) assert.match(b, /aria-(pressed|checked)=/, b);
+});
+
+test('#123: each boundary type has its own file, and a chart key finds its area in it', () => {
+	assert.equal(ixFile('intersection'), '');
+	assert.equal(ixFile('community_board'), 'ix_cd.json');
+	assert.equal(ixFile('senate'), 'ix_senate.json');
+	assert.equal(ixAreaId('community_board', 'Brooklyn, Community Board 306'), '306');
+	assert.equal(ixAreaId('nypd_precinct', 'Queens, NYPD Precinct 114'), '114');
+	assert.equal(ixAreaId('city_council', 'City Council 8'), '8');
+	assert.equal(ixAreaId('borough', 'Staten Island'), 'Staten Island');
+	assert.equal(ixAreaId('neighborhood', 'Astoria (Central)'), 'Astoria (Central)');
+	assert.equal(ixAreaId('senate', ''), '');
+});
+
+test('#123: the committed lists: every type, ranked 1 to at most 20, most crashes first', () => {
+	const ref = new URL('../../data/reference/boundaries_wkb/', import.meta.url);
+	const lines = readFileSync(new URL('nyc_highcrash_intersections_areas.csv', ref), 'utf8').trim().split(/\r?\n/);
+	assert.match(lines[0], /^geo,area,area_rank,node_id,/);
+	const by = {};
+	for (const l of lines.slice(1)) { // names have no commas but some areas do (quoted)
+		const [, geo, area, rank, rest] = l.match(/^(\w+),("(?:[^"]|"")*"|[^,]*),(\d+),(.*)$/);
+		(by[`${geo}|${area}`] ??= []).push([+rank, +rest.match(/,(?:Manhattan|Bronx|Brooklyn|Queens|Staten Island),(\d+),/)[1]]);
+	}
+	const n = (g) => Object.keys(by).filter((k) => k.startsWith(`${g}|`)).length;
+	assert.deepEqual(['borough', 'city_council', 'assembly', 'senate', 'nypd_precinct'].map(n), [5, 51, 65, 28, 78]);
+	for (const [k, rows] of Object.entries(by)) {
+		assert.ok(rows.length <= 20, k);
+		rows.forEach(([r, c], i) => { assert.equal(r, i + 1, k); assert.ok(!i || c <= rows[i - 1][1], k); });
+	}
 });

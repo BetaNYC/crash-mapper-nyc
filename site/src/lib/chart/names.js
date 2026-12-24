@@ -155,6 +155,6 @@ const AREA_HINTS = {
 	trend: 'Each area gets its own line on the chart.',
 	compare: 'Each area gets its own before-and-after block.',
 	vehicle: 'Each area gets its own vehicle counts.',
-	rank: 'Picks are outlined in the cards. Then open Trend or Compare to see them side by side.'
+	rank: 'Each area shows its 20 worst intersections. Then open Trend or Compare to see the areas side by side.'
 };
 export const areaHint = (view) => AREA_HINTS[view] ?? '';

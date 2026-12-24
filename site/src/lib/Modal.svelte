@@ -141,7 +141,7 @@
 						picked from {w.start} to {w.end}, so an intersection can show fewer crashes for other dates. A crash within 90 feet
 						of two intersections on the list counts for both.</p>
 					<p><strong>The top 50 in each community board.</strong> Pick a community board on the map and turn on
-						<strong>Top intersections</strong> under Map Options, or pick a board on the chart pages, to see its own list: the 50 intersections in that board with the most crashes that injured or killed someone, counted the
+						<strong>Top intersections</strong> under Map Options to see its own list: the 50 intersections in that board with the most crashes that injured or killed someone, counted the
 						same way over the same 24 months, with the people injured and killed (pedestrians, cyclists, motorists). An
 						intersection on the line between two boards is in both boards' lists. Boards use NYC Planning's community district
 						lines{#if ix.b} (release {ix.b.release}){/if}. The large parks and airports that belong to no board (NYC Planning's
@@ -150,6 +150,12 @@
 						on highways and parkways, which have no corners on the map; each of those lists says how many crashes it cannot
 						count. Crashes without a location are in no list. It is rebuilt with the 500 every year. On the map the list shows as
 						numbered rings; click or tap a ring for its rank and its counts over those 24 months.</p>
+					<p><strong>The top 20 in any area.</strong> On the Rank page, pick a borough, a district, a neighborhood, a precinct or
+						a community board to see its 20 worst intersections, counted the same way over the same 24 months. The filters and dates on that page do
+						not change them. A few small places, mostly parks and cemeteries, have fewer than 20. An intersection on the line
+						between two areas is in both lists.</p>
+					<p><strong>Why Rank shows 71 community boards.</strong> The City has 59 community boards. The other 12 are large parks
+						and airports that belong to no board.</p>
 					<p><strong>Sources.</strong> Crashes: NYPD, <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions –
 						Crashes</a>, on NYC Open Data. Street corners: NYC Department of City Planning,
 						<a href="https://www.nyc.gov/content/planning/pages/resources/datasets/lion">LION single-line street base map</a>,

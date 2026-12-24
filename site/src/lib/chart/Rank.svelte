@@ -1,17 +1,46 @@
+<script module>
+	// Shared: the buttons and the cards are two copies of this component.
+	let sort = $state({ by: 'rank' }); // rank | name
+</script>
+
 <script>
 	// Rank view (nyc-crash-mapper-chart-view components/RankCards, common/reduxSelectorsRankedList.js):
 	// every area of the chosen boundary type, ranked by injuries then fatalities over the 24 months
 	// before the newest month in the data, with a sparkline. Click a card to select it for
 	// Trend and Compare.
+	// #123: each card names the area's worst intersection, and a picked area shows its top 20
+	// intersections instead of the cards (pipeline/pick_intersections.py, steps 5 and 6).
+	import { asset } from '$app/paths';
 	import { scaleLinear, line, max, format } from 'd3';
-	import { ixWords } from '../ixlist.js';
+	import { ixWords, monthYear } from '../ixlist.js';
 	import { ix } from '../ixstate.svelte.js';
+	import { areaTitle, boardRows, ixAreaId, ixFile, loadBoardIx, modes } from '../boardix.js';
+	import { typeName } from './names.js';
 	import { fmtMonth, addMonths, label } from './data.js';
 
-	/** @type {{ ctx: any, c: any, slot: 'controls' | 'main' }} */
-	let { ctx, c, slot } = $props();
+	/** @type {{ ctx: any, c: any, slot: 'controls' | 'main', onhelp: () => void }} */
+	let { ctx, c, slot, onhelp } = $props();
 	const fmtN = format(',');
-	let sortBy = $state('rank'); // rank | name
+
+	const TOP = 20;
+	let lists = $state.raw(/** @type {any} */ (null));
+	let failed = $state(false);
+	$effect(() => {
+		const f = ixFile(c.geo);
+		lists = null; failed = false;
+		if (!f) return;
+		let on = true;
+		loadBoardIx(asset(`/data/${f}`)).then((d) => { if (on) lists = d; }).catch(() => { if (on) failed = true; });
+		return () => { on = false; };
+	});
+	const top = (key) => boardRows(lists, ixAreaId(c.geo, key)).slice(0, TOP);
+	const title = (key) => (c.geo === 'community_board' ? areaTitle(lists, ixAreaId(c.geo, key), label(c.geo, key)) : label(c.geo, key));
+	let picked = $derived(ixFile(c.geo) ? [c.primary, c.secondary].filter(Boolean) : []);
+	let months = $derived(lists ? `${monthYear(lists.window_start)} to ${monthYear(lists.window_end)}` : '');
+	const back = () => { for (const k of picked) ctx.toggle(k); };
+	/** A new list opens at its top, with the keyboard and screen readers there too. */
+	const toTop = (/** @type {HTMLElement} */ n) => { n.closest('.detailchart')?.scrollTo(0, 0); n.focus({ preventScroll: true }); };
+	const crashes = (n) => `${fmtN(n)} crash${n === 1 ? '' : 'es'}`;
 
 	// lastThreeYearsSelector: end = newest month in the data (left out, it is still filling in),
 	// start = two years before it.
@@ -44,7 +73,7 @@
 		return list;
 	});
 	const num = (k) => +(String(k).match(/(\d+)$/)?.[1] ?? NaN);
-	let shown = $derived(sortBy === 'rank' ? ranked : [...ranked].sort((a, b) => {
+	let shown = $derived(sort.by === 'rank' ? ranked : [...ranked].sort((a, b) => {
 		const pa = String(a.key).replace(/\d+$/, ''), pb = String(b.key).replace(/\d+$/, '');
 		return pa === pb && !isNaN(num(a.key)) ? num(a.key) - num(b.key) : String(a.key).localeCompare(String(b.key));
 	}));
@@ -60,24 +89,61 @@
 {#if slot === 'controls'}
 	<div class="controls">
 		<div class="copy">
-			<p>We calculate rank by adding up the crashes based on the settings in the "Filter by Type" menu at right. Then we sort on the
+			{#if picked.length}
+				<p>Ranked by crashes that injured or killed someone. The filters do not change this list.
+					<button class="link" onclick={onhelp}>How this is counted</button></p>
+			{:else}
+			<p>{#if c.geo !== 'intersection'}<strong>Pick an area to see its {TOP} worst intersections.</strong>{' '}{/if}We calculate rank by adding up the crashes based on the settings in the "Filter by Type" menu at right. Then we sort on the
 				number of injuries, then the number of fatalities, for each geographic area over the past 24 months, ending with the most
 				recently completed month. To see two areas on other chart views, select them and then click Trend or Compare.</p>
+			{#if c.geo === 'community_board'}
+				<p>There are {ranked.length || 71} areas here: the 59 community boards, plus 12 parks and airports that belong to no board.</p>
+			{/if}
 			{#if c.geo === 'intersection'}
 				<!-- #65 -->
 				<p>Only the 500 intersections on the list are ranked, so "1 / 500" means first of those 500, not of every corner in the
 					city.{#if ixWords(ix.m)}{' '}The list itself was picked from crashes {ixWords(ix.m).start} to {ixWords(ix.m).end}.{/if}
 					A crash within 90 feet of two intersections on the list counts for both, as on the original Crash Mapper.</p>
 			{/if}
+			{/if}
 		</div>
 		<div class="dates-sort">
+			{#if picked.length}
+				<h6>{months}</h6>
+				<div class="btns"><button class="back" onclick={back}>← All {typeName(c.geo, true)}</button></div>
+			{:else}
 			<h6>{start ? `${fmtMonth(start)} — ${fmtMonth(end)}` : ''}</h6>
 			<div class="btns"><h6>Sort by:</h6>
-				<button class:active={sortBy === 'name'} onclick={() => (sortBy = 'name')}>Name</button>
-				<button class:active={sortBy === 'rank'} onclick={() => (sortBy = 'rank')}>Rank</button>
+				<button class:active={sort.by === 'name'} onclick={() => (sort.by = 'name')}>Name</button>
+				<button class:active={sort.by === 'rank'} onclick={() => (sort.by = 'rank')}>Rank</button>
 			</div>
+			{/if}
 		</div>
 	</div>
+{:else if picked.length}
+	{#each picked as key, i (key)}
+		{@const rows = top(key)}
+		<section>
+			<h2 tabindex="-1" {@attach i ? null : toTop}>{rows.length ? `Top ${rows.length} intersections in ${title(key)}` : title(key)}</h2>
+			{#if failed}
+				<p class="note">This area's list did not load. Try again in a minute.</p>
+			{:else if lists && rows.length < TOP}
+				<p class="note">{rows.length ? `Only ${rows.length} intersection${rows.length === 1 ? '' : 's'} here had` : 'No intersection here had'}
+					a crash that injured or killed someone, {months}.</p>
+			{/if}
+			<ol class="cards">
+				{#each rows as r, n}
+					<li class="card ix" class:primary={key === c.primary} class:secondary={key === c.secondary}>
+						<h6><span class="pos">{n + 1}</span> / {rows.length}</h6>
+						<h3>{r.name}</h3>
+						<p><strong>{crashes(r.crashcount)}</strong></p>
+						<p>{fmtN(r.persons_injured)} injured{r.persons_injured ? `: ${modes(r, 'injured')}` : ''}</p>
+						{#if r.persons_killed}<p>{fmtN(r.persons_killed)} killed: {modes(r, 'killed')}</p>{/if}
+					</li>
+				{/each}
+			</ol>
+		</section>
+	{/each}
 {:else}
 	<div class="cards">
 		{#each shown as e (e.key)}
@@ -94,6 +160,10 @@
 				<svg viewBox="0 0 {SW} {SH}" preserveAspectRatio="none" aria-hidden="true">
 					<path d={spark(e)} />
 				</svg>
+				{#if lists}
+					{@const worst = top(e.key)[0]}
+					{#if worst}<p class="worst">Worst intersection: {worst.name}, {crashes(worst.crashcount)}</p>{/if}
+				{/if}
 			</button>
 		{/each}
 	</div>
@@ -111,7 +181,7 @@
 		color: var(--marine-light); font: 500 11px var(--roboto); cursor: pointer; }
 	.btns button.active { background: var(--yellow-orange); color: var(--marine); }
 	.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(170px, calc(25% - 10px)), 1fr)); /* 4 across, fewer when narrow (#46) */ gap: 10px; padding: 15px 20px 20px; }
-	.card { display: block; text-align: left; background: none; border: 2px solid #989898; padding: 10px 10px 5px; cursor: pointer;
+	.card { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; background: none; border: 2px solid #989898; padding: 10px 10px 5px; cursor: pointer;
 		font-family: var(--roboto); color: #ddd; height: auto; line-height: 1.3; min-width: 0; }
 	.card:hover { background: #2d2d2d; }
 	.card.primary { border-color: #FDB462; }
@@ -121,6 +191,16 @@
 	.name { font-size: 18px !important; line-height: 1.15; margin: 4px 0 2px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.card p { margin: 0 0 6px; font-size: 12px; }
 	.name small { font-size: 14px; }
+	section h2 { margin: 0; outline: 0; padding: 16px 20px 0; font-size: 20px; font-weight: 500; color: var(--off-white); }
+	.note { margin: 4px 0 0; padding: 0 20px; font-size: 13.5px; color: #ddd; }
+	ol.cards { list-style: none; margin: 0; }
+	.card.ix { cursor: default; }
+	.card.ix:hover { background: none; }
+	.card h3 { margin: 4px 0; font-size: 15px; line-height: 1.2; font-weight: 500; color: var(--off-white); overflow-wrap: anywhere; }
+	.card.ix p { margin: 0 0 3px; }
+	.card .worst { margin: 4px 0 2px; }
+	.link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+	.btns .back { width: auto; padding: 0 10px; }
 	svg { width: 100%; height: 30px; display: block; }
 	path { fill: none; stroke: #bae4bc; stroke-width: 2; vector-effect: non-scaling-stroke; }
 	@media (max-width: 767px) {
@@ -129,6 +209,9 @@
 		.dates-sort { padding: 6px 14px 0; height: auto; flex-wrap: wrap; gap: 6px 10px; }
 		.dates-sort > h6 { font-size: 13px; }
 		.btns button { height: 32px; line-height: 32px; width: 60px; }
+		section h2 { padding: 12px 14px 0; font-size: 18px; }
+		.note { padding: 0 14px; }
+		section:not(:last-child) .cards { padding-bottom: 12px; }
 		.cards { padding: 12px 14px 90px; }
 	}
 </style>

@@ -38,7 +38,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import soda  # noqa: E402
 from build_summons import law_group  # noqa: E402
-from fetch_summons import DATASETS  # noqa: E402
+from fetch_summons import DATASETS, YTD  # noqa: E402
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "site/src/lib/violation-codes.json"
 DMV = "https://data.ny.gov/resource/q4hy-kbtf.json"
@@ -98,7 +98,8 @@ def changes(old: dict, new: dict) -> list[str]:
 
 def rows(portal: soda.Portal, path: str, cols: str) -> list[dict]:
     got = json.loads(portal.get(path, {"$select": f"{cols}, count(*) AS n", "$group": cols, "$order": cols, "$limit": LIMIT}))
-    if not got or len(got) >= LIMIT:
+    empty_ok = YTD in path  # Year to Date can be empty at the new year (#136)
+    if (not got and not empty_ok) or len(got) >= LIMIT:
         raise SystemExit(f"{path}: {len(got)} rows; expected some, and fewer than {LIMIT}")
     return got
 

@@ -341,6 +341,15 @@ class CodesTest(unittest.TestCase):
                                 "TBTA": {"80": "Toll-TBTA"}, "VTL": {"1151A": "No yield", "60": None, "70": None, "9G": None}})
         self.assertEqual([c.split(":")[0] for c in check], ["1151A", "60", "70"])
 
+    def test_only_year_to_date_may_be_empty(self):
+        class Empty:
+            def get(self, path, params=None):
+                return b"[]"
+        self.assertEqual(bc.rows(Empty(), f"/resource/{fs.YTD}.json", "violation_code"), [])
+        for path in (f"/resource/{fs.HIST}.json", bc.DMV):
+            with self.assertRaises(SystemExit):
+                bc.rows(Empty(), path, "violation_code")
+
     def test_merge_and_changes(self):
         """#136: words stay when DMV's four years no longer list a code; DMV's new words win."""
         old = {"NYC": {"50": "Stop sign", "51": "Gone from NYPD"}, "VTL": {"1": "One", "2": None, "3": "Three"}}

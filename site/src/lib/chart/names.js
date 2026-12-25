@@ -38,9 +38,12 @@ export function nameField(geo) {
 
 /**
  * The key a link should have used. Links made before #47 can name a split-off area such as
- * "Bronx, Community Board 401"; this gives "Queens, Community Board 401". Other keys pass through.
+ * "Bronx, Community Board 401"; this gives "Queens, Community Board 401". A bare number ("22") gets
+ * its full name ("City Council 22"). Other keys pass through.
  */
 export function canonicalKey(geo, key) {
+	const prefix = { city_council: 'City Council', assembly: 'Assembly District', senate: 'Senate District' }[geo];
+	if (prefix && /^\d+$/.test(key)) return `${prefix} ${+key}`;
 	if (!key || (geo !== 'community_board' && geo !== 'nypd_precinct')) return key;
 	const n = String(key).match(/(\d+)$/)?.[1];
 	if (!n) return key;
@@ -157,4 +160,4 @@ const AREA_HINTS = {
 	vehicle: 'Each area gets its own vehicle counts.',
 	rank: 'Each area shows its 20 worst intersections. Then open Trend or Compare to see the areas side by side.'
 };
-export const areaHint = (view) => AREA_HINTS[view] ?? '';
+export const areaHint = (view, geo = '') => (view === 'rank' && geo === 'intersection' ? 'Picks are outlined in the cards. Then open Trend or Compare to see them side by side.' : AREA_HINTS[view] ?? '');

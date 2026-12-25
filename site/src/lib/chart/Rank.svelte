@@ -1,6 +1,7 @@
 <script module>
 	// Shared: the buttons and the cards are two copies of this component.
 	let sort = $state({ by: 'rank' }); // rank | name
+	let last = ''; // the area whose list was open, so going back returns to its card
 </script>
 
 <script>
@@ -10,6 +11,7 @@
 	// Trend and Compare.
 	// #123: each card names the area's worst intersection, and a picked area shows its top 20
 	// intersections instead of the cards (pipeline/pick_intersections.py, steps 5 and 6).
+	import { untrack } from 'svelte';
 	import { asset } from '$app/paths';
 	import { scaleLinear, line, max, format } from 'd3';
 	import { ixWords, monthYear } from '../ixlist.js';
@@ -38,8 +40,23 @@
 	let picked = $derived(ixFile(c.geo) ? [c.primary, c.secondary].filter(Boolean) : []);
 	let months = $derived(lists ? `${monthYear(lists.window_start)} to ${monthYear(lists.window_end)}` : '');
 	const back = () => { for (const k of picked) ctx.toggle(k); };
-	/** A new list opens at its top, with the keyboard and screen readers there too. */
-	const toTop = (/** @type {HTMLElement} */ n) => { n.closest('.detailchart')?.scrollTo(0, 0); n.focus({ preventScroll: true }); };
+	/** Move the keyboard and screen readers here only if the button they were on is gone, and never behind the phone's Chart Options. */
+	const focusHere = (/** @type {HTMLElement} */ n) => { if (!ctx.covered && document.activeElement === document.body) n.focus({ preventScroll: true }); };
+	/** A new list opens at its top. */
+	const toTop = (/** @type {HTMLElement} */ n) => untrack(() => {
+		last = picked[0];
+		n.closest('.detailchart')?.scrollTo(0, 0);
+		focusHere(n);
+	});
+	/** Back from a list: return to that area's card. */
+	const toCard = (/** @type {HTMLElement} */ n) => untrack(() => {
+		if (!last) return;
+		const card = /** @type {HTMLElement | undefined} */ (n.children[shown.findIndex((e) => e.key === last)]);
+		last = '';
+		if (!card) { n.closest('.detailchart')?.scrollTo(0, 0); return; }
+		card.scrollIntoView({ block: 'center' });
+		focusHere(card);
+	});
 	const crashes = (n) => `${fmtN(n)} crash${n === 1 ? '' : 'es'}`;
 
 	// lastThreeYearsSelector: end = newest month in the data (left out, it is still filling in),
@@ -93,7 +110,7 @@
 				<p>Ranked by crashes that injured or killed someone. The filters do not change this list.
 					<button class="link" onclick={onhelp}>How this is counted</button></p>
 			{:else}
-			<p>{#if c.geo !== 'intersection'}<strong>Pick an area to see its {TOP} worst intersections.</strong>{' '}{/if}We calculate rank by adding up the crashes based on the settings in the "Filter by Type" menu at right. Then we sort on the
+			<p>{#if c.geo !== 'intersection'}<strong>Pick an area to see its {TOP} worst intersections{months ? `, counted ${months}` : ''}.</strong>{' '}{/if}We calculate rank by adding up the crashes based on the settings in the "Filter by Type" menu at right. Then we sort on the
 				number of injuries, then the number of fatalities, for each geographic area over the past 24 months, ending with the most
 				recently completed month. To see two areas on other chart views, select them and then click Trend or Compare.</p>
 			{#if c.geo === 'community_board'}
@@ -114,8 +131,8 @@
 			{:else}
 			<h6>{start ? `${fmtMonth(start)} — ${fmtMonth(end)}` : ''}</h6>
 			<div class="btns"><h6>Sort by:</h6>
-				<button class:active={sort.by === 'name'} onclick={() => (sort.by = 'name')}>Name</button>
-				<button class:active={sort.by === 'rank'} onclick={() => (sort.by = 'rank')}>Rank</button>
+				<button class:active={sort.by === 'name'} aria-pressed={sort.by === 'name'} onclick={() => (sort.by = 'name')}>Name</button>
+				<button class:active={sort.by === 'rank'} aria-pressed={sort.by === 'rank'} onclick={() => (sort.by = 'rank')}>Rank</button>
 			</div>
 			{/if}
 		</div>
@@ -145,7 +162,7 @@
 		</section>
 	{/each}
 {:else}
-	<div class="cards">
+	<div class="cards" {@attach toCard}>
 		{#each shown as e (e.key)}
 			<button class="card" class:primary={e.key === c.primary} class:secondary={e.key === c.secondary} onclick={() => ctx.toggle(e.key)}>
 				<h6><span class="pos">{e.rank}</span> / {ranked.length}</h6>

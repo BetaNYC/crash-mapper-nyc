@@ -44,7 +44,7 @@ function squareImage(fill, edge, px = 7, ratio = 2) {
  * @param {{ map: () => maplibregl.Map, params: () => any, data: string, ready: () => boolean,
  *   onMap: () => boolean, phone: () => boolean, query: (sql: string) => Promise<any[]>,
  *   load: (dataDir: string, table: string, folder: string, months: string[]) => Promise<any>,
- *   custom: (table: string, lngLats: number[][]) => Promise<any>, others: () => any[],
+ *   custom: (table: string, rings: number[][][]) => Promise<any>, others: () => any[],
  *   onCard: (r: any) => void, onToggle: () => void }} dep
  */
 export function createOverlay(cfg, dep) {
@@ -181,7 +181,7 @@ export function createOverlay(cfg, dep) {
 		stats.bytes = s.meta.months.filter((m) => months.includes(m.month)).reduce((a, m) => a + m.bytes, 0);
 		const where = cfg.where(p, $state.snapshot(s.off));
 		const zoom = map.getZoom();
-		const areaPicked = p.geo === 'custom' ? p.lngLats.length > 2 : p.geo !== 'citywide' && !!p.identifier;
+		const areaPicked = p.geo === 'custom' ? p.lngLats.length > 0 : p.geo !== 'citywide' && !!p.identifier;
 		const b = map.getBounds();
 		const viewBox = [[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]];
 		const zb = Math.floor(zoom);

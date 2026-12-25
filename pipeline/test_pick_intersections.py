@@ -133,6 +133,8 @@ class PerBoard(unittest.TestCase):
                 got = list(csv.DictReader(f))
             with open(tmp / "ix_areas.csv") as f:
                 areas = list(csv.DictReader(f))
+            with open(tmp / "ix_all.csv") as f:
+                everything = list(csv.DictReader(f))
             cover = json.loads((tmp / "ix.json").read_text())["per_board"]["coverage"]
             want = brute_force(corners, crashes, per_board=6)
 
@@ -145,6 +147,12 @@ class PerBoard(unittest.TestCase):
             self.assertEqual([int(r["cd_rank"]) for r in rows], list(range(1, len(rows) + 1)))
             self.assertEqual([(int(r["node_id"]), int(r["crashcount"]), int(r["people_hurt"]), int(r["pedestrians_injured"]),
                                int(r["persons_killed"])) for r in rows], want[cd], f"district {cd}")
+        # #124: the list of every place has each listed one, with the same counts, worst first.
+        by_node = {r["node_id"]: r for r in everything}
+        counts = ["crashcount", *(c for c, _ in pk.MODES)]
+        for r in got:
+            self.assertEqual([by_node[r["node_id"]][c] for c in counts], [r[c] for c in counts])
+        self.assertEqual([int(r["crashcount"]) for r in everything], sorted((int(r["crashcount"]) for r in everything), reverse=True))
         # #123: with the same lines, every other boundary type's top 4 is the first 4 of the district's list.
         key = lambda r: (int(r["node_id"]), int(r["crashcount"]), int(r["people_hurt"]), int(r["pedestrians_injured"]), int(r["persons_killed"]))  # noqa: E731
         for geo in pk.AREAS:

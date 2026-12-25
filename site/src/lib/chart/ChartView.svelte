@@ -11,14 +11,19 @@
 	import Sheet from '../Sheet.svelte';
 	import Timeline from './Timeline.svelte';
 	import { loadChart, loadChartIx, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
-	import { canonicalKey, matches, nextPicks, selectPrompt, typeName, areaHint } from './names.js';
+	import { canonicalKey, nextPicks, selectPrompt, areaHint } from './names.js';
+	import AreaCombo from '../AreaCombo.svelte';
+	import { pickPrompt } from '../combo.js';
+	import DrawnAreas from '../DrawnAreas.svelte';
+	import { drawn } from '../drawn.svelte.js';
+	import { areaName } from '../drawn.js';
 	import { setCustomArea } from '../custom.js';
 	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
 	import { loadYears, yearsBetween } from '../db.js';
 
 	/** @type {{ c: any, minMonth: string, maxMonth: string, logo: string, views: any[], phone?: boolean,
 	 *   go: (v: string) => void, openModal: (t: string) => void, onstate: () => void, onmenu?: () => void,
-	 *   children?: any, chart?: import('svelte').Snippet<[any]>, ondraw: () => void }} */
+	 *   children?: any, chart?: import('svelte').Snippet<[any]>, ondraw: (i: number) => void }} */
 	let { c, minMonth, maxMonth, logo, views, phone = false, go, openModal, onstate, onmenu, chart, ondraw } = $props();
 	let optionsOpen = $state(false);
 	let legendH = $state(65);
@@ -27,14 +32,13 @@
 		[['car', 'Car'], ['truck', 'Truck'], ['motorcycle', 'Motorcycle-Moped'], ['bicycle', 'Bicycle']],
 		[['suv', 'Suv'], ['busvan', 'Bus-Van'], ['scooter', 'E-Bike-Scooter'], ['other', 'Other']]
 	];
-	const COLORS = { primary: '#FDB462', secondary: '#F08273', reference: '#AFE2CE' };
+	const COLORS = { primary: '#FDB462', secondary: '#F08273', reference: '#AFE2CE', drawn: ['#80B1D3', '#FCCDE5'] };
 
 	let loading = $state(true);
 	let entities = $state(/** @type {any[]} */ ([]));
 	let citywide = $state(/** @type {any[]} */ ([]));
 	let borough = $state(/** @type {any[]} */ ([]));
-	let custom = $state(/** @type {any[]} */ ([]));
-	let term = $state('');
+	let custom = $state(/** @type {any[][]} */ ([])); // one list of months per drawn area
 	let seq = 0;
 
 	async function fetchData() {
@@ -43,16 +47,20 @@
 		await loadChart(asset('/data/chart.parquet'));
 		if (c.geo === 'intersection') await loadChartIx(asset('/data/chart_ix.parquet'));
 		const v = $state.snapshot(c.filterVehicle);
-		const lngLats = $state.snapshot(c.lngLats);
+		const rings = countDrawn ? $state.snapshot(drawn.list).map((a) => a.ring) : [];
 		const [e, cw, b, cu] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v)),
-			lngLats.length ? Promise.all([loadBlame(asset('/data/blame.parquet')), loadYears(asset('/data/'), yearsBetween(minMonth, maxMonth)).then(() => setCustomArea(lngLats))]).then(() => run(customSQL(v))) : []]);
+			rings.length ? Promise.all([loadBlame(asset('/data/blame.parquet')), loadYears(asset('/data/'), yearsBetween(minMonth, maxMonth)).then(() => setCustomArea(rings))])
+				.then(() => Promise.all(rings.map((_, i) => run(customSQL(v, i))))) : []]);
 		if (mine !== seq) return;
 		entities = e; citywide = cw; borough = b; custom = cu;
 		loading = false;
 	}
+	// Rank lists a drawn area's intersections from a small file (#124), so it does not load every year.
+	let countDrawn = $derived(drawn.list.length > 0 && c.view !== 'rank');
+	let rings = $derived(countDrawn ? JSON.stringify(drawn.list.map((a) => a.ring)) : ''); // not the names
 	// refetch when the boundary type or the vehicle filter changes (App.jsx componentWillReceiveProps)
 	$effect(() => {
-		c.geo; JSON.stringify(c.filterVehicle); JSON.stringify(c.lngLats);
+		c.geo; JSON.stringify(c.filterVehicle); rings;
 		fetchData();
 	});
 
@@ -81,14 +89,14 @@
 		if (c.secondary && c.secondary === c.primary) { c.secondary = ''; changed = true; }
 		if (changed) onstate();
 	});
-	// Matches the words shown, the full name, or a usual short form (searchText in names.js).
-	let shown = $derived(term ? names.filter((n) => matches(c.geo, n, term)) : names);
+	/** What the box offers (#126): every area not picked yet. */
+	let choices = $derived(names.filter((n) => n !== c.primary && n !== c.secondary).map((n) => ({ id: n, label: label(c.geo, n) })));
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
-	let refValues = $derived(c.reference === 'citywide' ? citywide : c.reference === 'custom' ? custom
-		: borough.filter((d) => d.borough.toLowerCase() === c.reference));
+	let refValues = $derived(c.reference === 'citywide' ? citywide : borough.filter((d) => d.borough.toLowerCase() === c.reference));
 	let ctx = $derived({
-		loading, entities, citywide, borough, custom, hasCustom: c.lngLats.length > 2, fields, colors: COLORS, names,
+		loading, entities, citywide, borough, fields,
+		drawn: drawn.list.map((_, i) => ({ name: areaName(drawn.list, i), color: COLORS.drawn[i], rows: custom[i] ?? [] })), colors: COLORS, names,
 		primary: c.primary ? entities.filter((d) => d[c.geo] === c.primary) : [],
 		secondary: c.secondary ? entities.filter((d) => d[c.geo] === c.secondary) : [],
 		reference: refValues, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle,
@@ -102,7 +110,7 @@
 		onstate();
 	}
 	function setGeo(g) {
-		c.geo = g; c.primary = ''; c.secondary = ''; term = '';
+		c.geo = g; c.primary = ''; c.secondary = '';
 		onstate();
 	}
 	function flip(group, t) { c.filterType[group][t] = !c.filterType[group][t]; onstate(); }
@@ -130,11 +138,8 @@
 		</div>
 	</details>
 	<details open={!phone}>
-		<summary>Custom Area</summary>
-		<div class="custom-btns">
-			<button class:active={c.lngLats.length > 2} onclick={ondraw}>{c.lngLats.length > 2 ? 'Draw Again' : 'Draw Area'}</button>
-			{#if c.lngLats.length > 2}<button onclick={() => { c.lngLats = []; if (c.reference === 'custom') c.reference = 'citywide'; onstate(); }}>Remove Area</button>{/if}
-		</div>
+		<summary>Your Own Areas (Up to Two)</summary>
+		<DrawnAreas {ondraw} onchange={onstate} onrename={onstate} />
 	</details>
 	<details open>
 		<summary>Filter By Boundary</summary>
@@ -145,13 +150,17 @@
 	<div class="areas">
 		<h6 class="sec">Select Areas (Up to Two)</h6>
 		{#if areaHint(c.view, c.geo)}<p class="pick-note">{areaHint(c.view, c.geo)}</p>{/if}
+		{#if c.primary || c.secondary}
+			<ul class="chips">
+				{#each [c.primary, c.secondary].filter(Boolean) as n (n)}
+					<li>{label(c.geo, n)}<button aria-label="Remove {label(c.geo, n)}" onclick={() => toggle(n)}>×</button></li>
+				{/each}
+			</ul>
+		{/if}
 		{#if c.primary && c.secondary}<p class="pick-note">Picking another area replaces {label(c.geo, c.secondary)}.</p>{/if}
-		<input type="search" placeholder="Search {typeName(c.geo, true)}" bind:value={term} />
-		<ul class="list">
-			{#each shown as n}
-				<li><button class:active={n === c.primary || n === c.secondary} onclick={() => toggle(n)}>{label(c.geo, n)}</button></li>
-			{/each}
-		</ul>
+		<!-- #126: the map's own box; each pick adds an area -->
+		<AreaCombo geo={c.geo} areas={choices} value="" label={pickPrompt(c.geo)} adds
+			placeholder={c.geo === 'intersection' ? 'e.g. Bruckner, Queens Blvd, or pick' : 'Type a name or number, or pick'} onpick={toggle} />
 	</div>
 {/snippet}
 
@@ -179,14 +188,14 @@
 			{#if c.view === 'rank'}
 				{@render chart?.({ ...ctx, slot: 'controls' })}
 			{:else}
-				<Timeline {minMonth} {maxMonth} {c} onchange={onstate} />
+				<Timeline {minMonth} {maxMonth} {c} one={c.view === 'trend'} onchange={onstate} />
 			{/if}
 		</div>
 		<div class="detailchart">
 			{#if loading}
 				<p class="message"><span class="spinner"></span>Loading data...</p>
-			{:else if !anyType && !(c.view === 'rank' && c.geo !== 'intersection' && (c.primary || c.secondary))}
-				<!-- a picked area's top 20 (#123) does not depend on the filters -->
+			{:else if !anyType && !(c.view === 'rank' && (drawn.list.length || (c.geo !== 'intersection' && (c.primary || c.secondary))))}
+				<!-- the top 20 of a picked (#123) or drawn (#124) area does not depend on the filters -->
 				<p class="message">Select one or more crash filter types</p>
 			{:else}
 				{@render chart?.({ ...ctx, slot: 'main' })}
@@ -197,7 +206,11 @@
 				{#if c.view !== 'rank'}
 					<div class="entity"><i class="key line" style="background:{COLORS.reference}"></i><h6>{REFERENCE_NAMES[c.reference] ?? c.reference}</h6></div>
 				{/if}
-				{#each [['primary', c.primary], ['secondary', c.secondary]] as [which, key]}
+				{#each c.view === 'rank' ? [] : ctx.drawn as a, i}
+					<div class="entity"><i class="key {c.view === 'trend' ? `line drawn${i}` : 'square'}" style="--c:{a.color};background-color:{c.view === 'trend' ? '' : a.color}"></i><h6 title={a.name}>{a.name}</h6></div>
+				{/each}
+				<!-- an empty slot's prompt shows only while nothing at all is picked; the box in Chart Options says the rest -->
+				{#each [['primary', c.primary || (c.secondary || ctx.drawn.length ? null : '')], ['secondary', c.secondary || null]].filter(([, k]) => k !== null) as [which, key]}
 					<div class="entity">
 						<i class="key {c.view === 'trend' ? 'line' : 'square'}" style="background:{COLORS[which]}"></i>
 						<h6 title={label(c.geo, key) || selectPrompt(c.geo)}>{label(c.geo, key) || selectPrompt(c.geo)}</h6>
@@ -261,6 +274,9 @@
 	.key { display: inline-block; width: 15px; flex: 0 0 15px; }
 	.key.line { height: 3px; }
 	.key.square { height: 15px; }
+	/* the drawn areas' dashed and dotted lines on Trend */
+	.key.drawn0 { width: 26px; flex-basis: 26px; background: repeating-linear-gradient(90deg, var(--c) 0 9px, transparent 9px 14px); }
+	.key.drawn1 { width: 26px; flex-basis: 26px; background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 7px); }
 	.deselect { border: 0; background: none; color: var(--off-white); font-size: 18px; cursor: pointer; padding: 0 4px; width: auto; flex: 0 0 auto; }
 	.credits { margin: 0; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; opacity: .85; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -280,18 +296,14 @@
 	button:hover:not(:disabled) { background: var(--btn-hover); color: var(--marine); }
 	button.active { background: var(--yellow-orange); color: var(--marine); }
 	button:disabled { opacity: .5; cursor: not-allowed; width: 125px; }
-	.custom-btns { display: flex; gap: 10px; }
-	.custom-btns button { width: 125px; }
 	select { height: 25px; background: var(--off-white); color: var(--marine-light); border: 0; font: 500 12px var(--roboto); padding: 0 4px; width: 135px; }
 	.areas { display: flex; flex-direction: column; min-height: 220px; flex: 1; }
 	.sec { text-transform: uppercase; font-weight: 500; font-size: 14px; margin: 14px 0 10px; }
 	.pick-note { font-size: 13px; margin: -4px 0 8px; opacity: 0.85; }
-	input[type='search'] { height: 25px; border: 0; background: var(--off-white); color: #333; padding: 0 10px; font: 13px var(--roboto); margin-right: 10px; }
-	.list { overflow-y: auto; flex: 1; margin-top: 10px; padding-bottom: 20px; }
-	.list li { margin: 0 10px 5px 0; }
-	.list button { background: none; color: var(--off-white); font-size: 12px; height: auto; line-height: 1.4; padding: 5px 5px 5px 10px; }
-	.list button:hover { background: var(--btn-hover); color: var(--marine-light); }
-	.list button.active { background: var(--yellow-orange); color: var(--marine); }
+	.chips { display: flex; flex-direction: column; gap: 5px; margin: 0 10px 8px 0; }
+	.chips li { display: flex; align-items: center; justify-content: space-between; min-height: 25px; padding-left: 10px; border-radius: 4px;
+		background: var(--yellow-orange); color: var(--marine); font: 500 12px/1.3 var(--roboto); }
+	.chips button { width: 30px; flex: 0 0 30px; padding: 0; text-align: center; font-size: 18px; background: none; color: var(--marine); }
 
 	/* ===== phone (#30): one column; header as the map page's app bar; Chart Options in a sheet ===== */
 	.chart-app.phone { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -317,10 +329,9 @@
 	.scrim:hover { background: rgba(0, 0, 0, .45); }
 	/* bigger touch targets in the sheet */
 	.opts button { height: 40px; line-height: 40px; font-size: 12px; }
-	.opts .custom-btns button { width: 140px; }
 	.opts select { height: 40px; width: 100%; font-size: 14px; }
-	.opts input[type='search'] { height: 40px; margin-right: 0; font-size: 15px; }
 	.opts .areas { min-height: 0; }
-	.opts .list { max-height: 45vh; }
-	.opts .list button { height: auto; line-height: 1.3; min-height: 40px; font-size: 13px; padding: 8px 10px; }
+	.opts .chips { margin-right: 0; }
+	.opts .chips li { font-size: 14px; }
+	.opts .chips button { width: 44px; height: 44px; flex-basis: 44px; font-size: 20px; }
 </style>

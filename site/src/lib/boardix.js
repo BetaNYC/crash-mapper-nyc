@@ -2,6 +2,7 @@
 // pipeline/build.py writes from pick_intersections.py's list. Kept free of browser-only imports
 // so the tests can load it in Node.
 import { monthYear } from './ixlist.js';
+import { inside } from './drawn.js';
 
 /** "306", "Brooklyn, Community Board 306", 164 -> "306", "164": a community district or a Joint
  * Interest Area (park or airport, numbers above 18; #83). Whether it has a list is up to the file. */
@@ -35,6 +36,16 @@ export function boardRows(data, id) {
 	const rows = data?.boards?.[id];
 	if (!rows) return [];
 	return rows.map((r) => Object.fromEntries(data.cols.map((c, i) => [c, r[i]])));
+}
+
+/** The worst places inside a drawn area (#124), from ix_all.json: every place with a counted crash,
+ * worst first. A place is in when its corner is inside the shape. */
+export function rowsInside(data, ring, max) {
+	const lon = data.cols.indexOf('lon'), lat = data.cols.indexOf('lat'), out = [];
+	for (const r of data.rows) {
+		if (inside([r[lon], r[lat]], ring) && out.push(Object.fromEntries(data.cols.map((c, i) => [c, r[i]]))) === max) break;
+	}
+	return out;
 }
 
 const cache = new Map();

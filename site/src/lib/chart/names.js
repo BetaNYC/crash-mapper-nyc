@@ -105,15 +105,6 @@ export function searchText(geo, key) {
 	return out.filter(Boolean).join(' | ').toLowerCase();
 }
 
-/** Does the search term start a word in the area's searchText? ("1st precinct" finds the 1st,
- * not the 41st; "401" finds board 401.) */
-export function matches(geo, key, term) {
-	const t = term.trim().toLowerCase();
-	if (!t) return true;
-	const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	return new RegExp(`(^|[^a-z0-9])${esc}`).test(searchText(geo, key));
-}
-
 // Street words as the intersection names write them (BLVD, AVE, E 138 ST), so "Bruckner
 // Boulevard" and "East 138th" find them. Applied to both the name and what was typed.
 const STREET_WORDS = { avenue: 'ave', street: 'st', boulevard: 'blvd', parkway: 'pkwy', road: 'rd', place: 'pl',

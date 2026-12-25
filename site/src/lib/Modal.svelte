@@ -154,6 +154,9 @@
 						a community board to see its 20 worst intersections, counted the same way over the same 24 months. The filters and dates on that page do
 						not change them. A few small places, mostly parks and cemeteries, have fewer than 20. An intersection on the line
 						between two areas is in both lists.</p>
+					<p><strong>The top 20 in an area you draw.</strong> Draw an area on the map, then open Rank to see its 20 worst
+						intersections, counted the same way. An intersection is in your list when its center is inside your shape, so draw
+						the line past the corners you want.</p>
 					<p><strong>Why Rank shows 71 community boards.</strong> The City has 59 community boards. The other 12 are large parks
 						and airports that belong to no board.</p>
 					<p><strong>Sources.</strong> Crashes: NYPD, <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions –
@@ -164,6 +167,10 @@
 				</div>
 			{/if}
 			<!-- Added in this rebuild (#84, #99, #101): not CHEKPEDS's copy. -->
+			<div class="added" id="help-drawn">
+				<h6>Areas you draw</h6>
+				<p>Under Filter by Boundary, choose <strong>Custom</strong> and click the corners of your area. You can draw two, name them, draw them again or remove them, on the map or in Chart Options. Trend, Vehicle and Compare show each one on its own, next to the citywide numbers. The map shows the crashes inside both, added together; a crash inside both areas counts once there. A shared link keeps your areas and their names.</p>
+			</div>
 			<div class="added" id="help-fullscreen">
 				<h6>Full-screen map</h6>
 				<p>Press the <strong>full-screen map</strong> button (⤢, under the zoom buttons) to hide Map Options, the stats bar and the layer legend, and press it again (or Escape) to bring them back. Each one also folds on its own: the – on the legend, <strong>Hide stats</strong> above the stats bar, and the Map Options heading. On a phone the legend starts folded; tap <strong>Legend</strong> to open it. A shared link keeps what is hidden.</p>

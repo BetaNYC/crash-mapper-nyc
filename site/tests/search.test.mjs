@@ -1,7 +1,8 @@
 // Chart-page area search (#50): the usual ways people write each area find it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, searchText, selectPrompt, typeName } from '../src/lib/chart/names.js';
+import { label, searchText, selectPrompt, typeName } from '../src/lib/chart/names.js';
+import { areaHits } from '../src/lib/combo.js';
 
 const finds = (geo, key, ...terms) => {
 	for (const t of terms) assert.ok(searchText(geo, key).includes(t.trim().toLowerCase()), `${t} should find ${key}`);
@@ -31,7 +32,9 @@ test('type names and prompts', () => {
 	assert.equal(selectPrompt('community_board'), 'Select a community board');
 });
 
-test('matches: a term starts a word', () => {
+// #126: the chart pages use the map's box, so the same searches go through its matcher, on the chart pages' own keys.
+const matches = (geo, key, term) => areaHits(geo, [{ id: key, label: label(geo, key) }], term).length > 0;
+test('chart pages: a term starts a word', () => {
 	assert.ok(matches('nypd_precinct', 'Manhattan, NYPD Precinct 1', '1st Precinct'));
 	assert.ok(!matches('nypd_precinct', 'Bronx, NYPD Precinct 41', '1st Precinct'));
 	assert.ok(matches('community_board', 'Queens, Community Board 401', '401'));

@@ -130,6 +130,23 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   `data/reference/boundaries_wkb/nyc_highcrash_intersections_areas.csv` (`pick_intersections.py`,
   step 6), which `build.py` writes as `ix_<type>.json`, loaded only when that type is picked. All
   areas have 20 but 54 of the 262 neighborhoods, mostly parks and cemeteries. The board list that was in the chart pages' side panel is gone; the map keeps it.
+- **Areas people draw** (#86, #124, #125, asked for by a tester): up to two, each with a name people
+  can change. One list (`src/lib/drawn.svelte.js`) serves the map and the chart pages, so an area
+  stays until it is removed; `DrawnAreas.svelte` is the same block in Map Options and Chart Options.
+  Drawing from a chart page goes back to that page, with its dates and filters as they were. Compare
+  and Vehicle show Citywide, then the drawn areas, then the picked ones; Trend gives each one its own
+  line (dashed, dotted). The map adds the two together and counts a crash in both once. Links:
+  `lngLats` (the original's key) and `area1`, `lngLats2` and `area2`; old one-shape links still open.
+  **Rank** lists a drawn area's top 20 from `nyc_highcrash_intersections_all.csv`
+  (`pick_intersections.py`, step 7: every place with a counted crash, worst first), which `build.py`
+  writes as `ix_all.json` (1.5 MB, about 0.3 MB sent), loaded only on Rank with a drawn area. A place is in the
+  area when its corner is inside the shape.
+- **Trend shows one set of dates** (#125): one chart, Period A's dates. Period B stays in the link for
+  Compare and Vehicle. Its axes now say "People injured", "killed" or both; the original said
+  "Crashes", but the numbers add up people.
+- **Vehicle's numbers beside the pointer** (#127): the words sit next to the slice, or above the finger.
+  A vehicle in the legend is a button: point at it or pick it, and it lights in every pie with its
+  number under each, so a keyboard reaches them all.
 - The original's funder logos are shown as text only.
 - Changed from the original after Noel's review (2026-11-19, #19): Share, Disclaimer and
   Copyright moved from the foot of Map Options into the top menu (About ▾, Help, Share), and
@@ -157,7 +174,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   "114th"; the same matching as the chart pages), then click, tap, or use the arrow keys and
   Enter. Pick "All" or clear the field to show every area. An area picked on the map, from a link or from the
   address chips shows its name in the field. `src/lib/AreaCombo.svelte`, logic in
-  `src/lib/combo.js`. Before #107 a search box narrowed a separate menu below it.
+  `src/lib/combo.js`. The chart pages use the same field (#126); there each pick adds an area, up to two. Before #107 a search box narrowed a separate menu below it.
 - **Address search** (desktop panel and phone sheet): type "250 Broadway". It reads the City's
   address file (PAD, normalized by NYC Planning Labs, from the same release as the district
   lines: 26d; #97) in the browser; no geocoding service is
@@ -268,7 +285,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   method (crashes with an injury or death in 24 full months, inside each circle; top 500).
   Twin corners (less than 50 ft apart, one real crossing) are merged into one place first, so
   one crossing takes one spot; the rule is written at the top of the script. Also the top 50 in
-  each community district (#83), the top 20 in every other area (#123), and the counts by mode for them.
+  each community district (#83), the top 20 in every other area (#123), every place for drawn areas (#124), and the counts by mode for them.
 - `.github/workflows/rebuild-intersections.yml`: the yearly rebuild of the 500 and the top 50 per board (#64, #83).
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/build_parking.py`: illegal parking complaints to 311 for the map layer (#36), read
@@ -282,7 +299,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
   - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
-  - `src/lib/custom.js`: Custom Area (point-in-polygon, `custom_ids`, and `<overlay>_custom`).
+  - `src/lib/drawn.js`, `drawn.svelte.js`, `DrawnAreas.svelte`: the areas people draw: the link, the list, the buttons (#86).
+  - `src/lib/custom.js`: the crashes and overlay points inside them (`custom_ids`, with the area's number, and `<overlay>_custom`).
   - `src/lib/overlay.svelte.js`: one engine for the map overlays (parking, summons): grid,
     piles, 3D, side by side when both are on.
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.

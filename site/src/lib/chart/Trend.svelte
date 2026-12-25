@@ -1,7 +1,8 @@
 <script>
-	// Trend view (nyc-crash-mapper-chart-view src/components/LineCharts/): two line charts, Period A
-	// and Period B. The selected areas use the left axis, the reference (Citywide or a borough) the
-	// right axis. Both charts share the same y ranges so they can be compared by eye.
+	// Trend view (nyc-crash-mapper-chart-view src/components/LineCharts/). The picked and drawn areas
+	// use the left axis, the reference (Citywide or a borough) the right axis.
+	// CHANGED (#125, asked for by a tester): one chart for one set of dates; the original drew Period A
+	// and Period B. A drawn area has its own line; the original could only show it as the reference.
 	import { scaleLinear, scalePoint, line, curveMonotoneX, max, format } from 'd3';
 	import { byType, fmtMonth, monthsBetween, typeDisplay, REFERENCE_NAMES, label } from './data.js';
 
@@ -30,92 +31,89 @@
 		return monthsBetween(a, b).map((m) => by.get(m) ?? { year_month: m, count: 0 });
 	}
 
-	function series(period) {
-		const a = c[`${period}start`], b = c[`${period}end`];
-		const mk = (rows) => aggregate(fill(byType(inRange(rows, a, b), ctx.fields), a, b), +c.trendAggMonths);
-		return { a, b, primary: c.primary ? mk(ctx.primary) : [], secondary: c.secondary ? mk(ctx.secondary) : [], reference: mk(ctx.reference) };
-	}
-	let A = $derived(series('p1'));
-	let B = $derived(series('p2'));
-	let yMax = $derived(max([...A.primary, ...A.secondary, ...B.primary, ...B.secondary], (d) => d.count) || 1);
-	let y2Max = $derived(max([...A.reference, ...B.reference], (d) => d.count) || 1);
-	let samestart = $derived(c.p1start.slice(5) === c.p2start.slice(5));
+	const mk = (rows) => aggregate(fill(byType(inRange(rows, c.p1start, c.p1end), ctx.fields), c.p1start, c.p1end), +c.trendAggMonths);
+	let ref = $derived(mk(ctx.reference));
+	// The left axis's lines. The drawn ones are dashed and dotted, so color is not the only cue.
+	let lines = $derived([
+		...ctx.drawn.map((a, i) => ({ name: a.name, color: a.color, dash: ['9 5', '2 5'][i], pts: mk(a.rows) })),
+		...(c.primary ? [{ name: label(c.geo, c.primary), color: ctx.colors.primary, dash: null, pts: mk(ctx.primary) }] : []),
+		...(c.secondary ? [{ name: label(c.geo, c.secondary), color: ctx.colors.secondary, dash: null, pts: mk(ctx.secondary) }] : [])
+	]);
+	let yMax = $derived(max(lines.flatMap((l) => l.pts), (d) => d.count) || 1);
+	let y2Max = $derived(max(ref, (d) => d.count) || 1);
+	// CHANGED: the original labeled these "Crashes", but the numbers add up people (byType in data.js).
+	const any = (g) => Object.values(c.filterType[g]).some(Boolean);
+	let people = $derived(`People ${[any('injury') && 'injured', any('fatality') && 'killed'].filter(Boolean).join(' or ')}`);
+	let leftLabel = $derived(!ctx.drawn.length ? `${people} per ${typeDisplay(c.geo)}` : c.primary || c.secondary ? `${people} in each area` : `${people} in your area${ctx.drawn.length > 1 ? 's' : ''}`);
 	const monthsDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
 
 	let w = $state(800), h = $state(600);
-	let chartH = $derived(Math.max(140, (h - 2 * 52 - 30) / 2));
-	let hover = $state(/** @type {{ p: string, i: number } | null} */ (null));
+	let titleH = $state(52);
+	let chartH = $derived(Math.max(200, h - titleH - (w < 768 ? 100 : 30))); // phones: clear of the Chart Options button
+	let hover = $state(/** @type {number | null} */ (null));
 </script>
 
-{#snippet chartFor(p, S, title)}
-	{@const iw = Math.max(100, w - M.left - M.right)}
-	{@const ih = Math.max(60, chartH - M.top - M.bottom)}
-	{@const x = scalePoint().domain(S.reference.map((d) => d.year_month)).range([0, iw])}
-	{@const y = scaleLinear().domain([0, yMax]).nice().range([ih, 0])}
-	{@const y2 = scaleLinear().domain([0, y2Max]).nice().range([ih, 0])}
-	{@const ln = (yy) => line().x((d) => x(d.year_month) ?? 0).y((d) => yy(d.count)).curve(curveMonotoneX)}
-	{@const step = Math.max(1, Math.ceil(S.reference.length / Math.max(2, Math.min(12, Math.floor(iw / 70)))))}
-	<!-- step: at most 12 month labels, fewer when the chart is narrow (phones, #30), so they never overlap -->
-	<div class="title">
-		<span>
-			<h6>{title}</h6>
-			<h6>{fmtMonth(S.a)} — {fmtMonth(S.b)} ({monthsDiff(S.a, S.b) + 1} {monthsDiff(S.a, S.b) > 0 ? 'months' : 'month'})</h6>
+<div class="trend" bind:clientWidth={w} bind:clientHeight={h}>
+	<div class="title" bind:clientHeight={titleH}>
+		<h6>{fmtMonth(c.p1start)} — {fmtMonth(c.p1end)} ({monthsDiff(c.p1start, c.p1end) + 1} {monthsDiff(c.p1start, c.p1end) > 0 ? 'months' : 'month'})</h6>
+		<span class="controls">
+			<label>AGGREGATE EVERY
+				<select value={String(c.trendAggMonths)} onchange={(e) => { c.trendAggMonths = +e.currentTarget.value; onstate(); }}>
+					<option value="1">Month</option><option value="3">3 Months</option><option value="6">6 Months</option><option value="12">12 Months</option>
+				</select>
+			</label>
+			<label>Benchmark
+				<select value={c.reference} onchange={(e) => { c.reference = e.currentTarget.value; onstate(); }}>
+					{#each Object.entries(REFERENCE_NAMES) as [k, name]}<option value={k}>{name}</option>{/each}
+				</select>
+			</label>
 		</span>
-		{#if p === 'p1'}
-			<span class="controls">
-				<label>AGGREGATE EVERY
-					<select value={String(c.trendAggMonths)} onchange={(e) => { c.trendAggMonths = +e.currentTarget.value; onstate(); }}>
-						<option value="1">Month</option><option value="3">3 Months</option><option value="6">6 Months</option><option value="12">12 Months</option>
-					</select>
-				</label>
-				<label>Benchmark or custom area
-					<select value={c.reference} onchange={(e) => { c.reference = e.currentTarget.value; onstate(); }}>
-						{#each Object.entries(REFERENCE_NAMES).filter(([k]) => k !== 'custom' || ctx.hasCustom) as [k, name]}<option value={k}>{name}</option>{/each}
-					</select>
-				</label>
-			</span>
-		{/if}
 	</div>
-	<svg width={w} height={chartH} role="img" aria-label="{title}: crashes over time">
+	{#if ref.length < 2}
+		<p class="warning">A line needs more than one point. Drag an edge of the dates above to add months{+c.trendAggMonths > 1 ? ', or aggregate by month' : ''}.</p>
+	{/if}
+	<svg width={w} height={chartH} role="img" aria-label="{people} over time: {[ctx.referenceName, ...lines.map((l) => l.name)].join(', ')}">
+		{#if ref.length}
+		{@const iw = Math.max(100, w - M.left - M.right)}
+		{@const ih = Math.max(60, chartH - M.top - M.bottom)}
+		{@const x = scalePoint().domain(ref.map((d) => d.year_month)).range([0, iw])}
+		{@const y = scaleLinear().domain([0, yMax]).nice().range([ih, 0])}
+		{@const y2 = scaleLinear().domain([0, y2Max]).nice().range([ih, 0])}
+		{@const ln = (yy) => line().x((d) => x(d.year_month) ?? 0).y((d) => yy(d.count)).curve(curveMonotoneX)}
+		{@const step = Math.max(1, Math.ceil(ref.length / Math.max(2, Math.min(12, Math.floor(iw / 70)))))}
+		<!-- step: at most 12 month labels, fewer when the chart is narrow (phones, #30), so they never overlap -->
 		<g transform="translate({M.left},{M.top})">
 			{#each y2.ticks(5) as t}<line class="grid" x1="0" x2={iw} y1={y2(t)} y2={y2(t)} />{/each}
-			{#each y.ticks(5) as t}<text class="tick" x="-8" y={y(t) + 4} text-anchor="end">{fmtN(t)}</text>{/each}
+			{#if lines.length}{#each y.ticks(5).filter(Number.isInteger) as t}<text class="tick" x="-8" y={y(t) + 4} text-anchor="end">{fmtN(t)}</text>{/each}{/if}
 			{#each y2.ticks(5) as t}<text class="tick" x={iw + 8} y={y2(t) + 4}>{fmtN(t)}</text>{/each}
-			{#each S.reference as d, i}
+			{#each ref as d, i}
 				{#if i % step === 0}<text class="tick" x={x(d.year_month)} y={ih + 16} text-anchor="middle">{fmtMonth(d.year_month)}</text>{/if}
 			{/each}
-			{#if c.primary}<text class="axis-label" transform="rotate(-90)" x={-ih / 2} y={-46} text-anchor="middle">Crashes per {typeDisplay(c.geo)}</text>{/if}
-			<text class="axis-label" transform="rotate(90)" x={ih / 2} y={-iw - 62} text-anchor="middle">Crashes {c.reference === 'citywide' ? '' : 'in '}{REFERENCE_NAMES[c.reference]}</text>
-			<path class="line" d={ln(y2)(S.reference)} stroke={ctx.colors.reference} />
-			{#if S.primary.length}<path class="line" d={ln(y)(S.primary)} stroke={ctx.colors.primary} />{/if}
-			{#if S.secondary.length}<path class="line" d={ln(y)(S.secondary)} stroke={ctx.colors.secondary} />{/if}
-			{#if hover?.p === p}
-				{@const d = S.reference[hover.i]}
+			{#if lines.length}<text class="axis-label" transform="rotate(-90)" x={-ih / 2} y={-46} text-anchor="middle">{leftLabel}</text>{/if}
+			<text class="axis-label" transform="rotate(90)" x={ih / 2} y={-iw - 62} text-anchor="middle">{people} {c.reference === 'citywide' ? 'citywide' : `in ${REFERENCE_NAMES[c.reference]}`}</text>
+			<path class="line" d={ln(y2)(ref)} stroke={ctx.colors.reference} />
+			{#each lines as l}<path class="line" d={ln(y)(l.pts)} stroke={l.color} stroke-dasharray={l.dash} />{/each}
+			{#if hover !== null && ref[hover]}
+				{@const d = ref[hover]}
 				{@const hx = x(d.year_month) ?? 0}
+				{@const rows = [`${ctx.referenceName}: ${fmtN(d.count)}`, ...lines.map((l) => `${l.name}: ${fmtN(l.pts[hover]?.count ?? 0)}`)]}
+				{@const tw = Math.min(iw, Math.max(150, ...rows.map((r) => r.length * 6.6 + 16)))}
 				<line class="hover-line" x1={hx} x2={hx} y1="0" y2={ih} />
-				<g transform="translate({hx > iw - 220 ? hx - 215 : hx + 10}, 6)">
-					<rect class="tip" width="205" height={30 + (S.primary.length ? 16 : 0) + (S.secondary.length ? 16 : 0)} rx="3" />
+				<g transform="translate({hx + 10 + tw > iw ? Math.max(0, hx - tw - 10) : hx + 10}, 6)">
+					<rect class="tip" width={tw} height={20 + rows.length * 16} rx="3" />
 					<text class="tip-t" x="8" y="15">{d.len > 1 ? `${fmtMonth(d.start)} – ${fmtMonth(d.end)}` : fmtMonth(d.year_month)}</text>
-					<text class="tip-t" x="8" y="29">{ctx.referenceName} total: {fmtN(d.count)}</text>
-					{#if S.primary.length}<text class="tip-t" x="8" y="45">{label(c.geo, c.primary)} total: {fmtN(S.primary[hover.i]?.count ?? 0)}</text>{/if}
-					{#if S.secondary.length}<text class="tip-t" x="8" y={S.primary.length ? 61 : 45}>{label(c.geo, c.secondary)} total: {fmtN(S.secondary[hover.i]?.count ?? 0)}</text>{/if}
+					{#each rows as r, i}<text class="tip-t" x="8" y={31 + i * 16}>{r}</text>{/each}
 				</g>
 			{/if}
 			<rect class="overlay" width={iw} height={ih} role="presentation"
 				onpointermove={(e) => {
-					const px = e.clientX - e.currentTarget.getBoundingClientRect().left, n = S.reference.length;
-					const i = n > 1 ? Math.round((px / iw) * (n - 1)) : 0;
-					hover = { p, i: Math.max(0, Math.min(n - 1, i)) };
+					const px = e.clientX - e.currentTarget.getBoundingClientRect().left, n = ref.length;
+					hover = Math.max(0, Math.min(n - 1, n > 1 ? Math.round((px / iw) * (n - 1)) : 0));
 				}}
 				onpointerleave={() => (hover = null)} />
 		</g>
+		{/if}
 	</svg>
-{/snippet}
-
-<div class="trend" bind:clientWidth={w} bind:clientHeight={h}>
-	{@render chartFor('p1', A, 'Period A')}
-	{#if !samestart}<div class="warning">It's best to select two periods starting in the same month.</div>{/if}
-	{@render chartFor('p2', B, 'Period B')}
 </div>
 
 <style>

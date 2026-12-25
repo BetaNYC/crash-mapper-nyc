@@ -48,6 +48,8 @@ update_intersections_crashcount() and highcrash_intersections/refresh_intersecti
      Assembly, State Senate, neighborhood and NYPD precinct. The same places, counts, window, tie
      rule and line rule as step 5. Community districts keep their own file; their top 20 is the
      first 20 of their top 50.
+  7. Every place with a counted crash (#124), so the Rank page can list the top 20 in an area
+     somebody draws. The same places, counts, window and order as the lists above.
 
 Inputs
   data/crashes_all_prod_v2.parquet                 pipeline/build.py, or with --crashes the site's
@@ -74,6 +76,8 @@ crashcount), plus where each one came from:
   data/reference/boundaries_wkb/nyc_highcrash_intersections_areas.csv  the top 20 per area of the
       other boundary types (step 6): geo, area, area_rank, then the same counts. The window, release
       and build date are in the .json.
+  data/reference/boundaries_wkb/nyc_highcrash_intersections_all.csv  every place with a counted crash
+      (step 7), worst first: node_id, name, the same counts, lon, lat.
 
 Usage
   uv run pipeline/pick_intersections.py [--release 26d] [--through YYYY-MM] [--out CSV]
@@ -227,6 +231,7 @@ def main() -> None:
         "rebuild": "every year (#64, #83)",
         "per_board": per_board(con, args.out.with_name(args.out.stem + "_cd.csv"), window, built, args.cd_lines),
         "per_area": per_area(con, args.out.with_name(args.out.stem + "_areas.csv"), args.area_lines),
+        "all_places": all_places(con, args.out.with_name(args.out.stem + "_all.csv")),
         "sources": [
             {"name": "Motor Vehicle Collisions - Crashes (h9gi-nx95)", "publisher": "NYPD, on NYC Open Data",
              "url": "https://data.cityofnewyork.us/d/h9gi-nx95"},
@@ -359,6 +364,18 @@ def per_area(con: duckdb.DuckDBPyConnection, out: pathlib.Path, lines: pathlib.P
     return {"what": f"The top {PER_AREA} in each area of the other boundary types, with the same places, counts, window, "
                     "tie rule and line rule as per_board",
             "file": out.name, "types": types}
+
+
+def all_places(con: duckdb.DuckDBPyConnection, out: pathlib.Path) -> dict:
+    """Step 7: every place with a counted crash, worst first (#124). Needs `ranked`."""
+    con.execute(f"""
+      COPY (
+        SELECT node_id, name, crashcount, {", ".join(col for col, _ in MODES)}, round(lon, 5) AS lon, round(lat, 5) AS lat
+        FROM ranked ORDER BY rank
+      ) TO '{out}' (HEADER, DELIMITER ',')""")
+    n = con.execute("SELECT count(*) FROM ranked").fetchone()[0]
+    print(f"wrote {out}: {n} places with a counted crash")
+    return {"what": "Every place with a counted crash, worst first, for an area somebody draws on the site", "file": out.name, "rows": n}
 
 
 def merge_twins(con: duckdb.DuckDBPyConnection) -> None:

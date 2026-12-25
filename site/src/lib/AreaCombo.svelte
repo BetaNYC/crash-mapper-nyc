@@ -7,8 +7,9 @@
 	import { areaOptions, areaText, countText, moveIndex } from './combo.js';
 
 	/** @type {{ geo: string, areas: { id: string, label: string }[], value: string, label: string,
-	 *   placeholder: string, onpick: (id: string) => void }} */
-	let { geo, areas, value, label, placeholder, onpick } = $props();
+	 *   placeholder: string, onpick: (id: string) => void, adds?: boolean }} */
+	// adds (#126): each pick is added somewhere else (the chart pages' two areas), so the field empties and there is no "All".
+	let { geo, areas, value, label, placeholder, onpick, adds = false } = $props();
 	const uid = `area-combo-${Math.random().toString(36).slice(2, 8)}`;
 
 	// The field shows the picked area until you type; a new pick (map, URL, chips) or type resets it.
@@ -17,7 +18,7 @@
 	let open = $state(false);
 	let active = $state(-1);
 	// Before typing, the whole list (the field holds the picked name, not a search).
-	let options = $derived(areaOptions(geo, areas, typed ? text : ''));
+	let options = $derived(areaOptions(geo, areas, typed ? text : '').filter((o) => !adds || o.id));
 	let hits = $derived(options.filter((o) => o.id !== ''));
 	/** @type {HTMLUListElement | undefined} */
 	let list = $state();
@@ -26,7 +27,7 @@
 
 	function pick(o) {
 		open = false; typed = false; active = -1;
-		text = o.id ? o.label : '';
+		text = o.id && !adds ? o.label : '';
 		if (String(o.id) !== String(value ?? '')) onpick(String(o.id));
 		// focus stays here after Enter or a list click: select the new name so typing replaces it
 		tick().then(() => { if (document.activeElement === input) input.select(); });

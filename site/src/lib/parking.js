@@ -196,7 +196,7 @@ const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 /**
  * The WHERE clause: the map's dates and area (the same SQL the crashes use), and the types
  * still switched on. `off` is the set of types switched off; everything is on by default.
- * @param {{startDate: string, endDate: string, geo: string, identifier: string, lngLats?: number[][]}} p
+ * @param {{startDate: string, endDate: string, geo: string, identifier: string, lngLats?: number[][][]}} p
  * @param {string[]} off
  */
 export function parkingWhere(p, off = [], table = 'parking') {

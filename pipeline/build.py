@@ -110,6 +110,20 @@ def write_ix_areas(con: duckdb.DuckDBPyConnection, ix: dict) -> None:
     print(f"wrote {SITE}/ix_<type>.json for {', '.join(by)}")
 
 
+def write_ix_all(con: duckdb.DuckDBPyConnection, ix: dict) -> None:
+    """Every place with a counted crash, worst first (#124): ix_all.json, read by the Rank page only
+    when somebody has drawn an area. The site picks the ones whose corner is inside the shape."""
+    path = REF / "boundaries_wkb" / "nyc_highcrash_intersections_all.csv"
+    cols = ["name", "crashcount", "persons_injured", "persons_killed", "pedestrians_injured", "pedestrians_killed",
+            "cyclists_injured", "cyclists_killed", "motorists_injured", "motorists_killed", "lon", "lat"]
+    # the CSV is in rank order; the row number keeps it that way
+    rows = con.execute(f"SELECT {', '.join(cols)} FROM (SELECT *, row_number() OVER () AS rn FROM read_csv('{path}', parallel = false)) ORDER BY rn").fetchall()
+    (SITE / "ix_all.json").write_text(json.dumps({
+        **{k: ix[k] for k in ("window_start", "window_end", "built", "lion_release")},
+        "cols": cols, "rows": rows}, separators=(",", ":")))
+    print(f"wrote {SITE}/ix_all.json: {len(rows)} places")
+
+
 def main() -> None:
     files = sorted(RAW.glob("part-*.csv"))
     if not files:
@@ -457,6 +471,7 @@ def main() -> None:
         meta["intersections"]["per_board"] = {k: pb[k] for k in ("districts", "jias", "on_a_line") if k in pb}
         print(f"wrote {SITE / 'ix_cd.json'}: {len(rows)} rows in {len(boards)} areas (districts and Joint Interest Areas)")
     write_ix_areas(con, ix)
+    write_ix_all(con, ix)
     # Which release the district lines come from, for the About page (#82): NYC Planning's own
     # files and pages for each layer, and the same layer's NYC Open Data id.
     meta["boundaries"] = {"release": bnd["release"], "publisher": bnd["publisher"],

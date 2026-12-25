@@ -9,6 +9,8 @@
 	import { BORO_NAME } from './address.js';
 	import { pickPrompt } from './combo.js';
 	import AreaCombo from './AreaCombo.svelte';
+	import DrawnAreas from './DrawnAreas.svelte';
+	import { drawn } from './drawn.svelte.js';
 	import { ixWords } from './ixlist.js';
 	import { ix } from './ixstate.svelte.js';
 	import * as SM from './summons.js';
@@ -32,13 +34,14 @@
 	/** @type {{ f: any, identifiers: { id: string, label: string }[], minMonth: string, maxMonth: string, maxDate: string,
 	 *   picked: any, folded?: boolean, onchange: () => void, onarea: (geo: string, id?: string) => void,
 	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void,
+	 *   ondraw?: (i: number) => void, ondrawn?: () => void, onrename?: () => void,
 	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
 	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void, onrank?: () => void,
 	 *   onfly?: (r: any) => void, sm?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
 	 *   onsummons?: () => void, onsummonstype?: (t: any) => void, sh?: { line: string },
 	 *   top?: boolean, ontop?: () => void, ij?: { on: boolean, line: string, busy: boolean }, oninjuries?: () => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
-		drawing = false, oncancel = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
+		drawing = false, oncancel = () => {}, ondraw = () => {}, ondrawn = () => {}, onrename = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
 		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onrank = () => {}, onfly,
 		sm = { on: false, meta: null, off: [], line: '', busy: false }, onsummons = () => {}, onsummonstype = () => {},
 		sh = { line: '' }, top = false, ontop = () => {}, ij = { on: false, line: '', busy: false }, oninjuries = () => {} } = $props();
@@ -138,11 +141,10 @@
 					<button class="linkish" onclick={onrank}>See them ranked</button></p>
 			{/if}
 			{#if f.geo === 'custom'}
-				<p class="msg custom">{drawing ? 'Click the map to add points. Click the first point, or double-click, to finish.' : f.lngLats?.length ? 'Showing crashes inside your area.' : ''}</p>
-				<div class="draw-btns">
-					<button class="fbtn" onclick={() => onarea('custom')}>Draw again</button>
-					{#if drawing}<button class="fbtn" onclick={oncancel}>Cancel drawing</button>{/if}
-				</div>
+				<p class="msg custom">{drawing ? 'Click the map to add points. Click the first point, or double-click, to finish.'
+					: drawn.list.length ? `Showing crashes inside your ${drawn.list.length > 1 ? 'two areas, added together' : 'area'}.` : ''}</p>
+				{#if drawing}<button class="fbtn" onclick={oncancel}>Cancel drawing</button>
+				{:else}<DrawnAreas {ondraw} onchange={ondrawn} {onrename} />{/if}
 			{:else if f.geo !== 'citywide'}
 				<!-- #107: one field to type and pick (was #66's search box over a select) -->
 				<AreaCombo geo={f.geo} areas={identifiers} value={f.identifier} label={pickPrompt(f.geo)}
@@ -321,8 +323,7 @@
 	.msg a { color: var(--yellow-orange); }
 	.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 	/* every boundary button the same width, Draw again and Cancel too (Noel's review, 2026-11-19) */
-	.list.one .fbtn, .draw-btns .fbtn { width: 190px; }
-	.draw-btns { flex-direction: column; }
+	.list.one .fbtn { width: 190px; }
 	.cols .fbtn { letter-spacing: 0; padding: 0 8px; }
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 	.cols .fbtn { width: 100%; } /* every crash type and vehicle button the same width (#42) */
@@ -339,10 +340,9 @@
 	.ix-note { margin: 10px 10px 8px 0; }
 	.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; }
 	.msg.custom { margin: 12px 10px 8px 0; color: var(--yellow-orange); }
-	.draw-btns { display: flex; gap: 8px; }
 
 	/* #36 illegal parking switch, legend and types */
-	.pk-switch { display: flex; align-items: center; gap: 8px; width: 190px; text-transform: none; }
+	.pk-switch { display: flex; align-items: center; gap: 8px; width: 210px; /* the longest, "Traffic summonses (NYPD)", whole */ text-transform: none; }
 	.knob { width: 22px; height: 12px; border-radius: 6px; background: #b9b9b9; position: relative; flex: 0 0 22px; }
 	.knob::after { content: ''; position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
 	.pk-switch.active .knob { background: #2359a8; }
@@ -384,7 +384,7 @@
 	:global(.phone) .fbtn, :global(.phone) select { height: 44px; line-height: 44px; font-size: 14px; }
 	:global(.phone) .fbtn { width: 100%; }
 	:global(.phone) .list.one { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-	:global(.phone) .list.one .fbtn, :global(.phone) .draw-btns .fbtn { width: 100%; }
+	:global(.phone) .list.one .fbtn { width: 100%; }
 	:global(.phone) summary { min-height: 48px; font-size: 14px; }
 	:global(.phone) details.acc { margin-right: 0; }
 	:global(.phone) .body { padding-left: 0; }

@@ -34,6 +34,7 @@
 	}
 	function change(a, b) {
 		if (a === b) return 'No change';
+		if (!b) return 'Up from 0'; // no percentage of nothing; common in a small drawn area
 		const pct = (100 * (a - b)) / b;
 		if (!isFinite(pct) || Math.abs(pct) < 1) return '<1% change';
 		return `${pct > 0 ? '+' : '-'}${Math.round(Math.abs(pct))}% change`;
@@ -41,7 +42,7 @@
 
 	let blocks = $derived([
 		['Citywide', ctx.citywide, false],
-		...(ctx.hasCustom ? [['Custom Geography', ctx.custom, true]] : []),
+		...ctx.drawn.map((a) => [a.name, a.rows, true]), // #86: up to two drawn areas
 		...(c.primary ? [[label(c.geo, c.primary), ctx.primary, true]] : []),
 		...(c.secondary ? [[label(c.geo, c.secondary), ctx.secondary, true]] : [])
 	].map(([label, rows, dots]) => ({ label, dots, A: totals(rows, 'p1'), B: totals(rows, 'p2') })));

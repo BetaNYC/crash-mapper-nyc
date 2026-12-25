@@ -116,7 +116,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add "$LIST.csv" "${LIST}_cd.csv" "${LIST}_areas.csv" "$LIST.json" "$report"
+          git add "$LIST.csv" "${LIST}_cd.csv" "${LIST}_areas.csv" "${LIST}_all.csv" "$LIST.json" "$report"
           git commit -m "Rebuild the top 500 intersections and the top 50 per board ($day)" -m "Made by .github/workflows/rebuild-intersections.yml (#64, #83)."
           git push origin "$branch"
           window=$(jq -r '"\(.window_start) to \(.window_end), LION \(.lion_release)"' "$LIST.json")

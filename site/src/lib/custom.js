@@ -14,11 +14,19 @@ const box = (ring, x, y, k = 1) => {
 	return `${x} BETWEEN ${Math.min(...xs)} AND ${Math.max(...xs)} AND ${y} BETWEEN ${Math.min(...ys)} AND ${Math.max(...ys)}`;
 };
 
+// One table per name, rewritten for each new set of shapes. Calls wait their turn, and one that a newer
+// call has replaced does nothing, so a slow old request can never put its shapes back under a new one's numbers.
+const wanted = /** @type {Record<string, string>} */ ({}), turn = /** @type {Record<string, Promise<any>>} */ ({});
+function inTurn(table, rings, work) {
+	const shapes = (wanted[table] = JSON.stringify(rings));
+	return (turn[table] = (turn[table] ?? Promise.resolve()).catch(() => {}).then(() => (wanted[table] === shapes ? work(shapes) : undefined)));
+}
+
 let current = '';
 /** Fill custom_ids(cartodb_id, area) with the crashes inside each ring (#86: up to two; area is 0 or 1).
  * A crash inside both has two rows. */
-export async function setCustomArea(rings) {
-	const key = JSON.stringify(rings) + '@' + loadedVersion(); // redo when more years load
+export const setCustomArea = (rings) => inTurn('crashes', rings, async (shapes) => {
+	const key = shapes + '@' + loadedVersion(); // redo when more years load
 	if (key === current) return;
 	const parts = [];
 	for (const [i, ring] of rings.entries()) {
@@ -28,15 +36,15 @@ export async function setCustomArea(rings) {
 	}
 	await query(`CREATE OR REPLACE TABLE custom_ids AS ${parts.join(' UNION ALL ')}`);
 	current = key;
-}
+});
 
 /** WHERE clause for crashes inside the drawn area. */
 export const customWhere = 'AND cartodb_id IN (SELECT cartodb_id FROM custom_ids)';
 
 const currentOverlay = /** @type {Record<string, string>} */ ({});
 /** The same for a map overlay's points (#36 parking, #84 summons): their keys go in <table>_custom. */
-export async function setOverlayCustomArea(table, rings) {
-	const key = JSON.stringify(rings) + '@' + overlayLoadedVersion(table);
+export const setOverlayCustomArea = (table, rings) => inTurn(table, rings, async (shapes) => {
+	const key = shapes + '@' + overlayLoadedVersion(table);
 	if (key === currentOverlay[table]) return;
 	const ks = new Set();
 	for (const ring of rings) {
@@ -45,4 +53,4 @@ export async function setOverlayCustomArea(table, rings) {
 	}
 	await query(`CREATE OR REPLACE TABLE ${table}_custom AS SELECT unnest([${ks.size ? [...ks].join(',') : 'NULL'}]::BIGINT[]) AS k`);
 	currentOverlay[table] = key;
-}
+});

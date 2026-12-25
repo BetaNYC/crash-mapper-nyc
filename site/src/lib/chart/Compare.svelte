@@ -32,6 +32,8 @@
 		}
 		return out;
 	}
+	/** No crash type of this harm is on, so a 0 would read as "nobody". */
+	const off = (g) => !Object.values(c.filterType[g]).some(Boolean);
 	function change(a, b) {
 		if (a === b) return 'No change';
 		if (!b) return 'Up from 0'; // no percentage of nothing; common in a small drawn area
@@ -94,8 +96,8 @@
 		<div class="row">
 			{#each [['A', 'B'], ['B', 'A']] as [p, other]}
 				<div class="sums">
-					<h6>{fmtN(b[p].killed)} killed<br /><span class="pct">{p === 'A' ? change(b.A.killed, b.B.killed) : ''}</span></h6>
-					<h6>{fmtN(b[p].injured)} injured<br /><span class="pct">{p === 'A' ? change(b.A.injured, b.B.injured) : ''}</span></h6>
+					{#if off('fatality')}<h6>Deaths<br /><span class="pct">turned off</span></h6>{:else}<h6>{fmtN(b[p].killed)} killed<br /><span class="pct">{p === 'A' ? change(b.A.killed, b.B.killed) : ''}</span></h6>{/if}
+					{#if off('injury')}<h6>Injuries<br /><span class="pct">turned off</span></h6>{:else}<h6>{fmtN(b[p].injured)} injured<br /><span class="pct">{p === 'A' ? change(b.A.injured, b.B.injured) : ''}</span></h6>{/if}
 				</div>
 			{/each}
 		</div>

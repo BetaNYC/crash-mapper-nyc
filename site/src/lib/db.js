@@ -96,12 +96,17 @@ export async function query(sql) {
 	});
 }
 
-/** Load another Parquet file from the site into its own table (e.g. chart.parquet for the charts). */
-export async function registerExtra(name, path, table) {
-	const conn = await connect();
-	await registerWhole(name, path);
-	await conn.query(`CREATE TABLE IF NOT EXISTS ${table} AS SELECT * FROM '${name}'`);
-	await dbRef.dropFile(name);
+const extras = /** @type {Record<string, Promise<void>>} */ ({});
+/** Load another Parquet file from the site into its own table (e.g. chart.parquet for the charts), once.
+ * Two calls at the same time share one load: the first used to drop the file under the second, and
+ * the page stayed on "Loading". A failed load can be tried again. */
+export function registerExtra(name, path, table) {
+	return (extras[table] ??= (async () => {
+		const conn = await connect();
+		await registerWhole(name, path);
+		await conn.query(`CREATE TABLE IF NOT EXISTS ${table} AS SELECT * FROM '${name}'`);
+		await dbRef.dropFile(name);
+	})().catch((e) => { delete extras[table]; throw e; }));
 }
 
 // Map overlays, one file per month, loaded into their own table only when their switch is on, and

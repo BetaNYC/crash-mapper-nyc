@@ -60,6 +60,9 @@
 	let left = $derived(Math.max(8, Math.min(innerWidth - tw - 8, tip.x + 14)));
 	let above = $derived(tip.y - th - 14);
 	const hide = () => (tip.text = '');
+	$effect(() => { blocks; hide(); }); // new numbers: the old words would be wrong
+	/** Are any crash types of this harm switched on? If not, a 0 would read as "nobody". */
+	const counted = (dmg) => Object.values(c.filterType[dmg === 'killed' ? 'fatality' : 'injury']).some(Boolean);
 	/** Mouse: follow the pointer. Touch: stay after the finger lifts, until the next tap or a scroll. */
 	const says = (text) => ({
 		onpointerdown: (e) => { e.stopPropagation(); Object.assign(tip, { text, x: e.clientX, y: e.clientY }); },
@@ -134,6 +137,7 @@
 			<h6 class="title">{b.label}</h6>
 			{#each [['injured', 'Injuries'], ['killed', 'Deaths']] as [dmg, word]}
 				{@const max = Math.max(total(b.A, dmg), total(b.B, dmg)) || 1}
+				{#if !counted(dmg)}<div class="sums"><h6>{word}</h6><span class="off">Not counted: turned off under Filter by Crash Type</span></div>{:else}
 				<!-- one cell per period, so phones can stack Period A over Period B (#30) -->
 				<div class="row">
 					{#each ['A', 'B'] as P}
@@ -146,6 +150,7 @@
 						</div>
 					{/each}
 				</div>
+				{/if}
 			{/each}
 		{/each}
 		{#if c.filterType.injury.unknown || c.filterType.fatality.unknown}
@@ -165,6 +170,7 @@
 	.sums { display: flex; align-items: baseline; gap: 10px; text-transform: uppercase; margin-top: 6px; }
 	.sums h6 { margin: 0; font-size: 11px; font-weight: 500; }
 	.sums h5 { margin: 0; font-size: 16px; font-weight: 400; color: var(--off-white); }
+	.off { font-size: 13px; text-transform: none; }
 	.wrapper { display: flex; align-items: flex-end; gap: 30px; margin: 12px 0 26px; min-width: 0; }
 	.bar { flex: 0 0 auto; }
 	.pie { display: flex; flex-direction: column-reverse; align-items: center; width: 110px; flex: 0 1 110px; min-width: 0; }

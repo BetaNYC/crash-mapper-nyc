@@ -23,18 +23,11 @@ export const REFERENCE_NAMES = {
 	brooklyn: 'Brooklyn', queens: 'Queens', 'staten island': 'Staten Island'
 };
 
-let loading, loadingIx;
 /** Load chart.parquet once into the table `chart`. */
-export function loadChart(url) {
-	loading ??= registerExtra('chart.parquet', url, 'chart');
-	return loading;
-}
+export const loadChart = (url) => registerExtra('chart.parquet', url, 'chart');
 /** The intersections' monthly sums, one row per crash and circle, so a crash inside two
  * overlapping circles counts for both (#63). Loaded only when Intersection is chosen. */
-export function loadChartIx(url) {
-	loadingIx ??= registerExtra('chart_ix.parquet', url, 'chart_ix');
-	return loadingIx;
-}
+export const loadChartIx = (url) => registerExtra('chart_ix.parquet', url, 'chart_ix');
 
 /** vehicleFilterClause, line for line. */
 function vehicleClause(v) {

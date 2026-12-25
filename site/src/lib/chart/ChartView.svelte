@@ -204,7 +204,7 @@
 		<footer class="legend" bind:clientHeight={legendH}>
 			<div class="selections">
 				{#if c.view !== 'rank'}
-					<div class="entity"><i class="key line" style="background:{COLORS.reference}"></i><h6>{REFERENCE_NAMES[c.reference] ?? c.reference}</h6></div>
+					<div class="entity"><i class="key line" style="background:{COLORS.reference}"></i><h6>{c.view === 'trend' ? (REFERENCE_NAMES[c.reference] ?? c.reference) : 'Citywide'}</h6></div>
 				{/if}
 				{#each c.view === 'rank' ? [] : ctx.drawn as a, i}
 					<div class="entity"><i class="key {c.view === 'trend' ? `line drawn${i}` : 'square'}" style="--c:{a.color};background-color:{c.view === 'trend' ? '' : a.color}"></i><h6 title={a.name}>{a.name}</h6></div>

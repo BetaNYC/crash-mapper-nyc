@@ -223,13 +223,16 @@
 	const killed = (r) => r.persons_killed > 0 || r.cyclist_killed > 0 || r.pedestrian_killed > 0 || r.motorist_killed > 0;
 	const injured = (r) => r.persons_injured > 0 || r.cyclist_injured > 0 || r.pedestrian_injured > 0 || r.motorist_injured > 0;
 
+	let refreshSeq = 0;
 	async function refresh() {
 		if (!ready) return;
+		const mine = ++refreshSeq;
 		const t0 = performance.now();
 		const p = params();
 		await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
 		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
 		const [rows, st, fx] = await Promise.all([query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p))]);
+		if (mine !== refreshSeq) return; // a newer choice is on its way
 		stats = st[0]; factors = fx;
 		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('crashes')).setData({
 			type: 'FeatureCollection',
@@ -359,6 +362,7 @@
 		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('area'));
 		if (geo === 'custom') return drawn.list.length ? showCustom() : startDrawing(0);
 		stopDrawing();
+		drawFrom = ''; // a boundary was picked instead: the map leads again
 		if (geo !== f.geo || !identifiers.length) {
 			f.geo = geo;
 			showDraw(); // takes the drawn areas off the map; they stay in the list

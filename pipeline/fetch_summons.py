@@ -41,10 +41,15 @@ and query match fetch.json is not asked again (--force refetches). A pull is wri
 folder and swapped in whole; an interrupted pull keeps the months it finished, and a rerun with
 the same rowsUpdatedAt asks only for the rest.
 
+New year (#136): Year to Date starts over each year, and Historic gets the finished year later. A
+month of an earlier year that Year to Date no longer has, or has only a few late rows of, is kept
+from the last pull and listed in fetch.json as `kept`. build_summons.py uses it until Historic has it.
+
 Usage: uv run pipeline/fetch_summons.py [--dataset 57p3-pdcj] [--force]
 """
 import argparse
 import csv
+import datetime as dt
 import io
 import json
 import pathlib
@@ -135,7 +140,17 @@ def fetch_month(portal: soda.Portal, ds: str, month: str, want: int) -> bytes:
     return b"".join(p if p.endswith(b"\n") else p + b"\n" for p in pages)
 
 
-def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path = RAW) -> dict:
+def kept_months(old: dict, counts: dict[str, int], today: str) -> dict[str, int]:
+    """The months of earlier years to keep from the last pull: {month: summonses}. A month of the
+    newest year is never kept: there NYPD's own file is right. `today` is YYYY-MM; a later month is a
+    typo date. With no months at all (cleared for the new year), everything is kept."""
+    year = max((m for m in counts if m <= today), default="9999")[:4]
+    return {m: n for m, n in sorted({**old.get("kept", {}), **old.get("months", {})}.items())
+            if m[:4] < year and counts.get(m, 0) * 2 < n}
+
+
+def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path = RAW,
+          today: str | None = None) -> dict:
     meta = portal.meta(ds)
     if DATASETS[ds].lower() not in (meta.get("name") or "").lower():
         raise SystemExit(f"{ds} is now named {meta.get('name')!r}, expected {DATASETS[ds]!r}; check the portal")
@@ -143,13 +158,15 @@ def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path =
     folder, tmp = raw / ds, raw / f".{ds}.tmp"
     query = {"select": f"{', '.join(GROUP)}, count(*) AS n", "group": list(GROUP), "per": "month"}
     rec_p = folder / "fetch.json"
-    if not force and rec_p.exists():
-        old = json.loads(rec_p.read_text())
+    old = json.loads(rec_p.read_text()) if rec_p.exists() else {}
+    if not force and old:
         if old.get("rowsUpdatedAt") == meta.get("rowsUpdatedAt") and old.get("query") == query:
             log("skip", dataset=ds, reason="rowsUpdatedAt unchanged", summonses=old["summonses"])
             return old
     counts, no_date = month_counts(portal, ds)
     log("counts", dataset=ds, months=len(counts), summonses=sum(counts.values()), no_date=no_date)
+    if not counts and ds != YTD:  # only Year to Date can be empty, at the new year
+        raise SystemExit(f"{ds}: the portal counts no summonses; keeping the last pull")
     # Resume: months finished by an interrupted pull of the same rowsUpdatedAt are kept.
     prog_p = tmp / "progress.json"
     prog = json.loads(prog_p.read_text()) if prog_p.exists() else {}
@@ -164,10 +181,17 @@ def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path =
         prog["done"][month] = want
         prog_p.write_text(json.dumps(prog))
         log("month", dataset=ds, month=month, summonses=want)
-    prog_p.unlink()
+    prog_p.unlink(missing_ok=True)  # never written when there are no months
+    # ponytail: kept months stay in the saved pull for good (about 10 MB a year), used or not.
+    kept = kept_months(old, counts, today or dt.date.today().strftime("%Y-%m")) if ds == YTD else {}
+    for month in kept:
+        shutil.copyfile(folder / f"{month}.csv", tmp / f"{month}.csv")
+        counts.pop(month, None)
+    if kept:
+        log("kept", dataset=ds, months=list(kept), reason="Year to Date no longer has them")
     rec = {"dataset": ds, "name": meta["name"], "url": f"{soda.PORTAL}/d/{ds}",
            "rowsUpdatedAt": meta.get("rowsUpdatedAt"), "query": query, "months": counts,
-           "summonses": sum(counts.values()), "no_date": no_date}
+           "kept": kept, "summonses": sum(counts.values()), "no_date": no_date}
     (tmp / "fetch.json").write_text(json.dumps(rec, indent=1) + "\n")
     shutil.rmtree(folder, ignore_errors=True)
     tmp.rename(folder)

@@ -4,6 +4,7 @@
 and fetch_pad.py's release check. Needs DuckDB.
 Run: uv run --with duckdb python -m unittest pipeline/test_summons.py
 (site/tests/pipeline.test.mjs runs it as part of `npm test`)."""
+import datetime as dt
 import json
 import sys
 import tempfile
@@ -22,6 +23,7 @@ import fetch_pad as fp  # noqa: E402
 import fetch_summons as fs  # noqa: E402
 import build_stations as st  # noqa: E402
 import check_no_plates as cnp  # noqa: E402
+import check_summons as cs  # noqa: E402
 
 HEADER = '"latitude","longitude","veh_category","chg_law_cd","violation_code","n"\n'
 COLS = ["summons_number", "violation_date", "reg_plate_num", "reg_state_cd", "veh_category",
@@ -86,6 +88,40 @@ class FetchSummons(unittest.TestCase):
             p2 = FakePortal(months, fs.DATASETS[fs.YTD])
             fs.fetch(p2, fs.YTD, raw=Path(tmp))
             self.assertEqual(len(p2.asked), 0)  # same rowsUpdatedAt: not asked again (meta is not counted)
+
+    def test_new_year_keeps_last_year(self):
+        """#136: Year to Date starts over; last year's months stay until Historic has them."""
+        row = lambda n: [[40.67686, -73.99604, "BIKE", "NYCTRR", "406B1", n]]  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp:
+            raw, out, name = Path(tmp) / "raw", Path(tmp) / "out", fs.DATASETS[fs.YTD]
+            fs.fetch(FakePortal({"2026-11": row(50), "2026-12": row(60)}, name, rows_updated=1), fs.YTD, raw=raw, today="2027-03")
+            # The new file: January, and 2 late rows dated last December.
+            fs.fetch(FakePortal({"2026-12": row(2), "2027-01": row(9)}, name, rows_updated=2), fs.YTD, raw=raw, today="2027-03")
+            # The next one, still before Historic: they are kept again, and a corrected January is NYPD's.
+            rec = fs.fetch(FakePortal({"2027-01": row(3), "2027-02": row(8)}, name, rows_updated=3), fs.YTD, raw=raw, today="2027-03")
+            self.assertEqual((rec["months"], rec["kept"]), ({"2027-01": 3, "2027-02": 8}, {"2026-11": 50, "2026-12": 60}))
+            meta = bs.build(duckdb.connect(), raw=raw, out=out)
+            self.assertEqual([(m["month"], m["summonses"]) for m in meta["months"]],
+                             [("2026-11", 50), ("2026-12", 60), ("2027-01", 3), ("2027-02", 8)])
+            self.assertEqual(meta["kept_months"], ["2026-11", "2026-12"])
+            # Historic gets the year: its months win.
+            write_raw(raw, bs.HIST, {"2026-11": row(51), "2026-12": row(61)}, fs.DATASETS[fs.HIST])
+            meta = bs.build(duckdb.connect(), raw=raw, out=out)
+            self.assertEqual([m["summonses"] for m in meta["months"]], [51, 61, 3, 8])
+            self.assertEqual(meta["kept_months"], [])
+
+    def test_kept_months_typo_dates_and_empty_file(self):
+        old = {"months": {"2026-12": 60, "2027-01": 100}, "kept": {}}
+        self.assertEqual(fs.kept_months(old, {"2027-01": 30, "2062-01": 1}, "2027-02"), {"2026-12": 60})  # 2062 is a typo
+        name = fs.DATASETS[fs.YTD]
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp)
+            fs.fetch(FakePortal({"2026-12": [[40.67686, -73.99604, "BIKE", "NYCTRR", "406B1", 60]]}, name, rows_updated=1), fs.YTD, raw=raw, today="2027-03")
+            rec = fs.fetch(FakePortal({}, name, rows_updated=2), fs.YTD, raw=raw, today="2027-03")  # cleared, nothing new yet
+            self.assertEqual((rec["months"], rec["kept"]), ({}, {"2026-12": 60}))
+            self.assertTrue((raw / fs.YTD / "2026-12.csv").exists())
+            with self.assertRaises(SystemExit):  # Historic is never empty
+                fs.fetch(FakePortal({}, fs.DATASETS[fs.HIST]), fs.HIST, raw=raw)
 
     def test_short_month_stops(self):
         months = {"2026-01": [[40.7, -73.9, "BIKE", "NYC", "406B1", 2]]}
@@ -304,6 +340,50 @@ class CodesTest(unittest.TestCase):
         self.assertEqual(laws, {"NYC": {"50": "Stop sign NYC", "60": None}, "TBT": {"80": "Toll-TBTA"},
                                 "TBTA": {"80": "Toll-TBTA"}, "VTL": {"1151A": "No yield", "60": None, "70": None, "9G": None}})
         self.assertEqual([c.split(":")[0] for c in check], ["1151A", "60", "70"])
+
+    def test_only_year_to_date_may_be_empty(self):
+        class Empty:
+            def get(self, path, params=None):
+                return b"[]"
+        self.assertEqual(bc.rows(Empty(), f"/resource/{fs.YTD}.json", "violation_code"), [])
+        for path in (f"/resource/{fs.HIST}.json", bc.DMV):
+            with self.assertRaises(SystemExit):
+                bc.rows(Empty(), path, "violation_code")
+
+    def test_merge_and_changes(self):
+        """#136: words stay when DMV's four years no longer list a code; DMV's new words win."""
+        old = {"NYC": {"50": "Stop sign", "51": "Gone from NYPD"}, "VTL": {"1": "One", "2": None, "3": "Three"}}
+        new = {"NYC": {"50": None}, "VTL": {"1": "First", "2": "Two", "3": None, "4": None}}
+        laws = bc.merge(old, new, {"1", "2", "3"})  # DMV lists 3 twice, so it has no words now; 50 not at all
+        self.assertEqual(laws, {"NYC": {"50": "Stop sign", "51": "Gone from NYPD"},
+                                "VTL": {"1": "First", "2": "Two", "3": None, "4": None}})
+        self.assertEqual(bc.changes(old, laws), ["VTL 1: First (was: One)", "VTL 2: Two (was: no words)",
+                                                 "VTL 3: no words (was: Three)", "VTL 4: no words (new code)"])
+        self.assertEqual(bc.changes(laws, laws), [])
+        self.assertEqual(old["VTL"]["1"], "One")  # the old list is not changed in place
+        self.assertEqual(bc.merge({}, {"AC": {"9": "Nine"}, "VTL": {"1": None}}, {"9", "1"}),
+                         {"AC": {"9": "Nine"}, "VTL": {"1": None}})  # a law, or a whole file, never seen before
+        self.assertEqual(bc.join([("VTL", "9")], [("9", "  ")])[0], {"VTL": {"9": None}})  # blank is no words
+
+
+class CheckMonths(unittest.TestCase):
+    """check_summons.py (#136): which months the site is missing."""
+
+    def test_problems(self):
+        day = lambda y, m, d: dt.datetime(y, m, d, tzinfo=dt.UTC)  # noqa: E731
+        counts = {fs.YTD: {"2027-01": 50000, "2027-02": 48000, "2062-01": 1}, fs.HIST: {"2026-12": 40000}}
+        updated = {fs.YTD: day(2027, 4, 1), fs.HIST: day(2027, 4, 1)}
+        full = {"2026-12": 39990, "2027-01": 49950, "2027-02": 47900}
+        now = day(2027, 5, 3)
+        self.assertEqual(cs.problems(counts, updated, full, now), [])
+        self.assertEqual(cs.problems(counts, updated, {**full, "2062-01": 1}, now), [])  # a typo month on the site is no hole
+        self.assertEqual(cs.problems(counts, updated, {"2026-12": 39990, "2027-01": 200}, now),
+                         ["2027-01: NYPD has 50,000 summonses, the site has 200", "2027-02: NYPD has 48,000 summonses, the site has 0"])
+        self.assertEqual(cs.problems(counts, updated, {"2026-12": 39990}, day(2027, 4, 3)), [])  # two days old: give it time
+        # Last year lost from both of NYPD's files and from the site: the hole is still seen.
+        self.assertEqual(cs.problems({**counts, fs.HIST: {}}, updated, {"2026-10": 9, "2027-01": 49950, "2027-02": 47900}, now),
+                         ["2026-11: the site skips this month", "2026-12: the site skips this month"])
+
 
 if __name__ == "__main__":
     unittest.main()

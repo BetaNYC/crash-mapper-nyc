@@ -147,12 +147,24 @@ jobs:
       # it asks only for two small metadata files. A full pull is about 105 months, about an
       # hour. If NYC Open Data is down the site still ships with the saved months.
       - name: Restore saved summons pulls
+        id: summons_saved
         if: steps.path.outputs.full == 'true'
         uses: actions/cache/restore@v4
         with:
           path: data/raw/summons
           key: summons-raw-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: summons-raw-
+
+      # Nothing saved? Start from the monthly copy (check-summons.yml, #136), or last year's months
+      # could be lost: after the new year NYPD's files may not have them.
+      - name: No saved pulls, use the monthly copy
+        if: steps.path.outputs.full == 'true' && steps.summons_saved.outputs.cache-matched-key == ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download history -p summons-pulls.tgz -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP/summons-pulls.tgz"
 
       - name: Download traffic summons counts (NYC Open Data)
         id: summons_fetch

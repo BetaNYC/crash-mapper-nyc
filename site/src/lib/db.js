@@ -1,32 +1,26 @@
 // DuckDB in the browser, reading the crashes Parquet file. This replaces the CARTO SQL API.
-// Setup follows the duckdb-wasm README's Vite recipe (manual bundles via ?url imports).
-import * as duckdb from '@duckdb/duckdb-wasm';
-import mvpWasm from '@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url';
-import mvpWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url';
-import ehWasm from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url';
-import ehWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url';
+// Setup follows the duckdb-wasm README's Vite recipe (manual bundles via ?url imports), loaded
+// lazily via db-core.js so views that do not need SQL/Parquet never download DuckDB-WASM or Arrow.
 
-/** @type {Promise<import('@duckdb/duckdb-wasm').AsyncDuckDBConnection> | null} */
+/** @type {Promise<any> | null} */
 let ready = null;
-/** @type {import('@duckdb/duckdb-wasm').AsyncDuckDB} */
+/** @type {any} */
 let dbRef;
+let savedDataDir = '/data/';
 
-/** @param {string} dataDir the site's data folder (asset('/data/')), for addresses.parquet */
-export function connect(dataDir = '/data/') {
+/** Remember the data folder before DuckDB is needed (no WASM download). */
+export function setDataDir(dataDir) {
+	savedDataDir = dataDir;
+}
+
+/** @param {string} [dataDir] the site's data folder (asset('/data/')), for addresses.parquet */
+export function connect(dataDir = savedDataDir) {
 	if (ready) return ready;
 	ready = (async () => {
-		const bundle = await duckdb.selectBundle({
-			mvp: { mainModule: mvpWasm, mainWorker: mvpWorker },
-			eh: { mainModule: ehWasm, mainWorker: ehWorker }
-		});
-		const worker = new Worker(/** @type {string} */ (bundle.mainWorker));
-		const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-		await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-		// Address file: queried in place with HTTP range requests, never loaded whole (40 MB).
-		const addr = new URL(`${dataDir}addresses.parquet`, location.href).href;
-		await db.registerFileURL('addresses.parquet', addr, duckdb.DuckDBDataProtocol.HTTP, false);
+		const { createEngine } = await import('./db-core.js');
+		const { db, conn } = await createEngine(dataDir);
 		dbRef = db;
-		return db.connect();
+		return conn;
 	})();
 	return ready;
 }
@@ -38,10 +32,14 @@ export function connect(dataDir = '/data/') {
  * the chart pages' custom area (all years at once). fetch() undoes the gzip, so the bytes are right.
  * Used for files that are loaded into a table whole anyway.
  */
-async function registerWhole(name, path) {
+async function fetchBytes(path) {
 	const res = await fetch(new URL(path, location.href).href);
 	if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-	await dbRef.registerFileBuffer(name, new Uint8Array(await res.arrayBuffer()));
+	return new Uint8Array(await res.arrayBuffer());
+}
+
+async function registerWhole(name, path) {
+	await dbRef.registerFileBuffer(name, await fetchBytes(path));
 }
 
 // The crashes come one file per year (data/crashes/2012.parquet ...), about 4-10 MB each. Each
@@ -56,13 +54,13 @@ export function loadYears(dataDir, years) {
 	chain = chain.then(async () => {
 		const todo = years.filter((y) => !loaded.has(y));
 		if (!todo.length) return;
-		const conn = await connect(dataDir);
-		const names = [];
-		await Promise.all(todo.map(async (y) => {
-			const name = `crashes-${y}.parquet`;
-			await registerWhole(name, `${dataDir}crashes/${y}.parquet`);
-			names.push(`'${name}'`);
-		}));
+		// Fetch parquet bytes in parallel with DuckDB-WASM startup to avoid a sequential waterfall.
+		const [conn, buffers] = await Promise.all([
+			connect(dataDir),
+			Promise.all(todo.map((y) => fetchBytes(`${dataDir}crashes/${y}.parquet`)))
+		]);
+		const names = todo.map((y) => `'crashes-${y}.parquet'`);
+		await Promise.all(todo.map((y, i) => dbRef.registerFileBuffer(`crashes-${y}.parquet`, buffers[i])));
 		const src = `SELECT * FROM read_parquet([${names.join(',')}])`;
 		await conn.query(loaded.size ? `INSERT INTO crashes_all_prod_v2 ${src}` : `CREATE TABLE crashes_all_prod_v2 AS ${src}`);
 		for (const n of names) await dbRef.dropFile(n.slice(1, -1)); // the table holds the rows now
@@ -102,8 +100,8 @@ const extras = /** @type {Record<string, Promise<void>>} */ ({});
  * the page stayed on "Loading". A failed load can be tried again. */
 export function registerExtra(name, path, table) {
 	return (extras[table] ??= (async () => {
-		const conn = await connect();
-		await registerWhole(name, path);
+		const [conn, bytes] = await Promise.all([connect(), fetchBytes(path)]);
+		await dbRef.registerFileBuffer(name, bytes);
 		await conn.query(`CREATE TABLE IF NOT EXISTS ${table} AS SELECT * FROM '${name}'`);
 		await dbRef.dropFile(name);
 	})().catch((e) => { delete extras[table]; throw e; }));
@@ -122,9 +120,12 @@ export function loadOverlay(dataDir, table, folder, months) {
 		const done = (overlayLoaded[table] ??= new Set());
 		const todo = months.filter((m) => !done.has(m));
 		if (!todo.length) return;
-		const conn = await connect(dataDir);
 		const names = todo.map((m) => `${table}-${m}.parquet`);
-		await Promise.all(todo.map((m, i) => registerWhole(names[i], `${dataDir}${folder}/${m}.parquet`)));
+		const [conn, buffers] = await Promise.all([
+			connect(dataDir),
+			Promise.all(todo.map((m) => fetchBytes(`${dataDir}${folder}/${m}.parquet`)))
+		]);
+		await Promise.all(names.map((n, i) => dbRef.registerFileBuffer(n, buffers[i])));
 		const src = `SELECT * FROM read_parquet([${names.map((n) => `'${n}'`).join(',')}])`;
 		await conn.query(done.size ? `INSERT INTO ${table} ${src}` : `CREATE TABLE ${table} AS ${src}`);
 		for (const n of names) await dbRef.dropFile(n);

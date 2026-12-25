@@ -110,6 +110,68 @@ def write_ix_areas(con: duckdb.DuckDBPyConnection, ix: dict) -> None:
     print(f"wrote {SITE}/ix_<type>.json for {', '.join(by)}")
 
 
+def write_fast_months(con: duckdb.DuckDBPyConnection, src_sql: str, n_months: int = 3) -> list[str]:
+    """Write compact dictionary-encoded JSON files for the latest `n_months` months (data/months/YYYY-MM.json),
+    so the default single-month map view — and every filter on that month — runs in pure JS (fastmap.js)
+    without downloading DuckDB-WASM (~7.8 MB) or a full-year Parquet file (~3.7 MB)."""
+    months = [r[0] for r in con.execute(f"""
+        SELECT DISTINCT year || '-' || LPAD(CAST(month AS VARCHAR), 2, '0') AS ym
+        FROM ({src_sql}) ORDER BY ym DESC LIMIT {n_months}
+    """).fetchall()]
+    months.sort()
+    mdir = SITE / "months"
+    mdir.mkdir(parents=True, exist_ok=True)
+    for ym in months:
+        y, m = int(ym[:4]), int(ym[5:7])
+        rows = con.execute(f"""
+            SELECT latitude, longitude, on_street_name, cross_street_name,
+              number_of_persons_injured, number_of_persons_killed,
+              number_of_pedestrian_injured, number_of_pedestrian_killed,
+              number_of_cyclist_injured, number_of_cyclist_killed,
+              number_of_motorist_injured, number_of_motorist_killed,
+              contributing_factor,
+              borough, CAST(community_board AS INTEGER), city_council, neighborhood,
+              CAST(nypd_precinct AS INTEGER), assembly, senate, intersections,
+              (hasvehicle_car::INT | (hasvehicle_truck::INT<<1) | (hasvehicle_motorcycle::INT<<2) |
+               (hasvehicle_bicycle::INT<<3) | (hasvehicle_suv::INT<<4) | (hasvehicle_busvan::INT<<5) |
+               (hasvehicle_scooter::INT<<6) | (hasvehicle_other::INT<<7)) AS vmask,
+              has_geom
+            FROM ({src_sql}) WHERE year = {y} AND month = {m}
+        """).fetchall()
+        streets: dict[str, int] = {}
+        factors: dict[str, int] = {}
+        boros: dict[str, int] = {}
+        ntas: dict[str, int] = {}
+        ixs: dict[str, int] = {}
+        s_idx = lambda s: -1 if not s else streets.setdefault(s, len(streets))
+        f_idx = lambda s: factors.setdefault(s, len(factors))
+        b_idx = lambda s: -1 if not s else boros.setdefault(s, len(boros))
+        n_idx = lambda s: -1 if not s else ntas.setdefault(s, len(ntas))
+        i_idx = lambda s: ixs.setdefault(s, len(ixs))
+        compact = []
+        for r in rows:
+            lat, lon, on_s, cr_s, pi, pk, pedi, pedk, cyci, cyck, moti, motk, cf, boro, cb, cc, nta, pct, asm, sen, ix_list, vmask, hg = r
+            compact.append([
+                lat, lon, s_idx(on_s), s_idx(cr_s),
+                pi, pk, pedi, pedk, cyci, cyck, moti, motk,
+                [f_idx(x) for x in (cf or [])],
+                b_idx(boro), cb, cc, n_idx(nta), pct, asm, sen,
+                [i_idx(x) for x in ix_list] if ix_list else None,
+                vmask, 1 if hg else 0,
+            ])
+        (mdir / f"{ym}.json").write_text(json.dumps({
+            "month": ym,
+            "streets": list(streets.keys()),
+            "factors": list(factors.keys()),
+            "boros": list(boros.keys()),
+            "ntas": list(ntas.keys()),
+            "ixs": list(ixs.keys()),
+            "rows": compact,
+        }, separators=(",", ":")))
+    print(f"wrote {mdir}/<YYYY-MM>.json for {', '.join(months)}")
+    return months
+
+
 def write_ix_all(con: duckdb.DuckDBPyConnection, ix: dict) -> None:
     """Every place with a counted crash, worst first (#124): ix_all.json, read by the Rank page only
     when somebody has drawn an area. The site picks the ones whose corner is inside the shape."""
@@ -360,6 +422,11 @@ def main() -> None:
     sizes = {y: (web / f"{y}.parquet").stat().st_size / 1e6 for y in years}
     print(f"wrote {web}/<year>.parquet, {len(years)} files, {sum(sizes.values()):.1f} MB "
           f"(largest {max(sizes.values()):.1f} MB)")
+    fast_months = write_fast_months(
+        con,
+        f"SELECT {', '.join(web_cols)}, ix.intersection, ix.intersections FROM crashes_all_prod_v2 "
+        f"LEFT JOIN crash_ix ix USING (cartodb_id) WHERE year >= {max(years) - 1}",
+    )
 
     # ---- what the chart views need (Trend, Vehicle, Compare, Rank; nyc-crash-mapper-chart-view
     # common/sqlQueries.js): monthly sums per area, with the vehicle flags kept so the vehicle
@@ -441,6 +508,7 @@ def main() -> None:
         "source_url": "https://data.cityofnewyork.us/d/h9gi-nx95",
         "min_date": str(stats[1]), "max_date": str(stats[2]), "rows": stats[0],
         "min_month": str(stats[1])[:7], "max_month": str(stats[2])[:7], "years": years,
+        "fast_months": fast_months,
     }
     # The 500 intersections' own metadata, for the words about the list on the site (#65).
     ix = json.loads((REF / "boundaries_wkb" / "nyc_highcrash_intersections.json").read_text())
@@ -481,4 +549,18 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if "--fast-months-only" in sys.argv:
+        # Build data/months/*.json from existing site/static/data/crashes/*.parquet (for local dev/benchmarks).
+        con = duckdb.connect()
+        pq = sorted((SITE / "crashes").glob("*.parquet"))
+        if not pq:
+            sys.exit(f"no parquet files in {SITE / 'crashes'}")
+        src = f"SELECT * FROM read_parquet({[str(p) for p in pq[-2:]]})"
+        fm = write_fast_months(con, src)
+        mp = SITE / "meta.json"
+        if mp.exists():
+            m = json.loads(mp.read_text())
+            m["fast_months"] = fm
+            mp.write_text(json.dumps(m, indent=2))
+    else:
+        main()

@@ -5,7 +5,8 @@
 	// MapLibre 6 runs its worker as a separate module; same fix as SLAM-v2's map page.
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import { asset } from '$app/paths';
-	import { connect, query, loadYears, yearsBetween, loadOverlay } from '#lib/db.js';
+	import { setDataDir, query, loadYears, yearsBetween, loadOverlay } from '#lib/db.js';
+	import { loadFastMonth, queryFastMonth } from '#lib/fastmap.js';
 	import * as P from '#lib/parking.js';
 	import * as SM from '#lib/summons.js';
 	import * as IJ from '#lib/injuries.js'; // injury disks demo (2026-12-06)
@@ -18,21 +19,38 @@
 	import StatsBar from '#lib/StatsBar.svelte';
 	import NavExtras from '#lib/NavExtras.svelte';
 	import { areaLabel } from '#lib/areas.js';
-	import Modal from '#lib/Modal.svelte';
 	import Sheet from '#lib/Sheet.svelte';
-	import ChartView from '#lib/chart/ChartView.svelte';
-	import Trend from '#lib/chart/Trend.svelte';
-	import Rank from '#lib/chart/Rank.svelte';
 	import { ix } from '#lib/ixstate.svelte.js';
 	import { boardId, boardPoints, boardRows, loadBoardIx, ringCard, ringPopup } from '#lib/boardix.js';
-	import Compare from '#lib/chart/Compare.svelte';
-	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
 	import { setCustomArea, setOverlayCustomArea } from '#lib/custom.js';
 	import { drawn } from '#lib/drawn.svelte.js';
 	import { areaName, readDrawn, writeDrawn } from '#lib/drawn.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
+
+	// Code-split heavy views (d3 + 4 chart pages) and Modal so the initial map load stays small.
+	let ChartUI = $state(/** @type {any} */ (null));
+	let chartUILoad = /** @type {Promise<any> | null} */ (null);
+	function ensureChartUI() {
+		if (ChartUI) return Promise.resolve(ChartUI);
+		return (chartUILoad ??= Promise.all([
+			import('#lib/chart/ChartView.svelte'),
+			import('#lib/chart/Trend.svelte'),
+			import('#lib/chart/Rank.svelte'),
+			import('#lib/chart/Compare.svelte'),
+			import('#lib/chart/Vehicle.svelte')
+		]).then(([ChartView, Trend, Rank, Compare, Vehicle]) => {
+			ChartUI = { ChartView: ChartView.default, Trend: Trend.default, Rank: Rank.default, Compare: Compare.default, Vehicle: Vehicle.default };
+			return ChartUI;
+		}));
+	}
+	let ModalCmp = $state(/** @type {any} */ (null));
+	let modalLoad = /** @type {Promise<any> | null} */ (null);
+	function ensureModal() {
+		if (ModalCmp) return Promise.resolve(ModalCmp);
+		return (modalLoad ??= import('#lib/Modal.svelte').then((m) => (ModalCmp = m.default)));
+	}
 
 	// Same colors and size steps as nyc-crash-mapper/src/constants/cartocss.js
 	const FATALITY = '#e31a1c'; // #110: bright red (was the original's #f03b20, too close to the injury orange)
@@ -94,7 +112,7 @@
 	const LOGO = asset('/img/chekpeds-logo.png');
 	const DATA = asset('/data/');
 	let modal = $state(''); // about, help, disclaimer, copyright, share-url, share-fb, share-tw
-	const openModal = (t) => { modal = t; menuOpen = false; };
+	const openModal = (t) => { ensureModal(); modal = t; menuOpen = false; };
 	// [About this list] under Intersection (#65): Help, scrolled to the entry on the 500.
 	const helpIx = () => { openModal('help'); setTimeout(() => document.getElementById('help-intersections')?.scrollIntoView(), 50); };
 
@@ -223,17 +241,33 @@
 	const killed = (r) => r.persons_killed > 0 || r.cyclist_killed > 0 || r.pedestrian_killed > 0 || r.motorist_killed > 0;
 	const injured = (r) => r.persons_injured > 0 || r.cyclist_injured > 0 || r.pedestrian_injured > 0 || r.motorist_injured > 0;
 
+	let fastMonths = /** @type {string[]} */ ([]);
 	let refreshSeq = 0;
 	async function refresh() {
-		if (!ready) return;
+		if (!ready || !mapReady) return;
 		const mine = ++refreshSeq;
 		const t0 = performance.now();
 		const p = params();
-		await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
-		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
-		const [rows, st, fx] = await Promise.all([query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p))]);
-		if (mine !== refreshSeq) return; // a newer choice is on its way
-		stats = st[0]; factors = fx;
+		let rows, st0, fx;
+		// Fast path: single recent month served as compact JSON (~150 KB gz) — zero DuckDB-WASM.
+		if (p.startDate && p.startDate === p.endDate && fastMonths.includes(p.startDate)) {
+			try {
+				const md = await loadFastMonth(DATA, p.startDate);
+				if (mine !== refreshSeq) return;
+				const res = queryFastMonth(md, p);
+				rows = res.rows; st0 = res.stats; fx = res.factors;
+			} catch {
+				// Fall back to DuckDB-WASM if the monthly file is unavailable.
+			}
+		}
+		if (!rows) {
+			await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
+			if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
+			const [r, st, fList] = await Promise.all([query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p))]);
+			if (mine !== refreshSeq) return; // a newer choice is on its way
+			rows = r; st0 = st[0]; fx = fList;
+		}
+		stats = st0; factors = fx;
 		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('crashes')).setData({
 			type: 'FeatureCollection',
 			features: rows.map((r) => ({
@@ -582,20 +616,157 @@
 			c.filterType.noInjuryFatality = f.filterType.noInjuryFatality;
 			c.filterVehicle = { ...$state.snapshot(f.filterVehicle) };
 		}
-		if (CHART_VIEWS.includes(v)) c.view = v;
+		if (CHART_VIEWS.includes(v)) {
+			c.view = v;
+			ensureChartUI();
+		}
 		view = v;
 		drawFrom = '';
 		if (drawing) stopDrawing();
-		// the drawn areas may have changed on the chart pages
-		if (v === 'map' && f.geo === 'custom') { if (drawn.list.length) drawnChanged(); else setArea('citywide'); }
-		// a layer switched on just before leaving the map could not draw while away
-		if (v === 'map') for (const o of OVERLAYS) o.refresh();
-		writeHash();
+		if (v === 'map') {
+			ensureMap().then(() => {
+				// the drawn areas may have changed on the chart pages
+				if (f.geo === 'custom') { if (drawn.list.length) drawnChanged(); else setArea('citywide'); }
+				else if (!stats) refresh();
+				// a layer switched on just before leaving the map could not draw while away
+				for (const o of OVERLAYS) o.refresh();
+				writeHash();
+			});
+		} else {
+			writeHash();
+		}
 		menuOpen = false;
 		crash = null;
 	}
 
-	onMount(() => {
+	let mapInit = /** @type {Promise<void> | null} */ (null);
+	let initialHash = /** @type {any} */ (null);
+
+	function ensureMap() {
+		if (mapInit) return mapInit;
+		mapInit = new Promise((resolve) => {
+			map = new maplibregl.Map({
+				container: mapEl,
+				// Light gray basemap, the open stand-in for CARTO light_all. Self-hosted Protomaps later.
+				style: 'https://tiles.openfreemap.org/styles/positron',
+				center: initialHash?.center ?? [-73.96, 40.71],
+				zoom: initialHash?.zoom ?? (phone ? 10 : 10.5),
+				pitch: initialHash?.pitch ?? 0,
+				bearing: initialHash?.bearing ?? 0,
+				attributionControl: { compact: true }
+			});
+			// Desktop uses the original's own zoom buttons (markup below); phones get MapLibre's.
+			if (phone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+			map.on('load', async () => {
+				map.addSource('area', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+				map.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#000', 'fill-opacity': 0.02 } });
+				map.addSource('crashes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+				map.addLayer({
+					id: 'crashes', type: 'circle', source: 'crashes',
+					layout: { 'circle-sort-key': ['get', 'rank'] },
+					paint: {
+						'circle-color': ['get', 'color'],
+						'circle-opacity': 0.9,
+						// cartocss marker-width (diameter) halved: >8 24, <=1 8, <=2 12, <=3 16, <=5 20, else 8
+						'circle-radius': ['case', ['>', ['get', 'total_crashes'], 8], 12, ['<=', ['get', 'total_crashes'], 1], 4,
+							['<=', ['get', 'total_crashes'], 2], 6, ['<=', ['get', 'total_crashes'], 3], 8, ['<=', ['get', 'total_crashes'], 5], 10, 4],
+						'circle-stroke-color': '#FFFAD5',
+						'circle-stroke-width': 0.7
+					}
+				});
+				// Map overlays (#36 parking, #84 summons): drawn under the crash dots, so crashes stay on top
+				// and clickable. Stacked chips are SLAM's: one layer per level, each nudged up a fixed number
+				// of screen pixels, so a stack keeps its height at every zoom.
+				const font = ['Noto Sans Bold']; // a font the OpenFreeMap style serves
+				// The injury disks (demo) stand at the crash point itself, so they draw ABOVE the crash dots,
+				// or the dots would hide them; the other overlays stay under.
+				for (const o of OVERLAYS) o.addLayers(o.cfg.key === 'ij' ? undefined : 'crashes', font);
+				// NYPD station houses (#99): above the chips and the crash dots, so a shield is never hidden.
+				map.addImage(ST.IMAGE, await shieldImage(), { pixelRatio: 2 });
+				map.addSource('sh', { type: 'geojson', data: /** @type {any} */ (EMPTY) });
+				map.addLayer({ id: 'sh-shields', type: 'symbol', source: 'sh', layout: { visibility: 'none', 'icon-image': ST.IMAGE,
+					'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': 'bottom' } });
+				map.on('mouseenter', 'sh-shields', () => (map.getCanvas().style.cursor = 'pointer'));
+				map.on('mouseleave', 'sh-shields', () => (map.getCanvas().style.cursor = ''));
+				// Boundary lines draw ABOVE the dots, so areas stay readable where crashes are dense.
+				map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#333', 'line-width': 1.2, 'line-opacity': 0.8 } });
+				map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
+				// #83: the picked board's top 50, ringed and numbered by rank.
+				map.addSource('boardix', { type: 'geojson', data: /** @type {any} */ (EMPTY) });
+				map.addLayer({ id: 'boardix-ring', type: 'circle', source: 'boardix',
+					paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 11], 'circle-color': '#fff', 'circle-opacity': 0.85,
+						'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
+				map.addLayer({ id: 'boardix-label', type: 'symbol', source: 'boardix',
+					layout: { 'text-field': ['to-string', ['get', 'rank']], 'text-font': font, 'text-size': 10, 'text-allow-overlap': true,
+						'symbol-sort-key': ['get', 'rank'] },
+					paint: { 'text-color': '#105b63' } });
+				// Taps get a bigger target on phones: look 12px around the finger.
+				map.on('click', (e) => {
+					if (drawing) {
+						const first = draft[0] && map.project(/** @type {[number, number]} */ (draft[0]));
+						if (first && draft.length > 2 && Math.hypot(first.x - e.point.x, first.y - e.point.y) < 12) return finishDrawing();
+						draft = [...draft, [e.lngLat.lng, e.lngLat.lat]];
+						showDraw();
+						return;
+					}
+					// Picking an area comes first (#27): with a boundary type chosen, a click on any area other
+					// than the one already picked picks it, even over a crash dot. Inside the picked area,
+					// a dot opens its crashes and an empty spot unpicks the area, as before.
+					// #106: a numbered ring is the picked board's own, so a click on one never picks another
+					// area (a corner on a board line sits in both boards) and never unpicks this one. A station
+					// shield or an overlay pile at the same spot still wins: the ring opens only when neither does.
+					const ring = ringAt(e);
+					const area = map.getLayer('area-fill') ? map.queryRenderedFeatures(e.point, { layers: ['area-fill'] })[0] : null;
+					const id = area ? String(area.properties.identifier) : '';
+					if (area && id !== f.identifier && !ring) {
+						crash = null;
+						setArea(f.geo, id);
+						return;
+					}
+					if (stationClick(e)) return;
+					// the nearest pile under the tap, of any layer (side-by-side piles are 9 px apart)
+					const pile = () => OVERLAYS.map((o) => ({ o, d: o.distance(e) })).filter((x) => x.d < Infinity).sort((a, b) => a.d - b.d)[0];
+					if (ring) {
+						const near = pile();
+						if (!(near && near.o.click(e))) ringClick(e, ring);
+						return;
+					}
+					const groups = groupsAt(e.point, phone ? 12 : 3);
+					if (groups) {
+						// an open overlay or ring card draws over the crash card, so it closes (#106)
+						if (phone) { crash = groups; ovCard = null; }
+						else new maplibregl.Popup({ maxWidth: '190px', className: 'crash-pop' })
+							.setLngLat([groups[0].longitude, groups[0].latitude]).setHTML(crashHTML(groups)).addTo(map);
+						return;
+					}
+					const near = pile();
+					if (near && near.o.click(e)) return;
+					crash = null; ovCard = null; // an empty spot closes any open card
+					if (area) setArea(f.geo, '');
+				});
+				map.on('dblclick', (e) => { if (drawing) { e.preventDefault(); finishDrawing(); } });
+				map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+				map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#105b63', 'fill-opacity': 0.08 } });
+				map.addLayer({ id: 'draw-line', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#105b63', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+				map.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['all', ['==', '$type', 'Point'], ['!has', 'name']], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
+				map.addLayer({ id: 'draw-label', type: 'symbol', source: 'draw', filter: ['has', 'name'],
+					layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 13, 'text-allow-overlap': true },
+					paint: { 'text-color': '#105b63', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+				for (const l of ['crashes', 'area-fill', 'boardix-ring']) {
+					map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
+					map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
+				}
+				mapReady = true;
+				map.on('moveend', writeHash);
+				map.on('pitch', () => (tilted = map.getPitch() > P.TILT_OFF));
+				tilted = map.getPitch() > P.TILT_OFF; // a link that opens tilted
+				resolve();
+			});
+		});
+		return mapInit;
+	}
+
+	onMount(async () => {
 		// A phone turned sideways is wide but short: the desktop bars overlapped there (QA, 2026-12-06),
 		// so a screen under PN.SHORT_PX tall gets the phone layout too.
 		const mq = matchMedia(`(max-width: 767px), (max-height: ${PN.SHORT_PX - 1}px)`);
@@ -609,146 +780,45 @@
 		// opens what it names. writeHash() uses replaceState, which does not fire this event.
 		addEventListener('hashchange', () => location.reload());
 
-		map = new maplibregl.Map({
-			container: mapEl,
-			// Light gray basemap, the open stand-in for CARTO light_all. Self-hosted Protomaps later.
-			style: 'https://tiles.openfreemap.org/styles/positron',
-			center: [-73.96, 40.71],
-			zoom: phone ? 10 : 10.5,
-			attributionControl: { compact: true }
-		});
-		// Desktop uses the original's own zoom buttons (markup below); phones get MapLibre's.
-		if (phone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-		map.on('load', async () => {
-			map.addSource('area', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-			map.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#000', 'fill-opacity': 0.02 } });
-			map.addSource('crashes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-			map.addLayer({
-				id: 'crashes', type: 'circle', source: 'crashes',
-				layout: { 'circle-sort-key': ['get', 'rank'] },
-				paint: {
-					'circle-color': ['get', 'color'],
-					'circle-opacity': 0.9,
-					// cartocss marker-width (diameter) halved: >8 24, <=1 8, <=2 12, <=3 16, <=5 20, else 8
-					'circle-radius': ['case', ['>', ['get', 'total_crashes'], 8], 12, ['<=', ['get', 'total_crashes'], 1], 4,
-						['<=', ['get', 'total_crashes'], 2], 6, ['<=', ['get', 'total_crashes'], 3], 8, ['<=', ['get', 'total_crashes'], 5], 10, 4],
-					'circle-stroke-color': '#FFFAD5',
-					'circle-stroke-width': 0.7
-				}
-			});
-			// Map overlays (#36 parking, #84 summons): drawn under the crash dots, so crashes stay on top
-			// and clickable. Stacked chips are SLAM's: one layer per level, each nudged up a fixed number
-			// of screen pixels, so a stack keeps its height at every zoom.
-			const font = ['Noto Sans Bold']; // a font the OpenFreeMap style serves
-			// The injury disks (demo) stand at the crash point itself, so they draw ABOVE the crash dots,
-			// or the dots would hide them; the other overlays stay under.
-			for (const o of OVERLAYS) o.addLayers(o.cfg.key === 'ij' ? undefined : 'crashes', font);
-			// NYPD station houses (#99): above the chips and the crash dots, so a shield is never hidden.
-			map.addImage(ST.IMAGE, await shieldImage(), { pixelRatio: 2 });
-			map.addSource('sh', { type: 'geojson', data: /** @type {any} */ (EMPTY) });
-			map.addLayer({ id: 'sh-shields', type: 'symbol', source: 'sh', layout: { visibility: 'none', 'icon-image': ST.IMAGE,
-				'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': 'bottom' } });
-			map.on('mouseenter', 'sh-shields', () => (map.getCanvas().style.cursor = 'pointer'));
-			map.on('mouseleave', 'sh-shields', () => (map.getCanvas().style.cursor = ''));
-			// Boundary lines draw ABOVE the dots, so areas stay readable where crashes are dense.
-			map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#333', 'line-width': 1.2, 'line-opacity': 0.8 } });
-			map.addLayer({ id: 'area-selected', type: 'line', source: 'area', paint: { 'line-color': '#111', 'line-width': 3 }, filter: ['==', 'identifier', '__none__'] });
-			// #83: the picked board's top 50, ringed and numbered by rank.
-			map.addSource('boardix', { type: 'geojson', data: /** @type {any} */ (EMPTY) });
-			map.addLayer({ id: 'boardix-ring', type: 'circle', source: 'boardix',
-				paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 11], 'circle-color': '#fff', 'circle-opacity': 0.85,
-					'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
-			map.addLayer({ id: 'boardix-label', type: 'symbol', source: 'boardix',
-				layout: { 'text-field': ['to-string', ['get', 'rank']], 'text-font': font, 'text-size': 10, 'text-allow-overlap': true,
-					'symbol-sort-key': ['get', 'rank'] },
-				paint: { 'text-color': '#105b63' } });
-			// Taps get a bigger target on phones: look 12px around the finger.
-			map.on('click', (e) => {
-				if (drawing) {
-					const first = draft[0] && map.project(/** @type {[number, number]} */ (draft[0]));
-					if (first && draft.length > 2 && Math.hypot(first.x - e.point.x, first.y - e.point.y) < 12) return finishDrawing();
-					draft = [...draft, [e.lngLat.lng, e.lngLat.lat]];
-					showDraw();
-					return;
-				}
-				// Picking an area comes first (#27): with a boundary type chosen, a click on any area other
-				// than the one already picked picks it, even over a crash dot. Inside the picked area,
-				// a dot opens its crashes and an empty spot unpicks the area, as before.
-				// #106: a numbered ring is the picked board's own, so a click on one never picks another
-				// area (a corner on a board line sits in both boards) and never unpicks this one. A station
-				// shield or an overlay pile at the same spot still wins: the ring opens only when neither does.
-				const ring = ringAt(e);
-				const area = map.getLayer('area-fill') ? map.queryRenderedFeatures(e.point, { layers: ['area-fill'] })[0] : null;
-				const id = area ? String(area.properties.identifier) : '';
-				if (area && id !== f.identifier && !ring) {
-					crash = null;
-					setArea(f.geo, id);
-					return;
-				}
-				if (stationClick(e)) return;
-				// the nearest pile under the tap, of any layer (side-by-side piles are 9 px apart)
-				const pile = () => OVERLAYS.map((o) => ({ o, d: o.distance(e) })).filter((x) => x.d < Infinity).sort((a, b) => a.d - b.d)[0];
-				if (ring) {
-					const near = pile();
-					if (!(near && near.o.click(e))) ringClick(e, ring);
-					return;
-				}
-				const groups = groupsAt(e.point, phone ? 12 : 3);
-				if (groups) {
-					// an open overlay or ring card draws over the crash card, so it closes (#106)
-					if (phone) { crash = groups; ovCard = null; }
-					else new maplibregl.Popup({ maxWidth: '190px', className: 'crash-pop' })
-						.setLngLat([groups[0].longitude, groups[0].latitude]).setHTML(crashHTML(groups)).addTo(map);
-					return;
-				}
-				const near = pile();
-				if (near && near.o.click(e)) return;
-				crash = null; ovCard = null; // an empty spot closes any open card
-				if (area) setArea(f.geo, '');
-			});
-			map.on('dblclick', (e) => { if (drawing) { e.preventDefault(); finishDrawing(); } });
-			map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-			map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#105b63', 'fill-opacity': 0.08 } });
-			map.addLayer({ id: 'draw-line', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#105b63', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
-			map.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['all', ['==', '$type', 'Point'], ['!has', 'name']], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
-			map.addLayer({ id: 'draw-label', type: 'symbol', source: 'draw', filter: ['has', 'name'],
-				layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 13, 'text-allow-overlap': true },
-				paint: { 'text-color': '#105b63', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
-			for (const l of ['crashes', 'area-fill', 'boardix-ring']) {
-				map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
-				map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
-			}
+		setDataDir(DATA);
+		const h = readHash();
+		initialHash = h;
 
-			connect(DATA);
-			// The date range comes from meta.json, so no crash file has to load before the page can start.
-			const meta = await (await fetch(`${DATA}meta.json`)).json();
-			minMonth = meta.min_month; maxMonth = meta.max_month; maxDate = meta.max_date.slice(0, 10);
-			ix.m = meta.intersections ?? null; // #65
-			ix.b = meta.boundaries ?? null; // #82
-			// Default like crashmapper.org: one month, last month (the current month is still filling in).
-			const now = new Date();
-			const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-			let def = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}`;
-			if (def > maxMonth) def = maxMonth;
-			if (def < minMonth) def = minMonth;
-			const h = readHash();
-			const clamp = (v) => (v < minMonth ? minMonth : v > maxMonth ? maxMonth : v);
-			f.startDate = h.start ? clamp(h.start) : def;
-			f.endDate = h.end ? clamp(h.end) : def;
-			if (f.startDate > f.endDate) f.endDate = f.startDate;
-			if (h.center) map.jumpTo({ center: h.center, zoom: h.zoom ?? map.getZoom(), pitch: h.pitch, bearing: h.bearing });
-			ready = true;
-			mapReady = true;
-			map.on('moveend', writeHash);
-			map.on('pitch', () => (tilted = map.getPitch() > P.TILT_OFF));
-			tilted = map.getPitch() > P.TILT_OFF; // a link that opens tilted
-			if (h.parking) pk.toggle();
-			if (h.summons) sm.toggle();
-			if (h.injuries) ij.toggle();
-			if (h.geo === 'custom' && drawn.list.length) showCustom();
-			else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
-			else refresh();
-		});
+		// Fetch meta.json immediately in parallel with MapLibre (or chart UI) instead of waiting for map load.
+		const metaP = fetch(`${DATA}meta.json`).then((r) => r.json());
+		const isChart = CHART_VIEWS.includes(view);
+		const uiP = isChart ? ensureChartUI() : ensureMap();
+
+		const meta = await metaP;
+		minMonth = meta.min_month; maxMonth = meta.max_month; maxDate = meta.max_date.slice(0, 10);
+		fastMonths = meta.fast_months ?? [];
+		ix.m = meta.intersections ?? null; // #65
+		ix.b = meta.boundaries ?? null; // #82
+		// Default like crashmapper.org: one month, last month (the current month is still filling in).
+		const now = new Date();
+		const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+		let def = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}`;
+		if (def > maxMonth) def = maxMonth;
+		if (def < minMonth) def = minMonth;
+		const clamp = (v) => (v < minMonth ? minMonth : v > maxMonth ? maxMonth : v);
+		f.startDate = h.start ? clamp(h.start) : def;
+		f.endDate = h.end ? clamp(h.end) : def;
+		if (f.startDate > f.endDate) f.endDate = f.startDate;
+
+		// Prefetch the compact monthly file right away while MapLibre finishes loading tiles.
+		if (!isChart && f.startDate === f.endDate && fastMonths.includes(f.startDate)) {
+			loadFastMonth(DATA, f.startDate).catch(() => {});
+		}
+
+		await uiP;
+		ready = true;
+		if (isChart) return;
+		if (h.parking) pk.toggle();
+		if (h.summons) sm.toggle();
+		if (h.injuries) ij.toggle();
+		if (h.geo === 'custom' && drawn.list.length) showCustom();
+		else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
+		else refresh();
 	});
 
 	let note = $derived(`${status} · ${ms} ms in your browser, no server`);
@@ -981,10 +1051,15 @@
 
 	<!-- The same chart pages on phones and desktops (#30): on a phone, Chart Options is a slide-up
 	     sheet like Map Options, so a shared chart link opens the same chart and areas anywhere. -->
-	{#if CHART_VIEWS.includes(view)}
+	{#if CHART_VIEWS.includes(view) && ChartUI}
+		{@const ChartView = ChartUI.ChartView}
+		{@const Trend = ChartUI.Trend}
+		{@const Rank = ChartUI.Rank}
+		{@const Compare = ChartUI.Compare}
+		{@const Vehicle = ChartUI.Vehicle}
 		<ChartView {c} {minMonth} {maxMonth} {phone} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}
 			onmenu={() => (menuOpen = true)}
-			ondraw={(i) => { const from = view; go('map'); startDrawing(i); drawFrom = from; }}>
+			ondraw={(i) => { const from = view; go('map'); ensureMap().then(() => { startDrawing(i); drawFrom = from; }); }}>
 			{#snippet chart(ctx)}
 				{#if c.view === 'rank'}
 					<Rank {ctx} {c} slot={ctx.slot} onhelp={helpIx} />
@@ -998,7 +1073,7 @@
 			{/snippet}
 		</ChartView>
 	{/if}
-	{#if modal}<Modal type={modal} minDate={minMonth} onclose={() => (modal = '')} />{/if}
+	{#if modal && ModalCmp}<ModalCmp type={modal} minDate={minMonth} onclose={() => (modal = '')} />{/if}
 </div>
 
 <style>

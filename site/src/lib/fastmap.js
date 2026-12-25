@@ -57,8 +57,9 @@ function makeMatcher(data, p) {
 		if (nInj === 3 && nKil === 3) {
 			if (!(r[4] > 0 || r[5] > 0)) return false;
 		} else if (nInj > 0 || nKil > 0) {
-			const injOk = nInj === 3 ? r[4] > 0 : (injCyc && r[8] > 0) || (injMot && r[10] > 0) || (injPed && r[6] > 0);
-			const kilOk = nKil === 3 ? r[5] > 0 : (kilCyc && r[9] > 0) || (kilMot && r[11] > 0) || (kilPed && r[7] > 0);
+			// sql.js counts people of unknown type only when both groups have something on
+			const injOk = nInj === 3 && nKil > 0 ? r[4] > 0 : (injCyc && r[8] > 0) || (injMot && r[10] > 0) || (injPed && r[6] > 0);
+			const kilOk = nKil === 3 && nInj > 0 ? r[5] > 0 : (kilCyc && r[9] > 0) || (kilMot && r[11] > 0) || (kilPed && r[7] > 0);
 			if (!(injOk || kilOk)) return false;
 		} else if (noInjFat) {
 			if (r[4] !== 0 || r[5] !== 0 || r[6] !== 0 || r[7] !== 0 || r[8] !== 0 || r[9] !== 0 || r[10] !== 0 || r[11] !== 0) return false;

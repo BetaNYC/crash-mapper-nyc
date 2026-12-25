@@ -90,6 +90,8 @@ test('fastmap: exact parity against DuckDB sql.js on real monthly data', { skip:
 		{ name: 'noInjuryFatality + other vehicle', p: { startDate: '2026-11', endDate: '2026-11', geo: 'borough', identifier: 'Brooklyn',
 			filterType: { injury: { cyclist: false, motorist: false, pedestrian: false }, fatality: { cyclist: false, motorist: false, pedestrian: false }, noInjuryFatality: true },
 			filterVehicle: { ...Object.fromEntries(Object.keys(ALL_VEH).map((k) => [k, false])), other: true }, lngLats: [] } },
+		...[['injury', 'fatality'], ['fatality', 'injury']].map(([yes, no]) => ({ name: `every ${yes}, no ${no}`, p: { startDate: '2026-11', endDate: '2026-11', geo: 'citywide', identifier: '',
+			filterType: { [yes]: { cyclist: true, motorist: true, pedestrian: true }, [no]: { cyclist: false, motorist: false, pedestrian: false }, noInjuryFatality: false }, filterVehicle: ALL_VEH, lngLats: [] } })),
 		{ name: 'motorist injury off', p: { startDate: '2026-11', endDate: '2026-11', geo: 'citywide', identifier: '',
 			filterType: { injury: { cyclist: true, motorist: false, pedestrian: true }, fatality: { cyclist: true, motorist: true, pedestrian: true }, noInjuryFatality: false },
 			filterVehicle: ALL_VEH, lngLats: [] } }

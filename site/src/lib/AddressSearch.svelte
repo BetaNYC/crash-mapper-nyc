@@ -1,7 +1,7 @@
 <script>
 	// Address search (new). Same pattern as SLAM v2's AddressSearch (debounce, ignore stale
 	// answers), but answered from the City's address file in the browser, not GeoSearch.
-	import { query } from './db.js';
+	import { connect, query } from './db.js';
 	import { parse, searchSQL, BORO_NAME } from './address.js';
 
 	/** @type {{ onpick: (r: any) => void }} */
@@ -27,7 +27,9 @@
 			message = text.trim() ? 'Type a house number, then the street. Example: 250 Broadway' : '';
 			return;
 		}
-		const rows = await query(searchSQL(p));
+		// the first search may have to fetch the search engine (8 MB): say so, never sit silent
+		const slow = setTimeout(() => { if (mine === seq) message = 'Getting the City’s address file…'; }, 600);
+		const rows = await query(searchSQL(p)).finally(() => clearTimeout(slow));
 		if (mine !== seq) return; // a newer search has started
 		results = rows;
 		active = -1;
@@ -55,7 +57,7 @@
 		<input id="addr" type="search" autocomplete="off" placeholder="250 Broadway"
 			role="combobox" aria-expanded={results.length > 0} aria-controls={listId}
 			aria-activedescendant={active >= 0 ? `addr-${active}` : undefined}
-			bind:value={text} {oninput} {onkeydown} />
+			bind:value={text} {oninput} {onkeydown} onfocus={() => connect().catch(() => {})} />
 		{#if text}
 			<button aria-label="Clear address" onclick={() => { text = ''; results = []; message = ''; }}>✕</button>
 		{/if}

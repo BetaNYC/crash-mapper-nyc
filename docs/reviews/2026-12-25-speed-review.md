@@ -29,6 +29,27 @@ Do **not** do a ground-up rewrite (Option B). Crash Mapper's UI, URL compatibili
 
 ---
 
+## Second Check (same day, separate test): not ready to go live yet
+
+**The catch.** On a slow phone (one run each, all traffic slowed, web workers too):
+
+| | Today | This branch |
+|---|---:|---:|
+| First visit until the total shows | 72.3 s, 13.8 MB | **9.4 s, 1.6 MB** |
+| Then the first date change (Sep to Nov 2026) | 0.1 s | **63.1 s, 12.3 MB** |
+
+The big download did not go away; it moved to the first date change, which is the main thing people do here. **Before this goes live, write a small file for every month, not only the last three, and let `fastmap.js` add up several months.** Three months would be about 0.45 MB (estimate from 149 KB a month), a few seconds instead of 63. DuckDB stays for long ranges, the address search and the layers.
+
+**Checked:** 600 random filter mixes, 3 queries each, `fastmap.js` against DuckDB: 1,800 of 1,800 match after the fix below. 15 click-throughs in a browser (areas, a drawn area, disks, parking, summonses, address search, a year of dates, charts and back, CSV files) act as they do today.
+
+**Problems found in the first version, now fixed:**
+
+1. Every injury type on and every fatality type off (or the reverse) counted people of unknown type, which today's site does not: 3,317 crashes instead of 3,003 in November 2026.
+2. "Download Data (CSV)" had no table to read on the opening map.
+3. Injury disks inside a drawn area failed (`custom_ids` did not exist).
+4. A direct chart link did not write the full link, and forgot its area type and layers when you moved to the map.
+5. The first address search could sit silent while the engine loaded. It now starts loading on focus and says so.
+
 ## Ranked Fixes by Phone Time Saved
 
 | Rank | Fix | Phone time saved | Effort | Risk | Status |

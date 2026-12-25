@@ -242,6 +242,11 @@
 	const injured = (r) => r.persons_injured > 0 || r.cyclist_injured > 0 || r.pedestrian_injured > 0 || r.motorist_injured > 0;
 
 	let fastMonths = /** @type {string[]} */ ([]);
+	/** The crash table, and the drawn areas' ids, for everything that asks DuckDB about crashes. */
+	async function loadTables(p) {
+		await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
+		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
+	}
 	let refreshSeq = 0;
 	async function refresh() {
 		if (!ready || !mapReady) return;
@@ -261,8 +266,7 @@
 			}
 		}
 		if (!rows) {
-			await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
-			if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
+			await loadTables(p);
 			const [r, st, fList] = await Promise.all([query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p))]);
 			if (mine !== refreshSeq) return; // a newer choice is on its way
 			rows = r; st0 = st[0]; fx = fList;
@@ -345,8 +349,8 @@
 			/** @type {any} */ (window).__crashmapperDots = map.getLayoutProperty('crashes', 'visibility'); // read back, for the browser checks
 			writeHash();
 		},
-		load: async () => { const p = params(); await loadYears(DATA, yearsBetween(p.startDate, p.endDate)); await query(IJ.viewSQL(p.filterType)); },
-		custom: async () => {} // the crashes' own drawn-area table (custom_ids), set by refresh()
+		load: async () => { const p = params(); await loadTables(p); await query(IJ.viewSQL(p.filterType)); },
+		custom: async () => {} // the crashes' own drawn-area table (custom_ids), set by load()
 	});
 	const OVERLAYS = [pk, ij, sm];
 
@@ -583,7 +587,9 @@
 
 
 	async function download() {
-		const rows = await query(S.downloadSQL(params()));
+		const p = params();
+		await loadTables(p); // the quick month file has no table to download from
+		const rows = await query(S.downloadSQL(p));
 		if (!rows.length) return;
 		const cols = Object.keys(rows[0]);
 		const esc = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v);
@@ -627,7 +633,7 @@
 			ensureMap().then(() => {
 				// the drawn areas may have changed on the chart pages
 				if (f.geo === 'custom') { if (drawn.list.length) drawnChanged(); else setArea('citywide'); }
-				else if (!stats) refresh();
+				else if (!stats) startMap(initialHash); // opened on a chart link: the map starts now
 				// a layer switched on just before leaving the map could not draw while away
 				for (const o of OVERLAYS) o.refresh();
 				writeHash();
@@ -766,6 +772,16 @@
 		return mapInit;
 	}
 
+	/** The map's first drawing, with the layers and area the link asked for. */
+	async function startMap(h) {
+		if (h.parking) pk.toggle();
+		if (h.summons) sm.toggle();
+		if (h.injuries) ij.toggle();
+		if (h.geo === 'custom' && drawn.list.length) showCustom();
+		else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
+		else refresh();
+	}
+
 	onMount(async () => {
 		// A phone turned sideways is wide but short: the desktop bars overlapped there (QA, 2026-12-06),
 		// so a screen under PN.SHORT_PX tall gets the phone layout too.
@@ -812,13 +828,8 @@
 
 		await uiP;
 		ready = true;
-		if (isChart) return;
-		if (h.parking) pk.toggle();
-		if (h.summons) sm.toggle();
-		if (h.injuries) ij.toggle();
-		if (h.geo === 'custom' && drawn.list.length) showCustom();
-		else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
-		else refresh();
+		if (isChart) return writeHash(); // the full link, as when the map loaded behind it
+		startMap(h);
 	});
 
 	let note = $derived(`${status} · ${ms} ms in your browser, no server`);

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { areaTitle, boardId, boardPoints, boardRows, coverageLine, ixAreaId, ixFile, ringCard, ringPopup } from '../src/lib/boardix.js';
+import { areaTitle, boardId, boardPoints, boardRows, coverageLine, ixAreaId, ixFile, ringCard, ringPopup, rowsInside } from '../src/lib/boardix.js';
 
 test('boardId: districts and Joint Interest Areas (parks, airports) both get a list', () => {
 	assert.equal(boardId('306'), '306');
@@ -133,4 +133,21 @@ test('#123: the committed lists: every type, ranked 1 to at most 20, most crashe
 		assert.ok(rows.length <= 20, k);
 		rows.forEach(([r, c], i) => { assert.equal(r, i + 1, k); assert.ok(!i || c <= rows[i - 1][1], k); });
 	}
+});
+
+test('rowsInside (#124): the worst places in a drawn area, worst first, up to the limit', () => {
+	const all = { cols: ['name', 'crashcount', 'lon', 'lat'], rows: [['far', 50, -73, 41], ['a', 9, -74, 40.7], ['b', 7, -74.001, 40.701], ['c', 2, -74.002, 40.702]] };
+	const ring = [[-74.01, 40.69], [-73.99, 40.69], [-73.99, 40.71], [-74.01, 40.71]];
+	assert.deepEqual(rowsInside(all, ring, 20).map((r) => r.name), ['a', 'b', 'c']);
+	assert.deepEqual(rowsInside(all, ring, 2).map((r) => [r.name, r.crashcount]), [['a', 9], ['b', 7]]);
+	assert.deepEqual(rowsInside(all, [[0, 0], [1, 0], [1, 1]], 20), []);
+});
+
+// Only when the built data is here (not in CI): a district's own top 20 and the all-places file agree.
+const DIR = new URL('../static/data/', import.meta.url);
+test('ix_all.json agrees with the top 20 lists', { skip: !existsSync(new URL('ix_all.json', DIR)) }, () => {
+	const all = JSON.parse(readFileSync(new URL('ix_all.json', DIR))), cc = JSON.parse(readFileSync(new URL('ix_city_council.json', DIR)));
+	const seen = new Set(all.rows.map((r) => r.slice(0, 10).join('|')));
+	for (const rows of Object.values(cc.boards)) for (const r of rows) assert.ok(seen.has(r.join('|')), r[0]);
+	assert.equal(all.window_end, cc.window_end);
 });

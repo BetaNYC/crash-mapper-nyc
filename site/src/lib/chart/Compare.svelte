@@ -32,8 +32,11 @@
 		}
 		return out;
 	}
+	/** No crash type of this harm is on, so a 0 would read as "nobody". */
+	const off = (g) => !Object.values(c.filterType[g]).some(Boolean);
 	function change(a, b) {
 		if (a === b) return 'No change';
+		if (!b) return 'Up from 0'; // no percentage of nothing; common in a small drawn area
 		const pct = (100 * (a - b)) / b;
 		if (!isFinite(pct) || Math.abs(pct) < 1) return '<1% change';
 		return `${pct > 0 ? '+' : '-'}${Math.round(Math.abs(pct))}% change`;
@@ -41,7 +44,7 @@
 
 	let blocks = $derived([
 		['Citywide', ctx.citywide, false],
-		...(ctx.hasCustom ? [['Custom Geography', ctx.custom, true]] : []),
+		...ctx.drawn.map((a) => [a.name, a.rows, true]), // #86: up to two drawn areas
 		...(c.primary ? [[label(c.geo, c.primary), ctx.primary, true]] : []),
 		...(c.secondary ? [[label(c.geo, c.secondary), ctx.secondary, true]] : [])
 	].map(([label, rows, dots]) => ({ label, dots, A: totals(rows, 'p1'), B: totals(rows, 'p2') })));
@@ -93,8 +96,8 @@
 		<div class="row">
 			{#each [['A', 'B'], ['B', 'A']] as [p, other]}
 				<div class="sums">
-					<h6>{fmtN(b[p].killed)} killed<br /><span class="pct">{p === 'A' ? change(b.A.killed, b.B.killed) : ''}</span></h6>
-					<h6>{fmtN(b[p].injured)} injured<br /><span class="pct">{p === 'A' ? change(b.A.injured, b.B.injured) : ''}</span></h6>
+					{#if off('fatality')}<h6>Deaths<br /><span class="pct">turned off</span></h6>{:else}<h6>{fmtN(b[p].killed)} killed<br /><span class="pct">{p === 'A' ? change(b.A.killed, b.B.killed) : ''}</span></h6>{/if}
+					{#if off('injury')}<h6>Injuries<br /><span class="pct">turned off</span></h6>{:else}<h6>{fmtN(b[p].injured)} injured<br /><span class="pct">{p === 'A' ? change(b.A.injured, b.B.injured) : ''}</span></h6>{/if}
 				</div>
 			{/each}
 		</div>

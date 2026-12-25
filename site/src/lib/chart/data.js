@@ -19,22 +19,15 @@ export const GEO_LABELS = [
 	['nypd_precinct', 'NYPD Precinct'], ['intersection', 'Intersection']
 ];
 export const REFERENCE_NAMES = {
-	citywide: 'Citywide', custom: 'Custom Geography', manhattan: 'Manhattan', bronx: 'The Bronx',
+	citywide: 'Citywide', manhattan: 'Manhattan', bronx: 'The Bronx',
 	brooklyn: 'Brooklyn', queens: 'Queens', 'staten island': 'Staten Island'
 };
 
-let loading, loadingIx;
 /** Load chart.parquet once into the table `chart`. */
-export function loadChart(url) {
-	loading ??= registerExtra('chart.parquet', url, 'chart');
-	return loading;
-}
+export const loadChart = (url) => registerExtra('chart.parquet', url, 'chart');
 /** The intersections' monthly sums, one row per crash and circle, so a crash inside two
  * overlapping circles counts for both (#63). Loaded only when Intersection is chosen. */
-export function loadChartIx(url) {
-	loadingIx ??= registerExtra('chart_ix.parquet', url, 'chart_ix');
-	return loadingIx;
-}
+export const loadChartIx = (url) => registerExtra('chart_ix.parquet', url, 'chart_ix');
 
 /** vehicleFilterClause, line for line. */
 function vehicleClause(v) {
@@ -76,12 +69,12 @@ export function byGeoSQL(geo, vehicle) {
     GROUP BY year, month, ${nf} ORDER BY year_month, ${nf}`;
 }
 
-/** sqlCustomGeography: monthly sums for the crashes inside the drawn area (custom_ids, lib/custom.js),
+/** sqlCustomGeography: monthly sums for the crashes inside one drawn area, 0 or 1 (custom_ids, lib/custom.js),
  * from the crashes table plus the per-crash blame columns in blame.parquet. */
-export function customSQL(vehicle) {
+export function customSQL(vehicle, area) {
 	const sums = SUMS.replace('SUM(crashes) AS total_crashes', 'COUNT(*) AS total_crashes').replace(/number_of_/g, 'c.number_of_');
 	return `SELECT ${sums} FROM crashes_all_prod_v2 c LEFT JOIN blame b USING (cartodb_id)
-    WHERE c.cartodb_id IN (SELECT cartodb_id FROM custom_ids) AND ${vehicleClause(vehicle)}
+    WHERE c.cartodb_id IN (SELECT cartodb_id FROM custom_ids WHERE area = ${+area}) AND ${vehicleClause(vehicle)}
     GROUP BY year, month ORDER BY year, month`;
 }
 export const loadBlame = (url) => registerExtra('blame.parquet', url, 'blame');

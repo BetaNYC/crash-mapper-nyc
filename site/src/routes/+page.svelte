@@ -29,6 +29,8 @@
 	import Vehicle from '#lib/chart/Vehicle.svelte';
 	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
 	import { setCustomArea, setOverlayCustomArea } from '#lib/custom.js';
+	import { drawn } from '#lib/drawn.svelte.js';
+	import { areaName, readDrawn, writeDrawn } from '#lib/drawn.js';
 
 	maplibregl.setWorkerUrl(workerUrl);
 
@@ -47,7 +49,7 @@
 	// Period A = the past year, Period B = the year before. Same URL keys as vis.crashmapper.org.
 	const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
 	let c = $state({
-		view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide', lngLats: /** @type {number[][]} */ ([]),
+		view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide',
 		p1start: addMonths(thisMonth, -12), p1end: thisMonth, p2start: addMonths(thisMonth, -24), p2end: addMonths(thisMonth, -12),
 		trendAggMonths: 1,
 		// unknown: NYPD's people of no stated type, counted like the map does (#74)
@@ -59,7 +61,8 @@
 	/** The map counts Unknown people for a harm when all three types of it are on (sql.js typeWhere). */
 	const unknownLikeMap = (ft, g) => ft[g].cyclist && ft[g].motorist && ft[g].pedestrian;
 	const CHART_GEOS = GEO_LABELS.map(([k]) => k);
-	const REFS = ['citywide', 'custom', 'manhattan', 'bronx', 'queens', 'brooklyn', 'staten island'];
+	// An old link's reference=custom opens on Citywide: a drawn area has its own line on Trend now (#125).
+	const REFS = ['citywide', 'manhattan', 'bronx', 'queens', 'brooklyn', 'staten island'];
 
 	/** Read vis.crashmapper.org's keys (query string or our hash) into the chart state. */
 	function readChart(q) {
@@ -71,7 +74,7 @@
 		for (const k of ['primary', 'secondary']) if (q.get(k)) c[k] = q.get(k);
 		for (const k of ['p1start', 'p1end', 'p2start', 'p2end']) if (ym(k)) c[k] = ym(k);
 		if (+q.get('trendAggMonths')) c.trendAggMonths = +q.get('trendAggMonths');
-		try { const ll = JSON.parse(decodeURIComponent(q.get('lngLats') ?? '[]')); if (Array.isArray(ll) && ll.length > 2) c.lngLats = ll; } catch {}
+		drawn.list = readDrawn(q); // #86
 		if (TYPE_KEYS.every(([k]) => bool(k) !== undefined)) for (const [k, g, t] of TYPE_KEYS) c.filterType[g][t] = bool(k);
 		// A link without uinj/ufat (an older one, or vis.crashmapper.org's) counts Unknown as the map would.
 		for (const [k, g] of UNKNOWN_KEYS) c.filterType[g].unknown = bool(k) ?? unknownLikeMap(c.filterType, g);
@@ -82,7 +85,7 @@
 			p2start: c.p2start, p2end: c.p2end, trendAggMonths: String(c.trendAggMonths) });
 		if (c.primary) q.set('primary', c.primary);
 		if (c.secondary) q.set('secondary', c.secondary);
-		if (c.lngLats.length) q.set('lngLats', encodeURIComponent(JSON.stringify(c.lngLats)));
+		writeDrawn(q, drawn.list);
 		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(c.filterType[g][t]));
 		for (const [k, g] of UNKNOWN_KEYS) q.set(k, String(c.filterType[g].unknown));
 		for (const v of VEH_KEYS) q.set(`v${v}`, String(c.filterVehicle[v]));
@@ -96,7 +99,7 @@
 	const helpIx = () => { openModal('help'); setTimeout(() => document.getElementById('help-intersections')?.scrollIntoView(), 50); };
 
 	let f = $state({
-		startDate: '', endDate: '', geo: 'citywide', identifier: '', lngLats: /** @type {number[][]} */ ([]),
+		startDate: '', endDate: '', geo: 'citywide', identifier: '',
 		// Defaults as crashmapper.org (src/constants/api.js makeDefaultState): every injury and
 		// fatality type on, every vehicle on. Clicking a button turns that type off.
 		filterType: {
@@ -138,9 +141,7 @@
 			const num = id.match(/(\d+)$/);
 			if (num) id = num[1];
 		}
-		let lngLats = [];
-		try { lngLats = JSON.parse(decodeURIComponent(q.get('lngLats') ?? '[]')); } catch {}
-		if (Array.isArray(lngLats) && lngLats.length > 2) f.lngLats = lngLats;
+		if (!drawn.list.length) drawn.list = readDrawn(q);
 		const lat = +q.get('lat'), lng = +q.get('lng'), zoom = +q.get('zoom');
 		// a tilted or turned map keeps its tilt and turn in the link (#36: 3D chips)
 		const pitch = Math.min(Math.max(+q.get('pitch') || 0, 0), 60), bearing = +q.get('bearing') || 0;
@@ -155,7 +156,7 @@
 		const q = new URLSearchParams({ lat: c.lat.toFixed(5), lng: c.lng.toFixed(5), zoom: String(Math.round(map.getZoom())),
 			startDate: f.startDate, endDate: f.endDate, geo: f.geo, identifier: f.identifier ?? '',
 			noInjFat: String(f.filterType.noInjuryFatality) });
-		if (f.geo === 'custom' && f.lngLats.length) q.set('lngLats', encodeURIComponent(JSON.stringify(f.lngLats)));
+		if (f.geo === 'custom') writeDrawn(q, drawn.list);
 		for (const [k, g, t] of TYPE_KEYS) q.set(k, String(f.filterType[g][t]));
 		for (const v of VEH_KEYS) q.set(`v${v}`, String(f.filterVehicle[v]));
 		if (pk.s.on) q.set('parking', 'true'); // #36
@@ -179,6 +180,8 @@
 	let view = $state('map');
 	let drawing = $state(false);
 	let draft = /** @type {number[][]} */ ([]);
+	let drawAt = 0; // which area is being drawn: 0 or 1 (#86)
+	let drawFrom = ''; // the chart page that asked for the drawing; it opens again when the shape is done
 	let ms = $state(0);
 	// phone UI
 	let phone = $state(false);
@@ -213,19 +216,23 @@
 	let marker;
 	let areaFC = null; // boundary polygons for the current type
 
-	const params = () => $state.snapshot(f);
+	/** The map's filters. lngLats: the drawn areas' shapes, zero to two of them (#86). */
+	const params = () => ({ ...$state.snapshot(f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const n = (v) => (v ?? 0).toLocaleString();
 
 	const killed = (r) => r.persons_killed > 0 || r.cyclist_killed > 0 || r.pedestrian_killed > 0 || r.motorist_killed > 0;
 	const injured = (r) => r.persons_injured > 0 || r.cyclist_injured > 0 || r.pedestrian_injured > 0 || r.motorist_injured > 0;
 
+	let refreshSeq = 0;
 	async function refresh() {
 		if (!ready) return;
+		const mine = ++refreshSeq;
 		const t0 = performance.now();
 		const p = params();
 		await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
 		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
 		const [rows, st, fx] = await Promise.all([query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p))]);
+		if (mine !== refreshSeq) return; // a newer choice is on its way
 		stats = st[0]; factors = fx;
 		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('crashes')).setData({
 			type: 'FeatureCollection',
@@ -353,16 +360,16 @@
 	async function setArea(geo, id = '') {
 		const seq = ++areaSeq;
 		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('area'));
-		if (geo === 'custom') return startDrawing();
-		drawing = false;
-		f.lngLats = [];
-		showDraw([]);
+		if (geo === 'custom') return drawn.list.length ? showCustom() : startDrawing(0);
+		stopDrawing();
+		drawFrom = ''; // a boundary was picked instead: the map leads again
 		if (geo !== f.geo || !identifiers.length) {
 			f.geo = geo;
+			showDraw(); // takes the drawn areas off the map; they stay in the list
 			f.identifier = id; // not the old type's area while the new file loads
 			if (geo === 'citywide') {
 				identifiers = [];
-				src.setData({ type: 'FeatureCollection', features: [] });
+				src.setData(/** @type {any} */ (EMPTY));
 			} else {
 				let fc;
 				try {
@@ -388,38 +395,57 @@
 	}
 
 	// ---- Custom Area drawing (the original used Leaflet.Draw): click to add points, click the first
-	// point or double-click to finish. Stored as lngLats, the original's URL key.
-	function startDrawing() {
+	// point or double-click to finish. Kept in drawn.list, up to two areas (#86).
+	/** The map on the drawn areas, with no boundary type picked. */
+	function showCustom() {
+		areaSeq++; // a boundary file still loading must not draw its lines now
 		f.geo = 'custom'; f.identifier = ''; identifiers = [];
-		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('area')).setData({ type: 'FeatureCollection', features: [] });
+		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('area')).setData(/** @type {any} */ (EMPTY));
 		map.setFilter('area-selected', ['==', ['get', 'identifier'], '__none__']);
-		draft = []; drawing = true; f.lngLats = [];
+		showDraw();
+		refresh();
+	}
+	function startDrawing(i) {
+		if (f.geo !== 'custom') showCustom();
+		draft = []; drawing = true; drawAt = i;
+		crash = null; ovCard = null; // a phone's card would hide the instructions
 		map.doubleClickZoom.disable();
 		map.getCanvas().style.cursor = 'crosshair';
-		showDraw([]);
+		showDraw();
 		if (phone) sheetOpen = false;
 	}
-	function cancelDrawing() {
+	function stopDrawing() {
 		drawing = false; draft = [];
 		map.doubleClickZoom.enable();
 		map.getCanvas().style.cursor = '';
-		showDraw(f.lngLats);
+		showDraw();
+	}
+	function cancelDrawing() {
+		stopDrawing();
+		if (drawFrom) go(drawFrom);
 	}
 	function finishDrawing() {
 		if (draft.length < 3) return;
-		f.lngLats = draft.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
-		cancelDrawing();
-		refresh();
+		drawn.list[drawAt] = { name: drawn.list[drawAt]?.name ?? '', ring: draft.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]) };
+		stopDrawing();
+		if (drawFrom) go(drawFrom);
+		else refresh();
 	}
-	function showDraw(pts, closed = !drawing) {
-		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('draw'));
+	/** An area was removed on the map. */
+	function drawnChanged() { showDraw(); refresh(); }
+	/** Draw the finished areas and the one in progress. Two areas carry their names. */
+	function showDraw() {
+		const src = /** @type {maplibregl.GeoJSONSource} */ (map?.getSource('draw'));
 		if (!src) return;
-		const ring = pts.length ? [...pts, ...(closed ? [pts[0]] : [])] : [];
-		src.setData({ type: 'FeatureCollection', features: [
-			...(closed && pts.length > 2 ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : []),
-			...(ring.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ring } }] : []),
-			...pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }))
-		] });
+		const line = (ring) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ring } });
+		const points = (ring) => ring.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
+		const done = f.geo !== 'custom' ? [] : $state.snapshot(drawn.list).flatMap(({ ring }, i, all) => {
+			if (drawing && i === drawAt) return []; // being drawn again
+			const mid = [0, 1].map((k) => ring.reduce((sum, p) => sum + p[k], 0) / ring.length);
+			return [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]]] } }, line([...ring, ring[0]]), ...points(ring),
+				...(all.length > 1 ? [{ type: 'Feature', properties: { name: areaName(all, i) }, geometry: { type: 'Point', coordinates: mid } }] : [])];
+		});
+		src.setData(/** @type {any} */ ({ type: 'FeatureCollection', features: [...done, ...(draft.length > 1 ? [line(draft)] : []), ...points(draft)] }));
 	}
 
 	/** [[w,s],[e,n]] of a (Multi)Polygon */
@@ -536,11 +562,10 @@
 
 	function go(v) {
 		// Map -> chart: carry the map's boundary and area over, as the original Menu link did (issue 97).
-		if (view === 'map' && CHART_VIEWS.includes(v)) {
+		// Not after drawing for a chart page: that page keeps the dates and filters it had (#86).
+		if (view === 'map' && CHART_VIEWS.includes(v) && !drawFrom) {
 			if (CHART_GEOS.includes(f.geo) && f.geo !== c.geo) { c.geo = f.geo; c.primary = ''; c.secondary = ''; }
 			if (f.identifier) c.pendingId = String(f.identifier);
-			// a drawn Custom Area goes with you, as the original's lngLats link key did
-			c.lngLats = f.geo === 'custom' ? $state.snapshot(f.lngLats) : c.lngLats;
 			// CHANGED (Noel, 2026-11-20, #74): the map's dates and filters go with you too. The original
 			// reset to its own defaults (injuries only, the past year), so Compare could read "0 killed".
 			// Period A is the map's dates; Period B is the same months a whole number of years earlier,
@@ -559,6 +584,10 @@
 		}
 		if (CHART_VIEWS.includes(v)) c.view = v;
 		view = v;
+		drawFrom = '';
+		if (drawing) stopDrawing();
+		// the drawn areas may have changed on the chart pages
+		if (v === 'map' && f.geo === 'custom') { if (drawn.list.length) drawnChanged(); else setArea('citywide'); }
 		// a layer switched on just before leaving the map could not draw while away
 		if (v === 'map') for (const o of OVERLAYS) o.refresh();
 		writeHash();
@@ -639,7 +668,7 @@
 					const first = draft[0] && map.project(/** @type {[number, number]} */ (draft[0]));
 					if (first && draft.length > 2 && Math.hypot(first.x - e.point.x, first.y - e.point.y) < 12) return finishDrawing();
 					draft = [...draft, [e.lngLat.lng, e.lngLat.lat]];
-					showDraw(draft, false);
+					showDraw();
 					return;
 				}
 				// Picking an area comes first (#27): with a boundary type chosen, a click on any area other
@@ -681,7 +710,10 @@
 			map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 			map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#105b63', 'fill-opacity': 0.08 } });
 			map.addLayer({ id: 'draw-line', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#105b63', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
-			map.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
+			map.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['all', ['==', '$type', 'Point'], ['!has', 'name']], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#105b63', 'circle-stroke-width': 2 } });
+			map.addLayer({ id: 'draw-label', type: 'symbol', source: 'draw', filter: ['has', 'name'],
+				layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 13, 'text-allow-overlap': true },
+				paint: { 'text-color': '#105b63', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
 			for (const l of ['crashes', 'area-fill', 'boardix-ring']) {
 				map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
 				map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
@@ -713,7 +745,7 @@
 			if (h.parking) pk.toggle();
 			if (h.summons) sm.toggle();
 			if (h.injuries) ij.toggle();
-			if (h.geo === 'custom' && f.lngLats.length) { f.geo = 'custom'; showDraw(f.lngLats); refresh(); }
+			if (h.geo === 'custom' && drawn.list.length) showCustom();
 			else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
 			else refresh();
 		});
@@ -793,7 +825,7 @@
 			<details class="map-options" open={pn.options} ontoggle={(e) => setPanel('options', e.currentTarget.open)}>
 				<summary>Map Options</summary>
 				<div class="scroll">
-					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing}
+					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing} ondraw={startDrawing} ondrawn={drawnChanged} onrename={() => { showDraw(); writeHash(); }}
 						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {sh} top={topOn} ontop={toggleTop} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
 				</div>
 			</details>
@@ -882,6 +914,11 @@
 					</dl>
 				{/each}
 			</section>
+		{:else if drawing}
+			<section class="crash-card draw-help" aria-label="Drawing an area">
+				<p>Tap the map to add points. Tap the first point again to finish. Drag to move the map.</p>
+				<button onclick={cancelDrawing}>Cancel drawing</button>
+			</section>
 		{:else if !pn.full}
 			<button class="fab" onclick={() => (sheetOpen = true)}>⚲ Map Options</button>
 			{#if !pn.stats}
@@ -911,7 +948,7 @@
 
 	{#if phone && sheetOpen}
 		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
-			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing}
+			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing} ondraw={startDrawing} ondrawn={drawnChanged} onrename={() => { showDraw(); writeHash(); }}
 				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {sh} top={topOn} ontop={toggleTop} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
 		</Sheet>
 	{/if}
@@ -947,7 +984,7 @@
 	{#if CHART_VIEWS.includes(view)}
 		<ChartView {c} {minMonth} {maxMonth} {phone} logo={LOGO} views={VIEWS.map(([k, l]) => [k, l])} {go} {openModal} onstate={writeHash}
 			onmenu={() => (menuOpen = true)}
-			ondraw={() => { go('map'); startDrawing(); }}>
+			ondraw={(i) => { const from = view; go('map'); startDrawing(i); drawFrom = from; }}>
 			{#snippet chart(ctx)}
 				{#if c.view === 'rank'}
 					<Rank {ctx} {c} slot={ctx.slot} onhelp={helpIx} />
@@ -1118,6 +1155,8 @@
 	.crash-card a { color: var(--yellow-orange); }
 	.crash-card button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; } /* #106 */
 	.crash-card .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+	.draw-help p { margin: 8px 8px 10px 0; font-size: 15px; line-height: 1.4; }
+	.draw-help button { height: 44px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine); font: 500 14px var(--roboto); cursor: pointer; }
 	.crash-card h6 { font-size: 15px; font-weight: 700; }
 	.crash-card .sub { font-size: 13px; margin: 0 0 8px; opacity: .9; }
 	.crash-card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 8px 10px 0; font-size: 14px; }

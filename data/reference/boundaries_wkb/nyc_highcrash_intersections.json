@@ -12,7 +12,7 @@
  "window_start": "2024-11-01",
  "window_end": "2026-10-31",
  "months": 24,
- "crash_data_through": "2026-11-17",
+ "crash_data_through": "2026-12-21",
  "crashcount_range": [
   11,
   44
@@ -20,12 +20,12 @@
  "tied_at_cutoff": {
   "crashcount": 11,
   "kept": 67,
-  "of": 103
+  "of": 104
  },
  "circles": "45,447 intersections from LION 26D",
  "places": 44529,
  "lion_release": "26D",
- "built": "2026-11-21",
+ "built": "2026-12-25",
  "rebuild": "every year (#64, #83)",
  "per_board": {
   "what": "The top 50 in each community district and Joint Interest Area (park or airport), with the same places, counts, window and tie rule",
@@ -133,8 +133,8 @@
     "jia": false,
     "corners": 416,
     "places": 277,
-    "crashes": 1078,
-    "crashes_off_corner": 228
+    "crashes": 1079,
+    "crashes_off_corner": 229
    },
    "164": {
     "jia": true,
@@ -147,7 +147,7 @@
     "jia": false,
     "corners": 431,
     "places": 266,
-    "crashes": 1210,
+    "crashes": 1211,
     "crashes_off_corner": 343
    },
    "202": {
@@ -202,8 +202,8 @@
    "209": {
     "jia": false,
     "corners": 658,
-    "places": 318,
-    "crashes": 1164,
+    "places": 319,
+    "crashes": 1165,
     "crashes_off_corner": 419
    },
    "210": {
@@ -280,14 +280,14 @@
     "jia": false,
     "corners": 1018,
     "places": 629,
-    "crashes": 2232,
+    "crashes": 2233,
     "crashes_off_corner": 416
    },
    "306": {
     "jia": false,
     "corners": 581,
-    "places": 311,
-    "crashes": 873,
+    "places": 312,
+    "crashes": 874,
     "crashes_off_corner": 236
    },
    "307": {
@@ -301,15 +301,15 @@
     "jia": false,
     "corners": 265,
     "places": 219,
-    "crashes": 921,
+    "crashes": 922,
     "crashes_off_corner": 126
    },
    "309": {
     "jia": false,
     "corners": 253,
     "places": 206,
-    "crashes": 893,
-    "crashes_off_corner": 184
+    "crashes": 894,
+    "crashes_off_corner": 185
    },
    "310": {
     "jia": false,
@@ -329,7 +329,7 @@
     "jia": false,
     "corners": 620,
     "places": 439,
-    "crashes": 1315,
+    "crashes": 1316,
     "crashes_off_corner": 310
    },
    "313": {
@@ -364,7 +364,7 @@
     "jia": false,
     "corners": 635,
     "places": 459,
-    "crashes": 1626,
+    "crashes": 1627,
     "crashes_off_corner": 277
    },
    "318": {
@@ -420,14 +420,14 @@
     "jia": false,
     "corners": 1408,
     "places": 569,
-    "crashes": 1411,
+    "crashes": 1412,
     "crashes_off_corner": 372
    },
    "406": {
     "jia": false,
     "corners": 661,
     "places": 277,
-    "crashes": 781,
+    "crashes": 782,
     "crashes_off_corner": 211
    },
    "407": {
@@ -469,8 +469,8 @@
     "jia": false,
     "corners": 2239,
     "places": 1023,
-    "crashes": 2619,
-    "crashes_off_corner": 404
+    "crashes": 2621,
+    "crashes_off_corner": 406
    },
    "413": {
     "jia": false,
@@ -579,8 +579,12 @@
     "areas": 28,
     "with_a_full_list": 28
    }
-  },
-  "note": "First made 2026-12-23 (#123), for the same window, from crash data through 2026-12-05. The same run gave the same 500 and the same top 20 in every community district as the lists built 2026-11-21."
+  }
+ },
+ "all_places": {
+  "what": "Every place with a counted crash, worst first, for an area somebody draws on the site",
+  "file": "nyc_highcrash_intersections_all.csv",
+  "rows": 20170
  },
  "sources": [
   {

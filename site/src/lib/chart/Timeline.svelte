@@ -5,8 +5,9 @@
 	// Drag a period to move it; drag either edge to resize it. Ranges snap to whole months.
 	import { monthsBetween } from './data.js';
 
-	/** @type {{ minMonth: string, maxMonth: string, c: any, onchange: () => void }} */
-	let { minMonth, maxMonth, c, onchange } = $props();
+	/** @type {{ minMonth: string, maxMonth: string, c: any, onchange: () => void, one?: boolean }} */
+	// one: Trend has a single set of dates (#125); Period B stays in the link for Compare and Vehicle.
+	let { minMonth, maxMonth, c, onchange, one = false } = $props();
 
 	let width = $state(900);
 	const H = 40; // brush band height, as TimeLineD3 (80 - margins)
@@ -56,7 +57,7 @@
 	<h6 class="title">Filter by Date Ranges</h6>
 	<div class="wrap" bind:clientWidth={width}>
 		{#if months.length}
-			<svg bind:this={svgEl} width={width} height={H + 22} role="group" aria-label="Period A and Period B date ranges"
+			<svg bind:this={svgEl} width={width} height={H + 22} role="group" aria-label={one ? 'Date range' : 'Period A and Period B date ranges'}
 				onpointermove={move} onpointerup={up} onpointercancel={up}>
 				<rect class="bg" x="0" y="0" width={width} height={H} />
 				{#each months as m, i}
@@ -65,7 +66,7 @@
 				{#each years as [m, i]}
 					<text class="axis" x={i * step + 2} y={H + 15}>{m.slice(0, 4)}</text>
 				{/each}
-				{#each [['p2', 'Period B'], ['p1', 'Period A']] as [p, label]}
+				{#each one ? [['p1', 'Dates']] : [['p2', 'Period B'], ['p1', 'Period A']] as [p, label]}
 					{@const s = idx(c[`${p}start`])}
 					{@const en = idx(c[`${p}end`])}
 					{@const x = s * step}
@@ -73,7 +74,7 @@
 					<g class="brush">
 						<rect class="sel" {x} y="0" width={w} height={H} role="slider" tabindex="0" aria-label={label}
 							aria-valuetext="{c[`${p}start`]} to {c[`${p}end`]}" onpointerdown={(e) => down(e, p, 'move')} />
-						<text class="label" x={x + w / 2} y={H / 2 + 5}>{w < 80 ? label.slice(-1) : label}</text>
+						<text class="label" x={x + w / 2} y={H / 2 + 5}>{w < (one ? 45 : 80) ? (one ? '' : label.slice(-1)) : label}</text>
 						<rect class="handle" x={x - hw / 2} y="0" width={hw} height={H} onpointerdown={(e) => down(e, p, 'start')} role="presentation" />
 						<rect class="handle" x={x + w - hw / 2} y="0" width={hw} height={H} onpointerdown={(e) => down(e, p, 'end')} role="presentation" />
 					</g>

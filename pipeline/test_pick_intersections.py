@@ -82,6 +82,11 @@ def make_city(tmp: Path, seed: int = 7):
         w = csv.writer(f)
         w.writerow(["the_geom", "cartodb_id", "identifier"])
         w.writerows(rows)
+    for table, _ in pk.AREAS.values():  # step 6 (#123): the same lines under every other boundary type
+        with open(tmp / f"{table}.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["the_geom", "cartodb_id", "identifier", "borough"])
+            w.writerows([*r, r[2]] for r in rows)
     return corners, crashes
 
 
@@ -116,16 +121,18 @@ class PerBoard(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             tmp = Path(t)
             corners, crashes = make_city(tmp)
-            saved = (pk.HOWMANY, pk.PER_BOARD, sys.argv)
-            pk.HOWMANY, pk.PER_BOARD = 5, 6
+            saved = (pk.HOWMANY, pk.PER_BOARD, pk.PER_AREA, sys.argv)
+            pk.HOWMANY, pk.PER_BOARD, pk.PER_AREA = 5, 6, 4
             sys.argv = ["pick_intersections.py", "--circles", str(tmp / "circles.parquet"), "--crashes", str(tmp / "crashes.parquet"),
-                        "--cd-lines", str(tmp / "cd.csv"), "--out", str(tmp / "ix.csv"), "--through", "2026-06"]
+                        "--cd-lines", str(tmp / "cd.csv"), "--area-lines", str(tmp), "--out", str(tmp / "ix.csv"), "--through", "2026-06"]
             try:
                 pk.main()
             finally:
-                pk.HOWMANY, pk.PER_BOARD, sys.argv = saved
+                pk.HOWMANY, pk.PER_BOARD, pk.PER_AREA, sys.argv = saved
             with open(tmp / "ix_cd.csv") as f:
                 got = list(csv.DictReader(f))
+            with open(tmp / "ix_areas.csv") as f:
+                areas = list(csv.DictReader(f))
             cover = json.loads((tmp / "ix.json").read_text())["per_board"]["coverage"]
             want = brute_force(corners, crashes, per_board=6)
 
@@ -138,6 +145,13 @@ class PerBoard(unittest.TestCase):
             self.assertEqual([int(r["cd_rank"]) for r in rows], list(range(1, len(rows) + 1)))
             self.assertEqual([(int(r["node_id"]), int(r["crashcount"]), int(r["people_hurt"]), int(r["pedestrians_injured"]),
                                int(r["persons_killed"])) for r in rows], want[cd], f"district {cd}")
+        # #123: with the same lines, every other boundary type's top 4 is the first 4 of the district's list.
+        key = lambda r: (int(r["node_id"]), int(r["crashcount"]), int(r["people_hurt"]), int(r["pedestrians_injured"]), int(r["persons_killed"]))  # noqa: E731
+        for geo in pk.AREAS:
+            for cd in CDS:
+                mine = [r for r in areas if (r["geo"], r["area"]) == (geo, str(cd))]
+                self.assertEqual([int(r["area_rank"]) for r in mine], list(range(1, len(mine) + 1)))
+                self.assertEqual([key(r) for r in mine], want[cd][:4], f"{geo} {cd}")
         # Coverage, by hand: corners on or inside each area; crashes that hurt someone in the window
         # inside it; and those in no circle (only the far one in the park).
         start, stop = "2024-07-01", "2026-07-01"

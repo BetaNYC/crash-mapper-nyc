@@ -950,7 +950,7 @@
 			ondraw={() => { go('map'); startDrawing(); }}>
 			{#snippet chart(ctx)}
 				{#if c.view === 'rank'}
-					<Rank {ctx} {c} slot={ctx.slot} />
+					<Rank {ctx} {c} slot={ctx.slot} onhelp={helpIx} />
 				{:else if ctx.slot === 'main' && c.view === 'trend'}
 					<Trend {ctx} {c} onstate={writeHash} />
 				{:else if c.view === 'compare' && ctx.slot !== 'controls'}

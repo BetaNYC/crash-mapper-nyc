@@ -92,6 +92,24 @@ def assign_sql(points: str, tbl: str, cast: str) -> str:
         FROM {points} c JOIN {tbl} t ON ST_Intersects(c.the_geom, t.geom) GROUP BY 1"""
 
 
+def write_ix_areas(con: duckdb.DuckDBPyConnection, ix: dict) -> None:
+    """The top 20 per area of the other boundary types (#123): ix_<type>.json, one per type, read by
+    the Rank page only when that type is picked. The same shape as ix_cd.json."""
+    path = REF / "boundaries_wkb" / "nyc_highcrash_intersections_areas.csv"
+    cols = ["name", "crashcount", "persons_injured", "persons_killed", "pedestrians_injured", "pedestrians_killed",
+            "cyclists_injured", "cyclists_killed", "motorists_injured", "motorists_killed"]
+    by: dict[str, dict[str, list]] = {}
+    for geo, area, *vals in con.execute(f"""
+            SELECT geo, area, {', '.join(cols)} FROM read_csv('{path}', types = {{'area': 'VARCHAR'}})
+            ORDER BY geo, area, area_rank""").fetchall():
+        by.setdefault(geo, {}).setdefault(area, []).append(vals)
+    for geo, boards in by.items():
+        (SITE / f"ix_{geo}.json").write_text(json.dumps({
+            **{k: ix[k] for k in ("window_start", "window_end", "built", "lion_release")},
+            "cols": cols, "boards": boards}, separators=(",", ":")))
+    print(f"wrote {SITE}/ix_<type>.json for {', '.join(by)}")
+
+
 def main() -> None:
     files = sorted(RAW.glob("part-*.csv"))
     if not files:
@@ -438,6 +456,7 @@ def main() -> None:
             "lion_release": ix["lion_release"], "cols": cols, "boards": boards, "areas": areas}, separators=(",", ":")))
         meta["intersections"]["per_board"] = {k: pb[k] for k in ("districts", "jias", "on_a_line") if k in pb}
         print(f"wrote {SITE / 'ix_cd.json'}: {len(rows)} rows in {len(boards)} areas (districts and Joint Interest Areas)")
+    write_ix_areas(con, ix)
     # Which release the district lines come from, for the About page (#82): NYC Planning's own
     # files and pages for each layer, and the same layer's NYC Open Data id.
     meta["boundaries"] = {"release": bnd["release"], "publisher": bnd["publisher"],

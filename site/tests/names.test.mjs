@@ -12,6 +12,10 @@ test('canonicalKey: split-off board and precinct names point at the real area', 
 	assert.equal(canonicalKey('nypd_precinct', 'Manhattan, NYPD Precinct 50'), 'Bronx, NYPD Precinct 50');
 	assert.equal(canonicalKey('city_council', 'City Council 22'), 'City Council 22');
 	assert.equal(canonicalKey('community_board', ''), '');
+	assert.equal(canonicalKey('city_council', '22'), 'City Council 22'); // a bare number is the same area, not a second one (#123)
+	assert.equal(canonicalKey('senate', '07'), 'Senate District 7');
+	assert.equal(canonicalKey('assembly', '36'), 'Assembly District 36');
+	assert.equal(canonicalKey('city_council', ''), '');
 });
 
 test('precinctBorough: NYPD ranges', () => {

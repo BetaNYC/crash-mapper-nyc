@@ -551,6 +551,37 @@
    }
   }
  },
+ "per_area": {
+  "what": "The top 20 in each area of the other boundary types, with the same places, counts, window, tie rule and line rule as per_board",
+  "file": "nyc_highcrash_intersections_areas.csv",
+  "types": {
+   "assembly": {
+    "areas": 65,
+    "with_a_full_list": 65
+   },
+   "borough": {
+    "areas": 5,
+    "with_a_full_list": 5
+   },
+   "city_council": {
+    "areas": 51,
+    "with_a_full_list": 51
+   },
+   "neighborhood": {
+    "areas": 262,
+    "with_a_full_list": 208
+   },
+   "nypd_precinct": {
+    "areas": 78,
+    "with_a_full_list": 78
+   },
+   "senate": {
+    "areas": 28,
+    "with_a_full_list": 28
+   }
+  },
+  "note": "First made 2026-12-23 (#123), for the same window, from crash data through 2026-12-05. The same run gave the same 500 and the same top 20 in every community district as the lists built 2026-11-21."
+ },
  "sources": [
   {
    "name": "Motor Vehicle Collisions - Crashes (h9gi-nx95)",

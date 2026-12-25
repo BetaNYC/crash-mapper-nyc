@@ -44,6 +44,10 @@ update_intersections_crashcount() and highcrash_intersections/refresh_intersecti
      its edge is in its list and the neighboring board's. LION has few corners inside some parks and
      airports, so their lists can be short; the .json reports each area's coverage (corners, crashes,
      and crashes in no circle).
+  6. The top 20 in each area of the site's other boundary types (#123): borough, City Council,
+     Assembly, State Senate, neighborhood and NYPD precinct. The same places, counts, window, tie
+     rule and line rule as step 5. Community districts keep their own file; their top 20 is the
+     first 20 of their top 50.
 
 Inputs
   data/crashes_all_prod_v2.parquet                 pipeline/build.py, or with --crashes the site's
@@ -67,6 +71,9 @@ crashcount), plus where each one came from:
       and killed), citywide_rank (among all places), boards (every district the corner is in,
       space-separated), lon, lat (the kept corner), window_start, window_end, lion_release, built.
       No shapes: each is the same 90-ft circle (or merged circles) as in the citywide list.
+  data/reference/boundaries_wkb/nyc_highcrash_intersections_areas.csv  the top 20 per area of the
+      other boundary types (step 6): geo, area, area_rank, then the same counts. The window, release
+      and build date are in the .json.
 
 Usage
   uv run pipeline/pick_intersections.py [--release 26d] [--through YYYY-MM] [--out CSV]
@@ -86,9 +93,14 @@ CACHE = ROOT / "data/cache/lion"
 OUT = ROOT / "data/reference/boundaries_wkb/nyc_highcrash_intersections.csv"
 HOWMANY = 500
 PER_BOARD = 50  # step 5 (#83)
+PER_AREA = 20  # step 6 (#123)
 BOARD_TOL_FT = 1  # a corner this close to a community district's line is in that district
 MONTHS = 24
 CD_LINES = ROOT / "data/reference/boundaries_wkb/nyc_community_board.csv"  # NYC Planning 26c (#82)
+# step 6: the site's name for a boundary type -> its table and the column that names each area
+AREAS = {"borough": ("nyc_borough", "borough"), "city_council": ("nyc_city_council", "identifier"),
+         "assembly": ("nyc_assembly", "identifier"), "senate": ("nyc_senate", "identifier"),
+         "neighborhood": ("nyc_neighborhood", "identifier"), "nypd_precinct": ("nyc_nypd_precinct", "identifier")}
 TWIN_FT = 50  # corners closer than this are one place (step 3)
 MATCH_FT = 90  # an old circle "is" a new one when its center is within one radius of it
 CHEKPEDS_500 = ROOT / "data/reference/chekpeds/nyc_highcrash_intersections.csv"  # copied from CARTO, kept for comparison
@@ -120,6 +132,7 @@ def main() -> None:
     ap.add_argument("--report", type=pathlib.Path, help="write the comparison here (markdown)")
     ap.add_argument("--circles", type=pathlib.Path, help="intersection circles (default: the --release file in data/cache/lion)")
     ap.add_argument("--cd-lines", type=pathlib.Path, default=CD_LINES, help="community district lines (step 5)")
+    ap.add_argument("--area-lines", type=pathlib.Path, default=CD_LINES.parent, help="folder of the other district lines (step 6)")
     args = ap.parse_args()
     circles = args.circles or CACHE / f"intersections_{args.release.lower()}.parquet"
     if not circles.exists():
@@ -213,6 +226,7 @@ def main() -> None:
         "built": built,
         "rebuild": "every year (#64, #83)",
         "per_board": per_board(con, args.out.with_name(args.out.stem + "_cd.csv"), window, built, args.cd_lines),
+        "per_area": per_area(con, args.out.with_name(args.out.stem + "_areas.csv"), args.area_lines),
         "sources": [
             {"name": "Motor Vehicle Collisions - Crashes (h9gi-nx95)", "publisher": "NYPD, on NYC Open Data",
              "url": "https://data.cityofnewyork.us/d/h9gi-nx95"},
@@ -310,6 +324,41 @@ def per_board(con: duckdb.DuckDBPyConnection, out: pathlib.Path, window: tuple[s
                          "Crashes with no location are in no area.",
         "coverage": coverage,
     }
+
+
+def per_area(con: duckdb.DuckDBPyConnection, out: pathlib.Path, lines: pathlib.Path = CD_LINES.parent) -> dict:
+    """Step 6: the top PER_AREA places in each area of the other boundary types (#123). Needs `ranked`."""
+    con.execute("CREATE TABLE area (geo VARCHAR, area VARCHAR, g GEOMETRY)")
+    for geo, (table, col) in AREAS.items():
+        con.execute(f"""
+          INSERT INTO area SELECT '{geo}', {col},
+            ST_Transform(ST_GeomFromHEXEWKB(the_geom), 'EPSG:4326', 'EPSG:2263', always_xy := true)
+          FROM read_csv('{lines / (table + ".csv")}', all_varchar = true)""")
+    con.execute(f"""
+      CREATE TABLE area_top AS
+      SELECT a.geo, a.area, r.*,
+             row_number() OVER (PARTITION BY a.geo, a.area ORDER BY r.crashcount DESC, r.people_hurt DESC, r.node_id) AS area_rank
+      FROM (SELECT DISTINCT a.geo, a.area, r.node_id  -- an area can be more than one row (islands)
+            FROM ranked r JOIN area a ON ST_DWithin(ST_Point(r.x, r.y), a.g, {BOARD_TOL_FT})) a
+      JOIN ranked r USING (node_id)
+      QUALIFY area_rank <= {PER_AREA}""")
+    con.execute(f"""
+      COPY (
+        SELECT geo, area, area_rank, node_id, name, borough, crashcount, people_hurt,
+               {", ".join(col for col, _ in MODES)}, rank AS citywide_rank
+        FROM area_top ORDER BY geo, area, area_rank
+      ) TO '{out}' (HEADER, DELIMITER ',')""")
+    types = {}
+    for geo, n, full in con.execute(f"""
+        SELECT a.geo, count(*), count(*) FILTER (WHERE n = {PER_AREA})
+        FROM (SELECT DISTINCT geo, area FROM area) a
+        LEFT JOIN (SELECT geo, area, count(*) AS n FROM area_top GROUP BY ALL) USING (geo, area)
+        GROUP BY a.geo ORDER BY a.geo""").fetchall():
+        types[geo] = {"areas": n, "with_a_full_list": full}
+    print(f"wrote {out}: top {PER_AREA} per area; " + "; ".join(f"{g} {v['with_a_full_list']} of {v['areas']} full" for g, v in types.items()))
+    return {"what": f"The top {PER_AREA} in each area of the other boundary types, with the same places, counts, window, "
+                    "tie rule and line rule as per_board",
+            "file": out.name, "types": types}
 
 
 def merge_twins(con: duckdb.DuckDBPyConnection) -> None:

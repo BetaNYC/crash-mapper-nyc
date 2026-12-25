@@ -37,15 +37,21 @@ export function boardRows(data, id) {
 	return rows.map((r) => Object.fromEntries(data.cols.map((c, i) => [c, r[i]])));
 }
 
-let cache = null;
-/** The file, fetched once per page. */
+const cache = new Map();
+/** A list file, fetched once per page. */
 export function loadBoardIx(url) {
-	cache ??= fetch(url).then((r) => {
+	if (!cache.has(url)) cache.set(url, fetch(url).then((r) => {
 		if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
 		return r.json();
-	}).catch((e) => { cache = null; throw e; });
-	return cache;
+	}).catch((e) => { cache.delete(url); throw e; }));
+	return cache.get(url);
 }
+
+/** The file with a boundary type's lists (#123), or '' for intersections, which have none. */
+export const ixFile = (geo) => (geo === 'intersection' ? '' : geo === 'community_board' ? 'ix_cd.json' : `ix_${geo}.json`);
+/** A chart page's area key -> its id in that file: "City Council 22" -> "22", "Astoria (Central)" as is. */
+export const ixAreaId = (geo, key) => (geo === 'community_board' ? boardId(key)
+	: geo === 'borough' || geo === 'neighborhood' ? String(key ?? '') : String(key ?? '').match(/(\d+)$/)?.[1] ?? '');
 
 /** GeoJSON points for the map: one per intersection, with its rank in the district. */
 export function boardPoints(rows) {

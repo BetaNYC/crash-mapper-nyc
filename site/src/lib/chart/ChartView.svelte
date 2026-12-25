@@ -1,8 +1,6 @@
 <script>
 	import NavExtras from '../NavExtras.svelte';
 	import { ixWords } from '../ixlist.js';
-	import BoardIx from '../BoardIx.svelte';
-	import { boardId } from '../boardix.js';
 	import { ix } from '../ixstate.svelte.js';
 	// The chart views' frame (nyc-crash-mapper-chart-view src/containers/App.jsx and
 	// components/Sidebar): header, timeline, chart area and legend on the left; Chart Options on
@@ -80,6 +78,7 @@
 			const k = canonicalKey(c.geo, c[which]);
 			if (k !== c[which]) { c[which] = k; changed = true; }
 		}
+		if (c.secondary && c.secondary === c.primary) { c.secondary = ''; changed = true; }
 		if (changed) onstate();
 	});
 	// Matches the words shown, the full name, or a usual short form (searchText in names.js).
@@ -92,7 +91,8 @@
 		loading, entities, citywide, borough, custom, hasCustom: c.lngLats.length > 2, fields, colors: COLORS, names,
 		primary: c.primary ? entities.filter((d) => d[c.geo] === c.primary) : [],
 		secondary: c.secondary ? entities.filter((d) => d[c.geo] === c.secondary) : [],
-		reference: refValues, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle
+		reference: refValues, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle,
+		covered: phone && optionsOpen
 	});
 
 	/** toggleEntity, rule for rule */
@@ -144,7 +144,7 @@
 	</details>
 	<div class="areas">
 		<h6 class="sec">Select Areas (Up to Two)</h6>
-		{#if areaHint(c.view)}<p class="pick-note">{areaHint(c.view)}</p>{/if}
+		{#if areaHint(c.view, c.geo)}<p class="pick-note">{areaHint(c.view, c.geo)}</p>{/if}
 		{#if c.primary && c.secondary}<p class="pick-note">Picking another area replaces {label(c.geo, c.secondary)}.</p>{/if}
 		<input type="search" placeholder="Search {typeName(c.geo, true)}" bind:value={term} />
 		<ul class="list">
@@ -153,12 +153,6 @@
 			{/each}
 		</ul>
 	</div>
-	{#if c.geo === 'community_board'}
-		<!-- #83: each picked board's own top 50 -->
-		{#each [c.primary, c.secondary].filter((k) => boardId(k)) as key (key)}
-			<BoardIx cd={boardId(key)} label={label(c.geo, key)} />
-		{/each}
-	{/if}
 {/snippet}
 
 <div class="chart-app" class:phone>
@@ -191,7 +185,8 @@
 		<div class="detailchart">
 			{#if loading}
 				<p class="message"><span class="spinner"></span>Loading data...</p>
-			{:else if !anyType}
+			{:else if !anyType && !(c.view === 'rank' && c.geo !== 'intersection' && (c.primary || c.secondary))}
+				<!-- a picked area's top 20 (#123) does not depend on the filters -->
 				<p class="message">Select one or more crash filter types</p>
 			{:else}
 				{@render chart?.({ ...ctx, slot: 'main' })}

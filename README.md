@@ -96,8 +96,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
   `data/validation/intersections-2026-11.md` compares the two.
 - **Top 50 in each community board** (#83, asked for by CHEKPEDS): pick a community board on the
-  map and turn on **Top intersections** (#119, off at first, `top=1` in the link), or pick one on
-  the chart pages, and its own list shows: the places in that board (up to 50; parks and airports have fewer) with the most
+  map and turn on **Top intersections** (#119, off at first, `top=1` in the link), and its own list shows: the places in that board (up to 50; parks and airports have fewer) with the most
   crashes that injured or killed someone, with the same circles, twin rule, window and tie rule
   as the 500, and the crashes, people injured and people killed (pedestrians, cyclists,
   motorists) in the window. The map rings and numbers them, and the legend says what the rings are;
@@ -123,6 +122,14 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   and the site says so. Not compared with DOT's VZV Priority Intersections (`tmt9-43em`) on the
   site: that list ranks pedestrians killed or severely injured, from the Borough Pedestrian
   Safety Action Plans, and its date is not stated.
+- **Top 20 in any area, on Rank** (#123, asked for by a tester): each card names the area's worst
+  intersection, and picking an area (or two) swaps the cards for its top 20, with the same circles,
+  twin rule, window, tie rule and line rule as the lists above. The page's filters and dates do not
+  change them, and it says which months they cover. Every boundary type but Intersection:
+  community boards use the first 20 of their top 50; the other six come from
+  `data/reference/boundaries_wkb/nyc_highcrash_intersections_areas.csv` (`pick_intersections.py`,
+  step 6), which `build.py` writes as `ix_<type>.json`, loaded only when that type is picked. All
+  areas have 20 but 54 of the 262 neighborhoods, mostly parks and cemeteries. The board list that was in the chart pages' side panel is gone; the map keeps it.
 - The original's funder logos are shown as text only.
 - Changed from the original after Noel's review (2026-11-19, #19): Share, Disclaimer and
   Copyright moved from the foot of Map Options into the top menu (About ▾, Help, Share), and
@@ -206,7 +213,7 @@ workflow by hand.
 (a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
 day: remove the tag in `site/src/app.html` and add the domain.
 
-**Every year, the top 500 intersections and the top 50 per community board are rebuilt**
+**Every year, the top 500 intersections, the top 50 per community board and the top 20 per area are rebuilt**
 (`.github/workflows/rebuild-intersections.yml`, #64, #83; every two years until #83). It checks on the
 2nd of each month and acts only when the list in
 `data/reference/boundaries_wkb/nyc_highcrash_intersections.json` is 12 months old or more (or when run
@@ -261,7 +268,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   method (crashes with an injury or death in 24 full months, inside each circle; top 500).
   Twin corners (less than 50 ft apart, one real crossing) are merged into one place first, so
   one crossing takes one spot; the rule is written at the top of the script. Also the top 50 in
-  each community district (#83), and the counts by mode for them.
+  each community district (#83), the top 20 in every other area (#123), and the counts by mode for them.
 - `.github/workflows/rebuild-intersections.yml`: the yearly rebuild of the 500 and the top 50 per board (#64, #83).
 - `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
 - `pipeline/build_parking.py`: illegal parking complaints to 311 for the map layer (#36), read
@@ -271,7 +278,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/sql.js`: the original queries, ported. Changes are marked `CHANGED`.
   - `src/lib/db.js`: DuckDB in the browser.
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
-  - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options and Chart Options.
+  - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
   - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.

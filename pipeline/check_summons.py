@@ -38,9 +38,10 @@ def problems(counts: dict[str, dict[str, int]], updated: dict[str, dt.datetime],
         n, k = counts[ds][m], site.get(m, 0)
         if m <= today and k < n * SHORT and now - updated[ds] > dt.timedelta(days=GRACE_DAYS):
             out.append(f"{m}: NYPD has {n:,} summonses, the site has {k:,}")
-    y, m = map(int, min(site, default=today).split("-"))
+    real = [x for x in site if x <= today]
+    y, m = map(int, min(real, default=today).split("-"))
     said = {line[:7] for line in out}
-    while (month := f"{y}-{m:02d}") < min(max(site, default=today), today):
+    while (month := f"{y}-{m:02d}") < max(real, default=today):
         if month not in site and month not in said:
             out.append(f"{month}: the site skips this month")
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)

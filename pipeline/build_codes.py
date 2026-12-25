@@ -57,7 +57,7 @@ def join(nypd: list[tuple[str, str]], dmv: list[tuple[str, str]]) -> tuple[dict,
     """{law: {code: words or None}} for every (law, code) NYPD uses, and what a person should check."""
     words, laws, bare = collections.defaultdict(set), collections.defaultdict(set), collections.defaultdict(set)
     for code, w in dmv:
-        if code and w:
+        if code and (w or "").strip():
             words[code].add(w)
             bare[re.sub(r"\W", "", code)].add(code)
     for law, code in nypd:
@@ -83,9 +83,10 @@ def merge(old: dict, new: dict, dmv_codes: set[str]) -> dict:
     """`new` over `old`. An old code stays, and keeps its words while DMV does not list it."""
     out = {law: dict(codes) for law, codes in old.items()}
     for law, codes in new.items():
+        mine = out.setdefault(law, {})
         for code, words in codes.items():
-            if words or code in dmv_codes or code not in out.setdefault(law, {}):
-                out[law][code] = words
+            if words or code in dmv_codes or code not in mine:
+                mine[code] = words
     return {law: dict(sorted(out[law].items())) for law in sorted(out)}
 
 
@@ -109,7 +110,7 @@ def main() -> None:
     laws, check = join([(r.get("chg_law_cd", ""), r.get("violation_code", "")) for r in nypd],
                        [(r.get("violation_charged_code", ""), r.get("violation_description", "")) for r in dmv])
     old = json.loads(OUT.read_text())["laws"] if OUT.exists() else {}
-    laws = merge(old, laws, {r.get("violation_charged_code") for r in dmv if r.get("violation_description")})
+    laws = merge(old, laws, {r.get("violation_charged_code") for r in dmv if (r.get("violation_description") or "").strip()})
     changed = changes(old, laws)
     if changed:
         OUT.write_text(json.dumps({"built": dt.date.today().isoformat(), "laws": laws}, indent=1) + "\n")

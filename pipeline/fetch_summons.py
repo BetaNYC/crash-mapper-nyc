@@ -49,6 +49,7 @@ Usage: uv run pipeline/fetch_summons.py [--dataset 57p3-pdcj] [--force]
 """
 import argparse
 import csv
+import datetime as dt
 import io
 import json
 import pathlib
@@ -139,15 +140,17 @@ def fetch_month(portal: soda.Portal, ds: str, month: str, want: int) -> bytes:
     return b"".join(p if p.endswith(b"\n") else p + b"\n" for p in pages)
 
 
-def kept_months(old: dict, counts: dict[str, int]) -> dict[str, int]:
+def kept_months(old: dict, counts: dict[str, int], today: str) -> dict[str, int]:
     """The months of earlier years to keep from the last pull: {month: summonses}. A month of the
-    newest year is never kept: there NYPD's own file is right."""
-    year = max(counts, default="9999")[:4]
+    newest year is never kept: there NYPD's own file is right. `today` is YYYY-MM; a later month is a
+    typo date. With no months at all (cleared for the new year), everything is kept."""
+    year = max((m for m in counts if m <= today), default="9999")[:4]
     return {m: n for m, n in sorted({**old.get("kept", {}), **old.get("months", {})}.items())
             if m[:4] < year and counts.get(m, 0) * 2 < n}
 
 
-def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path = RAW) -> dict:
+def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path = RAW,
+          today: str | None = None) -> dict:
     meta = portal.meta(ds)
     if DATASETS[ds].lower() not in (meta.get("name") or "").lower():
         raise SystemExit(f"{ds} is now named {meta.get('name')!r}, expected {DATASETS[ds]!r}; check the portal")
@@ -162,6 +165,8 @@ def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path =
             return old
     counts, no_date = month_counts(portal, ds)
     log("counts", dataset=ds, months=len(counts), summonses=sum(counts.values()), no_date=no_date)
+    if not counts and ds != YTD:  # only Year to Date can be empty, at the new year
+        raise SystemExit(f"{ds}: the portal counts no summonses; keeping the last pull")
     # Resume: months finished by an interrupted pull of the same rowsUpdatedAt are kept.
     prog_p = tmp / "progress.json"
     prog = json.loads(prog_p.read_text()) if prog_p.exists() else {}
@@ -176,9 +181,9 @@ def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path =
         prog["done"][month] = want
         prog_p.write_text(json.dumps(prog))
         log("month", dataset=ds, month=month, summonses=want)
-    prog_p.unlink()
+    prog_p.unlink(missing_ok=True)  # never written when there are no months
     # ponytail: kept months stay in the saved pull for good (about 10 MB a year), used or not.
-    kept = kept_months(old, counts) if ds == YTD else {}
+    kept = kept_months(old, counts, today or dt.date.today().strftime("%Y-%m")) if ds == YTD else {}
     for month in kept:
         shutil.copyfile(folder / f"{month}.csv", tmp / f"{month}.csv")
         counts.pop(month, None)

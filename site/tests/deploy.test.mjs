@@ -42,7 +42,7 @@ test('the guards are all there: plates checked before the data is kept and again
 // ---- scripts/data_store.sh against a stand-in for gh that keeps the release in a folder
 const GH = `#!/usr/bin/env bash
 echo "$*" >> "$STORE/calls"
-case "$GH_DOWN:$1 $2" in all:*|view:"release view") echo "HTTP 502" >&2; exit 1 ;; esac
+case "$GH_DOWN:$1 $2" in all:*|view:"release view"|file:"release download") echo "HTTP 502" >&2; exit 1 ;; esac
 case "$1 $2" in
   "release view") [ -d "$STORE/$3" ] || { echo "release not found" >&2; exit 1; }; [ $# -le 3 ] || ls "$STORE/$3" ;;
   "release list") ;;
@@ -60,14 +60,19 @@ function store() {
 	chmodSync(join(at, 'bin/gh'), 0o755);
 	let n = 0;
 	const gh = (GH_DOWN) => (...a) => spawnSync('bash', [join(root, 'scripts/data_store.sh'), ...a], { encoding: 'utf8', env: { ...process.env, PATH: `${join(at, 'bin')}:${process.env.PATH}`, STORE: at, GH_DOWN } });
-	const run = gh(''), down = gh('all'), flaky = gh('view'); // flaky: GitHub answers, but not about the release
-	/** The smallest folder that is whole (pipeline/check_data.py): two months, and its list of files. */
-	const data = (text, rows = 1000) => {
-		const d = join(at, `built-${n++}`), packs = ['index.json', 'totals/citywide.json', ...['hurt', 'none'].flatMap((s) => ['2026-12', '2027-01'].map((m) => `${s}/m/${m}.bin`))].map((f) => `packs/abc/${f}`);
+	const run = gh(''), down = gh('all'), nofile = gh('file'), flaky = gh('view'); // flaky: GitHub answers, but not about the release
+	/** The smallest folder that is whole (pipeline/check_data.py): two months, and its list of files. by: other months, per kind. */
+	const data = (text, rows = 1000, by = {}) => {
+		const crashes = by.crashes ?? { '2026-12': rows - 100, '2027-01': 100 }, layers = Object.entries(by).filter(([k]) => k !== 'crashes');
+		const said = {
+			'totals/citywide.json': { from: '2026-12', month: Object.keys(crashes).map((m) => +m.slice(0, 4) * 12 + +m.slice(5) - (2026 * 12 + 12)), crashes: Object.values(crashes) },
+			...Object.fromEntries(layers.map(([k, months]) => [`${k}/meta.json`, { months: Object.entries(months).map(([month, n]) => ({ month, [k === 'parking' ? 'complaints' : 'summonses']: n })) }]))
+		};
+		const d = join(at, `built-${n++}`), packs = ['index.json', ...Object.keys(said), ...['hurt', 'none'].flatMap((s) => ['2026-12', '2027-01'].map((m) => `${s}/m/${m}.bin`))].map((f) => `packs/abc/${f}`);
 		const size = Object.fromEntries(['hurt', 'none'].map((s) => [s, { m: { '2026-12': 1, '2027-01': 1 } }])), files = {};
 		for (const f of [...packs, 'boundaries/borough.geojson']) {
 			mkdirSync(join(d, f, '..'), { recursive: true });
-			const words = f.endsWith('index.json') ? JSON.stringify({ size, text }) : text;
+			const words = f.endsWith('index.json') ? JSON.stringify({ size, text }) : f.endsWith('.json') && f.startsWith('packs') ? JSON.stringify(said[f.slice('packs/abc/'.length)]) : text;
 			writeFileSync(join(d, f), words);
 			files[f] = Buffer.byteLength(words);
 		}
@@ -76,7 +81,7 @@ function store() {
 		return d;
 	};
 	const put = (stamp, version, rows = 1000, d = data(stamp, rows)) => { const name = `site-data-${stamp}-${rows}-${version}.tar.zst`; mkdirSync(join(at, 'data'), { recursive: true }); assert.equal(spawnSync('bash', ['-c', `tar -C "${d}" -cf - . | zstd -q -o "${join(at, 'data', name)}"`]).status, 0); return name; };
-	return { at, run, down, flaky, data, put, version: run('version').stdout.trim() };
+	return { at, run, down, flaky, nofile, data, put, version: run('version').stdout.trim() };
 }
 
 test('data store: kept data comes back whole; no data for this code ends with 3; half-built data is refused', () => {
@@ -89,7 +94,7 @@ test('data store: kept data comes back whole; no data for this code ends with 3;
 	const back = s.run('restore', join(s.at, 'out'));
 	assert.equal(back.status, 0, back.stderr);
 	assert.equal(back.stdout, saved.stdout);
-	assert.equal(readFileSync(join(s.at, 'out/packs/abc/totals/citywide.json'), 'utf8'), 'tonight');
+	assert.equal(readFileSync(join(s.at, 'out/packs/abc/hurt/m/2026-12.bin'), 'utf8'), 'tonight');
 	assert.equal(s.run('restore', join(s.at, 'out')).status, 1, 'never replaces a folder that is there');
 });
 
@@ -105,6 +110,48 @@ test('data store: data that is not whole is never kept, and never pushes out the
 	refused(() => {}, 'only 989 crashes, and 1000 in the data kept last', 989);
 	assert.equal(s.run('save', s.data('fine', 990)).status, 0, 'the City takes a few back now and then');
 	assert.equal(before().length, 2);
+});
+
+test('data store: a month that is gone or far smaller than in the last data is not kept; a person can say once that fewer is right', () => {
+	const s = store(), before = () => readdirSync(join(s.at, 'data')).length;
+	const last = { crashes: { '2026-10': 7831, '2026-11': 7105, '2026-12': 4998 }, parking: { '2026-10': 59307, '2026-11': 56941, '2026-12': 41088 }, summons: { '2026-08': 54030, '2026-09': 49477 } };
+	const rows = 2_315_159, change = (kind, months) => ({ ...last, [kind]: Object.fromEntries(Object.entries({ ...last[kind], ...months }).filter(([, n]) => n !== null)) });
+	const save = (by, n = rows, ...more) => s.run('save', s.data('new', n, by), ...more);
+	assert.equal(save(last).status, 0, 'the first one');
+	const no = (r, says) => { assert.equal(r.status, 1, says); assert.match(r.stderr, new RegExp(says)); assert.equal(before(), 1, says); };
+	// November is 0.31% of all crashes: far under the 1%
+	no(save(change('crashes', { '2026-11': null }), rows - 7105), 'no crashes at all in 2026-11');
+	no(save(change('crashes', { '2026-11': null }), rows - 7105, '--fewer-ok'), 'no crashes at all in 2026-11');
+	no(save(change('crashes', { '2026-11': null, '2026-12': null }), rows - 12103), 'no crashes at all in 2026-11, and 7105 in the data kept last');
+	no(save(change('crashes', { '2026-11': null, '2026-12': null }), rows - 12103, '--fewer-ok'), 'no crashes at all in 2026-11, and 7105');
+	no(save(change('crashes', { '2026-11': 5600 })), 'only 5600 crashes in 2026-11, and 7105 in the data kept last[^]*gh workflow run data.yml -f fewer_ok=true');
+	no(save(change('parking', { '2026-11': null }), rows, '--fewer-ok'), 'no complaints at all in 2026-11');
+	no(save(change('parking', { '2026-10': 40000 })), 'only 40000 complaints in 2026-10');
+	no(save(change('summons', { '2026-08': 1 })), 'only 1 summonses in 2026-08');
+	no(save(change('summons', { '2026-08': null, '2026-09': null }), rows, '--fewer-ok'), 'no summonses');
+	no(save({ crashes: last.crashes, parking: last.parking }), 'no summonses at all in 2026-08, and 54030');
+	no(save(last, 2_200_000), 'only 2200000 crashes, and 2315159');
+	// normal nights: a little less here and there, and a new month that begins, then starts over
+	assert.equal(save({ ...change('crashes', { '2026-11': 7000, '2027-01': 60 }), parking: { ...last.parking, '2027-01': 1500 } }).status, 0, 'a new month');
+	assert.equal(save(change('crashes', { '2027-01': 20 })).status, 0, 'the first days of a month may do anything');
+	// a person says so: once, and that data is what the next night is measured by
+	const r = save(change('crashes', { '2026-11': 5000 }), 2_200_000, '--fewer-ok');
+	assert.equal(r.status, 0, r.stderr);
+	assert.match(r.stderr, /only 5000 crashes in 2026-11.*a person said that is right/);
+	assert.equal(save(change('crashes', { '2026-11': 5001 }), 2_200_001).status, 0);
+	assert.equal(save(change('crashes', { '2026-11': 2000 }), 2_197_000).status, 1, 'the next time it stops again');
+	assert.match(flow('data.yml'), /fewer_ok:[^]*type: boolean[^]*data_store\.sh save site\/static\/data \$\{\{ inputs\.fewer_ok && '--fewer-ok' \|\| '' \}\}/);
+	assert.match(readFileSync(join(root, 'README.md'), 'utf8'), /gh workflow run data\.yml -f fewer_ok=true/);
+});
+
+test('data store: the last data did not come, so there is nothing to compare with: not kept', () => {
+	const s = store(), good = s.put('20260101T000000Z', s.version), broken = s.put('20260102T000000Z', s.version);
+	writeFileSync(join(s.at, 'data', broken), 'not a file');
+	assert.equal(s.run('save', s.data('half', 989)).status, 1, 'a broken one is passed over for the one before it');
+	const r = s.nofile('save', s.data('new'));
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /did not come/);
+	assert.deepEqual(readdirSync(join(s.at, 'data')).sort(), [good, broken]);
 });
 
 test('data store: the newest file wins, a broken one falls back to the one before, other code\'s data is not used', () => {
@@ -151,4 +198,49 @@ test('a run that was waiting when a saved version was put back does not publish 
 	chmodSync(join(bin, 'gh'), 0o755);
 	const ask = (STATE) => spawnSync('bash', ['-e', '-c', check], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STATE, GITHUB_REPOSITORY: 'x/y' } }).status;
 	assert.deepEqual([ask('active'), ask('disabled_manually'), ask('')], [0, 1, 1]);
+});
+
+/** The "run: |" text of a workflow's step. */
+const step = (name, title) => does(name).split(`- name: ${title}`)[1].split('run: |\n')[1].split(/\n {6}\S/)[0].replaceAll(/^ {10}/gm, '');
+
+test('put-back stops every run of the build that has not ended, also one that starts running between two questions', () => {
+	const at = mkdtempSync(join(tmpdir(), 'gh-')), text = step('put-back.yml', 'Turn off the build workflow, and stop its runs');
+	// Run 7 goes from waiting to running after each question about one state; 8 ends only at the second cancel; 9 ended long ago.
+	writeFileSync(join(at, 'gh'), `#!/usr/bin/env node
+const fs = require('node:fs'), { execFileSync } = require('node:child_process');
+const f = process.env.AT + '/state.json', s = JSON.parse(fs.readFileSync(f)), a = process.argv.slice(2), line = a.join(' ');
+fs.appendFileSync(process.env.AT + '/calls', line + '\\n');
+let code = 0;
+if (line === 'workflow disable deploy.yml') s.off = true;
+else if (a[0] === 'api') {
+	if (process.env.DOWN) process.exit(1);
+	const one = line.match(/status=(\\w+)/)?.[1];
+	const runs = s.runs.filter((r) => !one || r.status === one);
+	process.stdout.write(execFileSync('jq', ['-r', a[a.indexOf('--jq') + 1]], { input: JSON.stringify({ workflow_runs: runs }) }));
+	if (one) for (const r of s.runs) if (r.id === 7 && r.status !== 'completed') r.status = one === 'queued' ? 'queued' : 'in_progress';
+} else if (a[0] === 'run' && a[1] === 'cancel') {
+	const r = s.runs.find((r) => String(r.id) === a[2]);
+	if (r.status === 'completed' || (r.left ??= 0) > 0) { r.left--; code = 1; } else r.status = 'completed';
+} else code = 9;
+fs.writeFileSync(f, JSON.stringify(s));
+process.exit(code);
+`);
+	chmodSync(join(at, 'gh'), 0o755);
+	const run = (runs, DOWN = '') => {
+		writeFileSync(join(at, 'state.json'), JSON.stringify({ runs }));
+		writeFileSync(join(at, 'calls'), '');
+		const r = spawnSync('bash', ['-e', '-c', text], { encoding: 'utf8', env: { ...process.env, PATH: `${at}:${process.env.PATH}`, AT: at, DOWN, GH_REPO: 'x/y', PAUSE: '0' } });
+		return { ...r, ...JSON.parse(readFileSync(join(at, 'state.json'), 'utf8')), calls: readFileSync(join(at, 'calls'), 'utf8') };
+	};
+	const r = run([{ id: 7, status: 'waiting' }, { id: 8, status: 'pending', left: 1 }, { id: 9, status: 'completed' }]);
+	assert.equal(r.status, 0, r.stderr);
+	assert.ok(r.off);
+	assert.deepEqual(r.runs.map((x) => x.status), ['completed', 'completed', 'completed']);
+	assert.ok(r.calls.startsWith('workflow disable'), 'off first, so no new run can start');
+	assert.doesNotMatch(r.calls, /cancel 9/);
+	assert.equal(run([{ id: 8, status: 'in_progress', left: 99 }]).status, 1, 'a run that will not stop: nothing is put back');
+	assert.equal(run([], 'yes').status, 1, 'GitHub does not say what runs: nothing is put back');
+	const flow = does('put-back.yml');
+	assert.ok(flow.indexOf(', and stop its runs') < flow.indexOf('actions/deploy-pages'));
+	assert.match(flow, /group: put-back/, 'a push cannot push it out of the queue');
 });

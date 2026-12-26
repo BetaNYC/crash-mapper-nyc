@@ -225,7 +225,9 @@ GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site
 - **The data** (`.github/workflows/data.yml`, "Refresh the data") is built every night and when run by hand,
   then kept in the GitHub release `data` (the last four, `scripts/data_store.sh`), never committed. It then
   starts the next one. If a source is down the run stops and the last good data stays. Data with a file missing
-  or empty, or with over 1% fewer crashes than the night before, is not kept (`pipeline/check_data.py`).
+  or empty, or with a month gone, over 1% fewer crashes, or a month over 20% down from the last kept data, is not
+  kept (`pipeline/check_data.py`; crashes, parking complaints and summonses).
+- **If the City really took that many back**, say so once, for one run: `gh workflow run data.yml -f fewer_ok=true`. A month that is gone still stops it.
 - **The site** (`.github/workflows/deploy.yml`, "Build and deploy") runs on every push to `main`. It takes the
   newest kept data, checks it, builds the pages and publishes. It asks no City server for anything, so a
   change to a page still goes out when they are down.
@@ -233,7 +235,7 @@ GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site
   the data" by itself, and the change is live when that is done. The live site stays as it is until then.
 - **To force fresh data**, run "Refresh the data" by hand.
 - **To undo**, run "Put back a saved version" (`put-back.yml`). It turns off "Build and deploy", the only workflow that
-  publishes. "Refresh the data" keeps running but cannot publish until someone turns the other on again.
+  publishes, and stops its runs. "Refresh the data" keeps running but cannot publish until someone turns the other on again.
 
 **Prototype, not launched.** The page carries a `noindex` tag and there is no custom domain
 (a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
@@ -269,6 +271,8 @@ server, so it also runs on a saved copy of the site: `uv run pipeline/build_pack
 Every build gets a folder of its own, named by a checksum of its input, and `meta.json` says which one is out.
 A page reads `meta.json` once and stays with that build, so files of two nights are never added up or joined.
 A page left open past a new night says "New data came out while this page was open" and offers to load it.
+When another version of the site was put back, it says "This page changed" and offers to load it again.
+A month with nothing in it between two others stops the build: it was lost on the way, it is not a 0.
 
 - **Crashes** are cut three ways: one file per month, per year, and per community board. The site picks
   the fewest new bytes (`site/src/lib/data/plan.js`): a short range reads months, a long one years, a long

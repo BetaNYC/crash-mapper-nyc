@@ -3,9 +3,11 @@
 # until someone deletes it, so the site can go out when the City's servers are down.
 #
 #   data_store.sh version          a checksum of the code and tables that build the data
-#   data_store.sh save FOLDER      keep FOLDER (site/static/data) as a new file, and the last few before it.
-#                                  Refused when a file is missing (pipeline/check_data.py), or when it has over 1%
-#                                  fewer crashes than the file before it (their number is in the file's name)
+#   data_store.sh save FOLDER [--fewer-ok]
+#                                  keep FOLDER (site/static/data) as a new file, and the last few before it.
+#                                  Refused when a file or a month is missing, or when there is much less in it than
+#                                  in the file before it (pipeline/check_data.py). --fewer-ok, this once: a person
+#                                  says fewer is right; never for a missing month
 #   data_store.sh restore FOLDER   put the newest file made by this version of the code in FOLDER (a new folder)
 #
 # restore ends with 3 when no file was made by this version: the data must be built first. GitHub not
@@ -37,23 +39,34 @@ files() { # newest first; only files that arrived whole. No answer from GitHub i
   grep '^site-data-' <<< "$all" | sort -r || true
 }
 
+fetch() { # NAME DIR: the kept file NAME, unpacked in DIR/new. 1: it did not come; 2: it is not whole
+  gh release download "$RELEASE" -p "$1" -D "$2" >&2 || return 1
+  mkdir "$2/new"
+  zstd -q -d -c "$2/$1" | tar -C "$2/new" -xf - && python3 pipeline/check_data.py "$2/new" > /dev/null || return 2
+}
+
 case "${1:-}" in
   version) version ;;
   save)
-    rows=$(python3 pipeline/check_data.py "$2")
+    python3 pipeline/check_data.py "$2" > /dev/null
     code=0; has_release || code=$?
     if [ "$code" = 3 ]; then
       gh release create "$RELEASE" --latest=false --title "Built data (not a code release)" \
         --notes "The site's data as the nightly job built it. deploy.yml publishes the newest file. Written by .github/workflows/data.yml." >&2
     elif [ "$code" != 0 ]; then exit 1; fi
     kept=$(files)
-    # site-data-<when>-<crashes>-<version>.tar.zst
-    last=$(head -n 1 <<< "$kept" | cut -d- -f4)
-    if [ -n "$last" ] && [ $((rows * 100)) -lt $((last * 99)) ]; then
-      echo "only $rows crashes, and $last in the data kept last; this data is not kept. If that is right, delete the files in the release \"$RELEASE\" and run again" >&2
-      exit 1
-    fi
+    # the last good data, whatever code built it, to compare with month by month
+    last=()
+    for name in $kept; do
+      tmp=$(mktemp -d); code=0
+      fetch "$name" "$tmp" || code=$?
+      [ "$code" != 1 ] || { echo "$name did not come, so there is nothing to compare with; this data is not kept" >&2; exit 1; }
+      if [ "$code" = 0 ]; then last=("$tmp/new"); break; fi
+      echo "$name is not whole; comparing with the one before it" >&2
+    done
+    rows=$(python3 pipeline/check_data.py "$2" ${last[@]+"${last[@]}"} ${3:+"$3"})
     tmp=$(mktemp -d)
+    # site-data-<when>-<crashes>-<version>.tar.zst
     name="site-data-$(date -u +%Y%m%dT%H%M%SZ)-$rows-$(version).tar.zst"
     tar -C "$2" -cf - . | zstd -q -T0 -6 -o "$tmp/$name"
     gh release upload "$RELEASE" "$tmp/$name" >&2
@@ -71,8 +84,7 @@ case "${1:-}" in
     [ -n "$mine" ] || { echo "no saved data was built by this version of the code ($v)" >&2; exit 3; }
     for name in $mine; do
       tmp=$(mktemp -d)
-      mkdir "$tmp/new"
-      if gh release download "$RELEASE" -p "$name" -D "$tmp" >&2 && zstd -q -d -c "$tmp/$name" | tar -C "$tmp/new" -xf - && python3 pipeline/check_data.py "$tmp/new" > /dev/null; then
+      if fetch "$name" "$tmp"; then
         mkdir -p "$(dirname "$2")"
         mv "$tmp/new" "$2"
         echo "$name"
@@ -82,5 +94,5 @@ case "${1:-}" in
     done
     exit 1
     ;;
-  *) sed -n '2,15p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,17p' "$0" >&2; exit 2 ;;
 esac

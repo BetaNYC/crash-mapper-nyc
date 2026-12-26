@@ -162,8 +162,9 @@
 <style>
 	.by { font-style: italic; }
 	.find { display: block; margin: 10px 0 6px; font: 500 14px var(--roboto); }
-	.find input { display: block; width: 100%; max-width: 24rem; height: 44px; margin-top: 4px; padding: 0 10px; border: 1px solid #767676; border-radius: 4px; font: 16px var(--roboto); }
+	.find input { display: block; width: 100%; max-width: 24rem; height: 44px; margin-top: 4px; padding: 0 10px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine); font: 16px var(--roboto); }
+	.find input::placeholder { color: var(--hint); opacity: 1; }
 	details { margin: 0; } summary { min-height: 44px; display: list-item; padding: 11px 0; cursor: pointer; }
 	.codes { list-style: none; padding: 0; margin: 0 0 8px; font-size: 14px; }
-	.codes li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; margin: 0; padding: 4px 0; border-bottom: 1px solid #ddd; }
+	.codes li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; margin: 0; padding: 4px 0; border-bottom: 1px solid var(--line); }
 </style>

@@ -43,29 +43,29 @@
 
 <style>
 	/* #36 legend on the map */
-	.pk-key { position: absolute; z-index: 4; left: 50px; top: 66px; max-width: 250px; background: rgba(255, 255, 255, .94); color: #163a70;
-		border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); padding: 6px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+	.pk-key { position: absolute; z-index: 4; left: 50px; top: 66px; max-width: 250px; background: var(--ui-grey); color: var(--off-white);
+		border-radius: 4px; box-shadow: var(--shadow); padding: 6px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
 	.pk-key strong { display: flex; align-items: center; gap: 6px; }
-	.pk-key i.sq { border-radius: 0; background: #105b63; }
-	.pk-key i.ring, .pk-key-btn i.ring { background: #fff; box-shadow: 0 0 0 2px #105b63; }
- /* #106: like the map's numbered rings */
+	.pk-key i.sq { border-radius: 0; background: var(--marine); }
+	.pk-key i.ring, .pk-key-btn i.ring { background: var(--white); box-shadow: 0 0 0 2px var(--marine), 0 0 0 3px var(--off-white); }
+	/* #106: like the map's numbered rings */
 	.pk-key .shield { display: inline-flex; }
-	.pk-key i { width: 9px; height: 9px; border-radius: 50%; background: #2359a8; box-shadow: 0 0 0 1px #fff, 0 0 0 2px #163a70; }
-	.pk-key button { border: 0; background: none; padding: 0; color: #2359a8; text-decoration: underline; font: inherit; cursor: pointer; }
+	.pk-key i { width: 9px; height: 9px; border-radius: 50%; background: var(--parking); box-shadow: 0 0 0 1px var(--white); }
+	.pk-key button { border: 0; background: none; padding: 0; color: var(--yellow-orange); text-decoration: underline; font: inherit; cursor: pointer; }
 	:global(.phone) .pk-key { left: 8px; top: 64px; max-width: calc(100% - 80px); }
 	/* #102: full-screen map, folded panels */
 	.pk-key { padding-right: 30px; }
 	.pk-key .fold { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: none;
-		color: #163a70; font-size: 18px; line-height: 22px; text-decoration: none; cursor: pointer; }
-	.pk-key .fold:hover { background: #e8eef7; }
+		color: inherit; font-size: 18px; line-height: 22px; text-decoration: none; cursor: pointer; }
+	.pk-key .fold:hover { background: var(--grey-3); }
 	.key-groups { list-style: none; margin: 0 0 2px 15px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
 	.key-groups li { display: flex; align-items: center; gap: 5px; font-size: 11px; }
-	.pk-key i.sq, .pk-key-btn i.sq { box-shadow: 0 0 0 1px #1b1b1b; }
+	.pk-key i.sq, .pk-key-btn i.sq { box-shadow: 0 0 0 1px var(--off-white); }
 	.pk-key-btn { position: absolute; z-index: 4; left: 50px; top: 66px; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
-		border: 0; border-radius: 4px; background: rgba(255, 255, 255, .94); color: #163a70; font: 500 12px var(--roboto); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); cursor: pointer; }
-	.pk-key-btn i { width: 9px; height: 9px; border-radius: 50%; background: #2359a8; }
+		border: 0; border-radius: 4px; background: var(--ui-grey); color: var(--off-white); font: 500 12px var(--roboto); box-shadow: var(--shadow); cursor: pointer; }
+	.pk-key-btn i { width: 9px; height: 9px; border-radius: 50%; background: var(--parking); box-shadow: 0 0 0 1px var(--white); }
 	.pk-key-btn i.sq { border-radius: 0; }
-	.pk-key i.ijd, .pk-key-btn i.ijd { width: 13px; height: 13px; flex: 0 0 auto; border-radius: 50%; background-color: #fd8d3c; box-shadow: 0 0 0 1px #1b1b1b; }
+	.pk-key i.ijd, .pk-key-btn i.ijd { width: 13px; height: 13px; flex: 0 0 auto; border-radius: 50%; background-color: var(--orange); box-shadow: 0 0 0 1px var(--ink); }
 	/* the disks' marks, as on the map (piles.js onMark); `color` is the mark's ink */
 	.pk-key i.dot { background-image: radial-gradient(circle, currentColor 2.5px, transparent 3px); }
 	.pk-key i.stripe { background-image: linear-gradient(90deg, transparent 5px, currentColor 5px 8px, transparent 8px); }

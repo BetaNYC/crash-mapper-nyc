@@ -41,8 +41,8 @@
 	.counter p { margin: 0; font-size: 12.5px; }
 	.counter p:first-child { font-size: 15px; }
 	.tot { font-weight: 700; }
-	.factors { list-style: none; margin: 0; padding: 0; border: 1px solid #888; border-radius: 3px; }
-	.factors li { display: flex; gap: 12px; padding: 7px 10px; border-bottom: 1px dashed #888; font-size: 13px; }
+	.factors { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
+	.factors li { display: flex; gap: 12px; padding: 7px 10px; border-bottom: 1px dashed var(--line); font-size: 13px; }
 	.factors li:last-child { border-bottom: 0; }
 	.num { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
 	.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }

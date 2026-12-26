@@ -1,7 +1,7 @@
 // The link (src/lib/state/link.js): every old link still says what it said, and what is written reads back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryToChart, chartDefaults, chartLink, mapDefaults, mapLink, readLink } from '../src/lib/state/link.js';
+import { carryToChart, chartDefaults, chartLink, mapDefaults, mapLink, menuLinks, readLink } from '../src/lib/state/link.js';
 import { defaults } from '../src/lib/panels.js';
 
 const read = (link, compact = false) => { const u = new URL(link, 'https://betanyc.github.io/crash-mapper-nyc/'); return readLink({ hash: u.hash, search: u.search }, '2026-12', compact); };
@@ -83,4 +83,25 @@ test('map to chart page: the area, the dates and the filters go along; Period B 
 	assert.deepEqual([c.filterType.injury.unknown, c.filterType.fatality.unknown, c.filterVehicle.car], [true, false, false]);
 	carryToChart({ ...f, geo: 'citywide', identifier: '' }, c);
 	assert.equal(c.geo, 'community_board', 'the whole city is not a chart page boundary');
+});
+
+test("About's menu goes where the menu on the page the person came from would (#155)", () => {
+	const map = '#/?lat=40.72&lng=-73.99&zoom=13&startDate=2026-08&endDate=2026-09&geo=community_board&identifier=103&cinj=true&minj=true&pinj=false&cfat=true&mfat=true&pfat=true&vtruck=false&parking=true';
+	const area = { name: 'Here', ring: [[-73.99, 40.74], [-73.97, 40.74], [-73.97, 40.76]] };
+	const m = read(map), chart = read('#/?view=trend&geo=community_board&reference=queens&trendAggMonths=3&primary=Manhattan, Community Board 102&secondary=Manhattan, Community Board 104').c;
+	const was = structuredClone(chart);
+
+	// from the map: its area, dates and filters go along, and what was picked on the chart pages before stays
+	const l = menuLinks('map', map, { ...m.f, geo: m.geo, identifier: m.id, startDate: m.start, endDate: m.end }, chart, [area]);
+	assert.deepEqual(chart, was); // nothing changes on the page itself
+	assert.equal(l.map, map);
+	const { c, drawn } = read(l.compare);
+	assert.deepEqual([c.view, c.geo, c.primary, c.secondary, c.reference, c.trendAggMonths, drawn[0].name], ['compare', 'community_board', '103', 'Manhattan, Community Board 104', 'queens', 3, 'Here']);
+	assert.deepEqual([c.p1start, c.p1end, c.p2start, c.p2end], ['2026-08', '2026-09', '2025-08', '2025-09']);
+	assert.deepEqual([c.filterType.injury.pedestrian, c.filterType.fatality.pedestrian, c.filterVehicle.truck], [false, true, false]);
+
+	// from a chart page: the same choices on every other one
+	const k = menuLinks('trend', map, null, chart, []);
+	assert.deepEqual(['trend', 'vehicle', 'compare', 'rank'].map((v) => ({ ...read(k[v]).c, view: 'trend' })), [was, was, was, was]);
+	assert.equal(k.map, map);
 });

@@ -14,7 +14,6 @@
 	import Legend from '#lib/ui/Legend.svelte';
 	import Phone from '#lib/ui/Phone.svelte';
 
-	const LOGO = asset('/img/chekpeds-logo.png');
 	const VIEWS = [['map', 'Map'], ['trend', 'Trend'], ['vehicle', 'Vehicle'], ['compare', 'Compare'], ['rank', 'Rank']];
 
 	setDataDir(asset('/data/'));
@@ -37,7 +36,7 @@
 	$effect(() => {
 		onChart;
 		if (!s.turns) return;
-		tick().then(() => { if (document.activeElement === document.body || document.activeElement?.closest('[inert]')) /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.menu [aria-current], .menu .active, .appbar .iconbtn')]).find((e) => e.offsetParent && !e.closest('[inert]'))?.focus({ preventScroll: true }); });
+		tick().then(() => { if (document.activeElement === document.body || document.activeElement?.closest('[inert]')) /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.menu [aria-current], .appbar button')]).find((e) => e.offsetParent && !e.closest('[inert]'))?.focus({ preventScroll: true }); });
 	});
 	function openModal(t) {
 		modal = t;
@@ -65,9 +64,9 @@
 	<!-- behind a chart page the map cannot be reached: not with Tab, not by a screen reader -->
 	<div class="map" bind:this={mapEl} inert={onChart}></div>
 	<Legend {m} onmore={() => openModal('help')} />
-	{#if s.phone}<Phone {m} logo={LOGO} views={VIEWS} {openModal} {filters} {note} />
-	{:else}<div class="behind" inert={onChart}><Desktop {m} logo={LOGO} views={VIEWS} {openModal} {filters} {note} /></div>{/if}
-	{#if onChart}<ChartPages {m} logo={LOGO} views={VIEWS} {openModal} />{/if}
+	{#if s.phone}<Phone {m} views={VIEWS} {openModal} {filters} {note} />
+	{:else}<div class="behind" inert={onChart}><Desktop {m} views={VIEWS} {openModal} {filters} {note} /></div>{/if}
+	{#if onChart}<ChartPages {m} views={VIEWS} {openModal} />{/if}
 	{#if s.view === 'map' || s.failed.code || s.failed.fresh}<LoadNotes notes={m.notes} />{/if}
 	{#if modal && ModalCmp}<ModalCmp type={modal} onclose={() => (modal = '')} />{/if}
 </div>
@@ -90,7 +89,13 @@
 	:global(.pop p) { margin: 0 0 4px; font-size: 11px; }
 	:global(.pop .grp + .grp) { border-top: 1px solid var(--off-white); margin-top: 6px; padding-top: 6px; }
 	.phone :global(.maplibregl-ctrl-top-right) { top: 60px; }
-	.phone :global(.maplibregl-ctrl-group button) { width: 44px; height: 44px; }
+	/* the street map's own buttons and credits, in the site's look */
+	:global(.maplibregl-map) { font-family: var(--roboto); }
+	.phone :global(.maplibregl-ctrl-group) { background: var(--off-white); box-shadow: var(--shadow); }
+	.phone :global(.maplibregl-ctrl-group button) { width: 44px; height: 44px; color: var(--marine-light); font: 24px var(--roboto); }
+	.phone :global(.maplibregl-ctrl-icon) { display: none !important; }
+	.phone :global(.maplibregl-ctrl-zoom-in::after) { content: '+'; }
+	.phone :global(.maplibregl-ctrl-zoom-out::after) { content: '−'; }
 	.phone :global(.maplibregl-ctrl-bottom-right) { bottom: 80px; }
 	:global(.pop.pk ul) { margin: 0 0 4px; padding-left: 16px; font-size: 11px; }
 	:global(.pop .pk-note) { margin-top: 6px; font-style: italic; }

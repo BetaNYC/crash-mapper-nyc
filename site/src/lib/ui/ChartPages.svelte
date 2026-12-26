@@ -8,12 +8,12 @@
 	import Trend from '../chart/Trend.svelte';
 	import Vehicle from '../chart/Vehicle.svelte';
 
-	/** @type {{ m: any, logo: string, views: string[][], openModal: (t: string) => void }} */
-	let { m, logo, views, openModal } = $props();
+	/** @type {{ m: any, views: string[][], openModal: (t: string) => void }} */
+	let { m, views, openModal } = $props();
 	const s = $derived(m.s), c = $derived(m.s.c);
 </script>
 
-<ChartView {c} minMonth={s.minMonth} maxMonth={s.maxMonth} phone={s.phone} {logo} {views} go={m.go} {openModal} onstate={m.writeLink}
+<ChartView {c} minMonth={s.minMonth} maxMonth={s.maxMonth} phone={s.phone} {views} menuOpen={s.menuOpen} go={m.go} {openModal} onstate={m.writeLink}
 	onmenu={() => (s.menuOpen = true)} ondraw={m.drawForChart}>
 	{#snippet chart(ctx)}
 		{#if c.view === 'rank'}

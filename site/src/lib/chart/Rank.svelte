@@ -148,7 +148,7 @@
 		<div class="dates-sort">
 			{#if picked.length}
 				<h6>{months}</h6>
-				<div class="btns"><button class="back" onclick={back}>← All {typeName(c.geo, true)}</button></div>
+				<div class="btns"><button class="back" onclick={back}><i class="sign">←</i> All {typeName(c.geo, true)}</button></div>
 			{:else}
 			<h6>{start ? `${fmtMonth(start)} — ${fmtMonth(end)}` : ''}</h6>
 			<div class="btns"><h6>Sort by:</h6>
@@ -215,37 +215,36 @@
 <style>
 	.controls { height: 100%; display: flex; flex-direction: column; }
 	.copy { flex: 1; overflow-y: auto; padding: 6px 20px 0; }
-	.copy p { margin: 0; font-size: 13.5px; line-height: 1.35; color: #ddd; }
+	.copy p { margin: 0; font-size: 13.5px; line-height: 1.35; color: var(--off-white); }
 	.dates-sort { height: 34px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; }
-	h6 { margin: 0; font-size: 14px; font-weight: 500; color: #ddd; text-transform: uppercase; }
+	h6 { margin: 0; font-size: 14px; font-weight: 500; color: var(--off-white); text-transform: uppercase; }
 	.btns { display: flex; gap: 10px; align-items: center; }
 	.btns h6 { text-transform: none; }
 	.btns button { height: 20px; line-height: 20px; width: 75px; text-align: center; border: 0; border-radius: 4px; background: var(--off-white);
-		color: var(--marine-light); font: 500 11px var(--roboto); cursor: pointer; }
+		color: var(--marine-light); font: 500 12px var(--roboto); cursor: pointer; }
 	.btns button.active { background: var(--yellow-orange); color: var(--marine); }
 	.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(170px, calc(25% - 10px)), 1fr)); /* 4 across, fewer when narrow (#46) */ gap: 10px; padding: 15px 20px 20px; }
-	.card { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; background: none; border: 2px solid #989898; padding: 10px 10px 5px; cursor: pointer;
-		font-family: var(--roboto); color: #ddd; height: auto; line-height: 1.3; min-width: 0; }
-	.card:hover { background: #2d2d2d; }
-	.card.primary { border-color: #FDB462; }
-	.card.secondary { border-color: #F08273; }
+	.card { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; background: none; border: 2px solid var(--line); padding: 10px 10px 5px; cursor: pointer;
+		font-family: var(--roboto); color: var(--off-white); height: auto; line-height: 1.3; min-width: 0; }
+	.card:hover { background: var(--grey-2); }
+	.card.primary { border-color: var(--area-1); }
+	.card.secondary { border-color: var(--area-2); }
 	.card h6 { text-transform: capitalize; font-weight: 400; }
 	.pos { font-size: 22px; font-weight: 700; color: var(--off-white); }
 	.name { font-size: 18px !important; line-height: 1.15; margin: 4px 0 2px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.card p { margin: 0 0 6px; font-size: 12px; }
 	.name small { font-size: 14px; }
 	section h2, h2.all { margin: 0; outline: 0; padding: 16px 20px 0; font-size: 20px; font-weight: 500; color: var(--off-white); }
-	.note { margin: 4px 0 0; padding: 0 20px; font-size: 13.5px; color: #ddd; }
+	.note { margin: 4px 0 0; padding: 0 20px; font-size: 13.5px; color: var(--off-white); }
 	ol.cards { list-style: none; margin: 0; }
 	.card.ix { cursor: default; }
 	.card.ix:hover { background: none; }
 	.card h3 { margin: 4px 0; font-size: 15px; line-height: 1.2; font-weight: 500; color: var(--off-white); overflow-wrap: anywhere; }
 	.card.ix p { margin: 0 0 3px; }
 	.card .worst { margin: 4px 0 2px; }
-	.link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 	.btns .back { width: auto; padding: 0 10px; }
 	svg { width: 100%; height: 30px; display: block; }
-	path { fill: none; stroke: #bae4bc; stroke-width: 2; vector-effect: non-scaling-stroke; }
+	path { fill: none; stroke: var(--trend-line); stroke-width: 2; vector-effect: non-scaling-stroke; }
 	@media (max-width: 767px) {
 		.copy { padding: 6px 14px 0; max-height: 72px; flex: 0 0 auto; }
 		.copy p { font-size: 12.5px; }

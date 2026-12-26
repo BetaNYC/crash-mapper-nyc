@@ -84,7 +84,7 @@
 					{...says(`${fmtN(v)} ${p} ${dmg} (${Math.round((100 * v) / tot)}%)`)} />
 			{/each}
 		{:else}
-			<rect x="0" y="0" width={BAR_W} height={BAR_H} fill="#3D3D3D" />
+			<rect x="0" y="0" width={BAR_W} height={BAR_H} style:fill="var(--grey)" />
 		{/if}
 	</svg>
 {/snippet}
@@ -104,7 +104,7 @@
 							{...says(`${fmtN(Math.round(a.data.value))} ${p} ${dmg} by ${VEHICLE_NAME[a.data.key]} (${Math.round((100 * a.data.value) / tot)}%)`)} />
 					{/each}
 				{:else}
-					<circle r={R} fill="#3D3D3D" stroke="#666" />
+					<circle r={R} style:fill="var(--grey)" style:stroke="var(--line)" />
 				{/if}
 			</g>
 		</svg>
@@ -176,18 +176,18 @@
 	.wrapper { display: flex; align-items: flex-end; gap: 30px; margin: 12px 0 26px; min-width: 0; }
 	.bar { flex: 0 0 auto; }
 	.pie { display: flex; flex-direction: column-reverse; align-items: center; width: 110px; flex: 0 1 110px; min-width: 0; }
-	.total { width: 100%; text-align: center; color: #1b1b1b; font-size: 13px; margin-top: 5px; border-radius: 2px; }
+	.total { width: 100%; text-align: center; color: var(--ink); font-size: 13px; margin-top: 5px; border-radius: 2px; }
 	.person-icon { width: 35px; height: 35px; padding: 5px; border-radius: 50%; margin-bottom: 6px; display: flex; justify-content: center; align-items: center; }
 	.person-icon img { height: 100%; }
-	path { stroke: #3d3d3d; stroke-width: .5; }
+	path { stroke: var(--grey); stroke-width: .5; }
 	.dim { opacity: .2; }
-	.tip { position: fixed; z-index: 5; max-width: calc(100vw - 16px); pointer-events: none; background: #1b1b1b; color: var(--off-white); border: 1px solid #989898; padding: 5px 9px; font-size: 13px; border-radius: 3px; }
+	.tip { position: fixed; z-index: 5; max-width: calc(100vw - 16px); pointer-events: none; background: var(--ink); color: var(--off-white); border: 1px solid var(--line); padding: 5px 9px; font-size: 13px; border-radius: 3px; }
 	.vlegend { display: flex; gap: 10px; align-items: center; }
-	.vicon { width: 30px; height: 30px; padding: 0; cursor: pointer; border-radius: 50%; border: 1px solid #9e9e9e; display: flex; align-items: center; justify-content: center; }
+	.vicon { width: 30px; height: 30px; padding: 0; cursor: pointer; border-radius: 50%; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
 	.vicon img { width: 23px; }
 	.vicon[aria-pressed='true'] { outline: 3px solid var(--off-white); outline-offset: 1px; }
 	.vicon.dim { opacity: .45; }
-	.vicon.other { color: #1b1b1b; font: 400 10px var(--roboto); }
+	.vicon.other { color: var(--ink); font: 400 10px var(--roboto); }
 	.cell { min-width: 0; }
 	.ptag { display: none; }
 	.piesvg { width: 100%; max-width: 100px; height: auto; }

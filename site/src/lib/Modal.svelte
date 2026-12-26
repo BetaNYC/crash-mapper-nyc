@@ -6,8 +6,9 @@
 	/** @type {{ type: string, onclose: () => void }} */
 	let { type, onclose } = $props();
 
+	const onAbout = location.pathname.includes('/about/'); // Help and Share open there too (#155)
 	const TITLE = {
-		help: 'How to Use Crash Mapper', 'share-fb': 'Share on Facebook', 'share-tw': 'Share on Twitter', 'share-url': 'Share this view'
+		help: 'How to Use Crash Mapper', 'share-fb': 'Share on Facebook', 'share-tw': 'Share on Twitter', 'share-url': onAbout ? 'Share this page' : 'Share this view'
 	};
 	const VIDEOS = [
 		['254240475', 'Crashmapper Navigation', 'Analyze crash data like a pro. With a few clicks, master the information contained in the NYC Open Data Collision dataset, collected by NYPD. Choose a data view, filter by dates, geographies and crash type and get maps, charts and information summaries. Share with others.'],
@@ -19,7 +20,7 @@
 	];
 
 	let copied = $state(false);
-	const href = typeof location === 'undefined' ? '' : location.href;
+	const href = location.href;
 	const fb = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(href)}`;
 	// The original used twitter.com/home?status=, which no longer works; intent/tweet is the current form.
 	// All three share the full address, so the view and every filter the reader picked come along.
@@ -52,13 +53,13 @@
 			// The About dropdown and phone menu remove their items on selection.
 			// The last match: a chart page has its own header, drawn over the map's.
 			if (document.activeElement === document.body)
-				[...document.querySelectorAll('button[aria-haspopup="menu"], button[aria-label="Menu"]')].at(-1)?.focus();
+				[...document.querySelectorAll('button[aria-haspopup="menu"], button[aria-label="Menu"]')].at(-1)?.focus({ preventScroll: true });
 		};
 	});
 </script>
 
 <dialog bind:this={dialog} class="modal" aria-labelledby="modal-title" {onclose}>
-	<button class="close" aria-label="Close" onclick={() => dialog.close()}>×</button>
+	<button class="close" aria-label="Close" onclick={() => dialog.close()}>✕</button>
 	<h5 id="modal-title">{TITLE[type]}</h5>
 
 	{#if type === 'help'}
@@ -73,7 +74,7 @@
 			     data, is on About (#154), so nothing is said twice. -->
 			<div class="added" id="help-words">
 				<h6>What the words mean</h6>
-				<p>The <a href="{ABOUT}#glossary" data-sveltekit-reload>Glossary</a> on the About page explains the words on the map. <a href="{ABOUT}changes/" data-sveltekit-reload>What BetaNYC changed</a> lists every dataset, its source and what was done to it.</p>
+				<p>The <a href="{ABOUT}#glossary" onclick={() => dialog.close()} data-sveltekit-reload>Glossary</a> on the About page explains the words on the map. <a href="{ABOUT}changes/" data-sveltekit-reload>What BetaNYC changed</a> lists every dataset, its source and what was done to it.</p>
 			</div>
 			<div class="added" id="help-intersections">
 				<h6>Dangerous intersections</h6>
@@ -99,7 +100,7 @@
 			</div>
 		</div>
 	{:else if type === 'share-url'}
-		<p>The current map view and any active filters may be shared using this URL:</p>
+		<p>{onAbout ? 'This page' : 'The current map view and any active filters'} may be shared using this URL:</p>
 		<div class="url"><input type="text" aria-label="Link to this view" value={href} readonly onfocus={(e) => e.currentTarget.select()} /><button onclick={copy}>Copy</button></div>
 		<span class="copied">{copied ? 'Copied!' : ''}</span>
 		<p class="also">Or share it on <a rel="noopener noreferrer" target="_blank" href={fb}>Facebook</a> or <a rel="noopener noreferrer" target="_blank" href={tw}>Twitter</a>.</p>
@@ -111,27 +112,25 @@
 </dialog>
 
 <style>
-	/* scss/components/_modal.scss */
-	.modal::backdrop { background: rgba(255, 255, 255, .75); }
-	.modal { margin: auto; max-width: none; width: min(760px, calc(100vw - 32px));
-		max-height: calc(100vh - 60px); overflow-y: auto; background: #fff; border: 1px solid #999; border-radius: 4px; padding: 25px; color: var(--marine); }
-	h5 { font-size: 20px; font-weight: 400; margin: 0 0 14px; padding-right: 30px; }
-	h6 { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
-	p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--marine); font-family: var(--nys-font-family-body); }
-	a { color: var(--marine-light); text-decoration: underline; }
-	a:hover { text-decoration: underline; }
-	.close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #aeaeae;
-		background: #888; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; padding: 0; }
+	.modal::backdrop { background: var(--veil); }
+	.modal { margin: auto; max-width: none; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 60px); overflow-y: auto; background: var(--grey); color: var(--off-white);
+		border: 0; border-radius: 4px; padding: 20px 24px; box-shadow: var(--shadow-2); }
+	h5 { font-size: 15px; font-weight: 500; text-transform: uppercase; margin: 0 -24px 16px; padding: 0 60px 16px 24px; border-bottom: 1px solid var(--off-white); }
+	h6 { font-size: 14px; font-weight: 500; text-transform: uppercase; margin: 16px 0 6px; }
+	p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+	.close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: var(--off-white); font-size: 18px; cursor: pointer; padding: 0; }
 	.help .row { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 16px; margin-bottom: 18px; }
 	.help iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
 	.help h6 { margin-top: 0; }
-	.help .added { border-top: 1px solid #ddd; padding-top: 14px; }
+	.help .added { border-top: 1px solid var(--line); padding-top: 14px; }
 	.url { display: flex; gap: 8px; }
-	.url input { flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #ccc; font: 13px var(--roboto); }
-	.url button { height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--yellow-orange); color: var(--marine); font-weight: 500; cursor: pointer; }
+	.url input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine); font: 13px var(--roboto); }
+	.url button { height: 44px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--yellow-orange); color: var(--marine); font: 700 13px var(--roboto); cursor: pointer; }
+	.url button:hover { background: var(--btn-hover); }
 	.copied { font-size: 13px; }
 	@media (max-width: 767px) {
 		.modal { padding: 20px 16px; }
+		h5 { margin: 0 -16px 16px; padding-left: 16px; }
 		.help .row { grid-template-columns: 1fr; }
 	}
 </style>

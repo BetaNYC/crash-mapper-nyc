@@ -1,25 +1,16 @@
 <script>
 	// Desktop: the original layout (nyc-crash-mapper scss/_variables.scss): header over the map, Map Options down the
 	// right (300px), stats along the bottom (120px).
-	import NavExtras from '../NavExtras.svelte';
+	import TopBar from './TopBar.svelte';
 	import StatsBar from '../StatsBar.svelte';
 	import { shown } from '../panels.js';
 
-	/** @type {{ m: any, logo: string, views: string[][], openModal: (t: string) => void, filters: import('svelte').Snippet<[boolean]>, note: string }} */
-	let { m, logo, views, openModal, filters, note } = $props();
+	/** @type {{ m: any, views: string[][], openModal: (t: string) => void, filters: import('svelte').Snippet<[boolean]>, note: string }} */
+	let { m, views, openModal, filters, note } = $props();
 	const s = $derived(m.s), showStats = $derived(shown(s.panels, 'stats'));
 </script>
 
-<header class="app-header">
-	<a class="logo-link" href="https://chekpeds.com" target="_blank" rel="noopener noreferrer"><img class="logo" src={logo} alt="CHEKPEDS logo" /></a>
-	<h1 class="header-title">NYC Crash Mapper</h1>
-	<ul class="menu" aria-label="Views">
-		{#each views as [k, label]}
-			<li><button class:active={s.view === k} aria-current={s.view === k ? 'page' : undefined} onclick={() => m.go(k)}>{label}</button></li>
-		{/each}
-		<NavExtras {openModal} />
-	</ul>
-</header>
+<TopBar {views} here={s.view} go={m.go} {openModal} float />
 <div class="zoom-controls">
 	<button aria-label="Zoom in" onclick={m.zoomIn}>+</button>
 	<button aria-label="Zoom out" onclick={m.zoomOut}>−</button>
@@ -40,34 +31,21 @@
 {#if showStats}
 	<section class="ui app-stats-legend" aria-label="Stats">
 		{#if s.stats || s.loading.crashes !== null}<StatsBar stats={s.stats} factors={s.factors} loading={m.loading} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} />{:else if s.view === 'map'}<p class="loading">{s.status}</p>{/if}
-		<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => m.setPanel('stats', false)}>Hide stats ▾</button>
+		<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => m.setPanel('stats', false)}>Hide stats <i class="sign">▾</i></button>
 	</section>
 {:else if !s.panels.full}
-	<button class="show-stats" aria-expanded="false" onclick={() => m.setPanel('stats', true)}>Show stats ▴</button>
+	<button class="show-stats" aria-expanded="false" onclick={() => m.setPanel('stats', true)}>Show stats <i class="sign">▴</i></button>
 {/if}
 <p class="speed">{note}</p>
 
 <style>
-	h1 { margin: 0; }
 	/* ===== desktop: the original layout and sizes (scss/_variables.scss, components/*.scss) ===== */
-	.app-header { position: absolute; top: 8px; left: 10px; height: 48px; z-index: 4; display: flex; align-items: center; gap: 10px;
-		padding: 0 14px 0 10px; max-width: calc(100vw - 320px); background: rgba(255, 255, 255, .92); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
-	.logo { width: 33px; height: 33px; flex: 0 0 33px; display: block; }
-	.logo-link { display: block; line-height: 0; }
-	.header-title { font-size: clamp(16px, 1.9vw, 26px); font-weight: 400; color: var(--marine-light); text-transform: uppercase; white-space: nowrap; }
-	.menu { --menu-pad: clamp(4px, .7vw, 10px); flex: 0 0 auto; display: flex; list-style: none; margin: 0 0 0 6px; padding: 0; gap: clamp(0px, .5vw, 10px); }
-	.menu button { border: 0; background: none; padding: 0 var(--menu-pad); font: 400 14px var(--roboto); color: var(--marine-light); cursor: pointer; }
-	.menu button:hover { color: var(--marine); }
-	.menu button.active { font-weight: 700; }
-	/* Narrow desktop windows: the title words give way so the menu fits in the header box (#44).
-	   The logo stays, and screen readers still get the title. */
-	@media (max-width: 1180px) {
-		.app-header .header-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-	}
 	.zoom-controls { position: absolute; z-index: 4; left: 10px; top: 66px; width: 30px; display: flex; flex-direction: column; }
 	.zoom-controls button { width: 30px; height: 35px; padding: 0; border: 1px solid var(--marine-light); background: var(--off-white);
 		color: var(--marine-light); font-size: 20px; line-height: 25px; cursor: pointer; }
-	.zoom-controls button:first-child { border-bottom: none; }
+	.zoom-controls button:first-child { border-bottom: none; border-radius: 4px 4px 0 0; }
+	.zoom-controls button:nth-child(2) { border-radius: 0 0 4px 4px; }
+	.zoom-controls button:nth-child(n + 3) { border-radius: 4px; }
 	.zoom-controls button:hover { background: var(--btn-hover); color: var(--marine); border-color: var(--marine); }
 	.ui { position: absolute; z-index: 3; box-sizing: border-box; background: var(--ui-grey); color: var(--off-white); }
 	.app-options-filters { top: 0; right: 0; bottom: 0; width: 300px; display: flex; flex-direction: column; padding: 10px 0 0 10px; }
@@ -82,9 +60,9 @@
 	.app-stats-legend { left: 0; bottom: 0; width: calc(100vw - 300px); height: 120px; }
 	.loading { margin: 12px; }
 	/* its own line above the map credits, which sit bottom left (#45) */
-	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 156px; left: 10px; right: 310px; margin: 0; font-size: 11px; color: var(--marine);
-		background: rgba(255, 255, 255, .85); padding: 1px 4px; justify-self: start; width: fit-content; }
-	.speed { position: absolute; z-index: 2; bottom: 121px; right: 310px; margin: 0; font-size: 10px; color: #777; display: none; }
+	.map-stats-disclaimer { position: absolute; z-index: 2; bottom: 156px; left: 10px; right: 310px; margin: 0; font-size: 11px; color: var(--off-white);
+		background: var(--ui-grey); border-radius: 4px; padding: 2px 6px; justify-self: start; width: fit-content; }
+	.speed { position: absolute; z-index: 2; bottom: 121px; right: 310px; margin: 0; font-size: 10px; display: none; }
 	.zoom-controls .tilt-btn { margin-top: 6px; border-bottom: 1px solid var(--marine-light); font-size: 13px; font-weight: 700; }
 	.zoom-controls .full-btn { margin-top: 6px; border-bottom: 1px solid var(--marine-light) !important; font-size: 18px; }
 	.full-btn[aria-pressed='true'], .tilt-btn[aria-pressed='true'] { background: var(--marine); color: var(--off-white); }
@@ -94,5 +72,5 @@
 		font: 500 11px var(--roboto); text-transform: uppercase; cursor: pointer; padding: 0 10px; }
 	.fold-stats:hover { text-decoration: underline; }
 	.show-stats { position: absolute; z-index: 3; left: 10px; bottom: 26px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 4px;
-		background: var(--ui-grey); color: var(--off-white); font: 500 12px var(--roboto); text-transform: uppercase; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
+		background: var(--ui-grey); color: var(--off-white); font: 500 12px var(--roboto); text-transform: uppercase; box-shadow: var(--shadow); cursor: pointer; }
 </style>

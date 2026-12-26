@@ -346,9 +346,10 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/routes/about/`: About, a page of its own (#154): CHEKPEDS's text word for word (`tests/about.test.mjs` compares it), and
     the one glossary. `about/changes/`: **what BetaNYC changed**, by dataset; when a pipeline script changes what it does to
-    the data, change that page too. `src/lib/ui/AboutShell.svelte` is their frame. `src/lib/state/place.js` keeps the way back.
+    the data, change that page too. `src/lib/ui/AboutShell.svelte` is their frame. `src/lib/state/place.js` keeps the way back and
+    where the menu there goes: the same view and filters as from the map (`link.js` `menuLinks`).
   - `src/lib/Modal.svelte`: Help (videos and how-to steps only) and Share.
-  - `src/lib/NavExtras.svelte`: About ▾ and Share in the top menu. `src/lib/areas.js`: area names in the lists.
+  - `src/lib/ui/TopBar.svelte`, `PhoneBar.svelte`, `Drawer.svelte`: the top bar and the menu of every page (#155). `src/lib/areas.js`: area names in the lists.
   - `src/lib/drawn.js`, `drawn.svelte.js`, `DrawnAreas.svelte`: the areas people draw: the link, the list, the buttons (#86).
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
   - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors by vehicle group.
@@ -362,7 +363,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
   - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
-    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, and checks About (run by hand); `tests/fixtures/council22.parquet` is
+    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, and checks About and the bar and look of every page (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)
@@ -485,11 +486,18 @@ list (NYPD's precincts page, read 2026-12-04, placed with PAD), re-checked again
 
 BetaNYC's version of the NYS Design System, as BikeStat and the POPS map use it (#100):
 `@nysds/styles` 1.24.0 tokens bundled (no CDN), CHEKPEDS's colors as the theme and the named
-tokens in `src/app.css`, Roboto (interface) and Poppins (About and Help text) loaded from Google
-Fonts, a 3px focus ring, and text at WCAG 2.2 AA (`--marine-light` #18868f → #13707a, `--title`
-#3f9aa1 → #2c7a80, drawer hints #888 → #595959, the map note on a white backing). No State
+tokens in `src/app.css`, Roboto loaded from Google
+Fonts, a 3px focus ring, and text at WCAG 2.2 AA (`--marine-light` #18868f → #13707a, hints
+#888 → #595959). No State
 header, footer, logo or fonts. Visits are counted with BetaNYC's GoatCounter script
 (`static/js/betanyc-count.js`, host and path only). `tests/nysds.test.mjs` checks all of it.
+
+**One look on every page (#155).** A light bar on top with the logo, the title and the whole menu; dark grey panels with
+off-white text; off-white buttons that turn yellow-orange when on; yellow-orange links; Roboto. Every color, shadow and font has its
+name in `src/app.css`: a part's own `<style>` uses the names and never a color (`tests/theme.test.mjs`). The bar and the menu are
+one file each, for the map, the chart pages and About: `TopBar.svelte` (computer), `PhoneBar.svelte` and `Drawer.svelte` (phone).
+Data colors are not part of the look: the scripts that draw them hold them, and the same test compares the names.
+Signs such as ▾ and ☰ use the computer's own font (class `sign`): Roboto's would be 53 KB more on a first visit.
 
 ## Data sources
 

@@ -86,22 +86,21 @@
 			{/each}
 		</ul>
 	{/if}
-	{#if message}<p class="msg" role="status">{message}{#if failed}{' '}<button class="again" onclick={search}>Try again</button>{/if}</p>{/if}
+	{#if message}<p class="msg" role="status">{message}{#if failed}{' '}<button class="link" onclick={search}>Try again</button>{/if}</p>{/if}
 </div>
 
 <style>
 	/* Desktop: sized like the other Map Options controls (25-32px). Phones keep 44-48px targets. */
 	label { display: block; font-size: 14px; font-weight: 500; text-transform: uppercase; margin: 10px 0 6px; }
 	.field { display: flex; align-items: center; background: var(--off-white); border-radius: 4px; min-height: 30px; padding: 0 2px 0 8px; margin-right: 10px; }
-	input { flex: 1; min-width: 0; border: 0; background: transparent; font: 13px var(--roboto); color: #222; height: 30px; outline: none; }
+	input { flex: 1; min-width: 0; border: 0; background: transparent; font: 13px var(--roboto); color: var(--marine); height: 30px; outline: none; }
 	.field:focus-within { outline: 2px solid var(--yellow-orange); }
-	.field button { width: 28px; height: 28px; border: 0; background: transparent; color: #555; font-size: 13px; cursor: pointer; }
-	ul { list-style: none; margin: 6px 10px 0 0; padding: 0; background: #4a4a4a; border-radius: 6px; overflow: hidden; }
-	li button { display: block; width: 100%; min-height: 36px; text-align: left; border: 0; border-bottom: 1px solid #5a5a5a;
+	.field button { width: 28px; height: 28px; border: 0; background: transparent; color: var(--hint); font-size: 13px; cursor: pointer; }
+	ul { list-style: none; margin: 6px 10px 0 0; padding: 0; background: var(--grey-2); border-radius: 6px; overflow: hidden; }
+	li button { display: block; width: 100%; min-height: 36px; text-align: left; border: 0; border-bottom: 1px solid var(--grey-3);
 		background: transparent; color: var(--off-white); font: 500 13px var(--roboto); padding: 5px 10px; cursor: pointer; }
-	li button:hover, li button.active { background: #5a5a5a; }
+	li button:hover, li button.active { background: var(--grey-3); }
 	small { display: block; font-size: 11px; font-weight: 400; opacity: .85; }
-	.again { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 	.msg { font-size: 12px; margin: 6px 10px 0 0; color: var(--yellow-orange); }
 
 	:global(.phone) label { font-size: 13px; margin: 14px 0 6px; }

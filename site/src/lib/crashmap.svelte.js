@@ -19,7 +19,7 @@ import { SHORT_PX, defaults } from './panels.js';
 import { TILT_3D, TILT_OFF } from './parking.js';
 import { GEOS } from './range.js';
 import { popup as housePopup } from './stations.js';
-import { CHART_VIEWS, carryToChart, chartDefaults, chartLink, mapDefaults, mapLink, readLink } from './state/link.js';
+import { CHART_VIEWS, carryToChart, chartDefaults, chartLink, mapDefaults, mapLink, menuLinks, readLink } from './state/link.js';
 import { keepPlace, keptPlace } from './state/place.js';
 import { crashHTML } from './ui/popups.js';
 
@@ -111,12 +111,13 @@ export function createCrashMap() {
 		history.replaceState(null, '', mapHash());
 	}
 	/** About is a page of its own (#154): before it opens, put every choice in the link, so Back returns to it. The street
-	 * map may still be loading, and a chart page's link does not hold the map's choices, so those are kept beside it. */
+	 * map may still be loading, and one page's link does not hold another's choices, so every page's link is kept beside it. */
 	let mapPlace = '';
 	function leave() {
 		if (map && ready) mapPlace = mapHash();
-		if (ready) history.replaceState(null, '', location.pathname + (s.view === 'map' ? mapPlace : chartLink(s.c, drawn.list)));
-		keepPlace({ here: location.search + location.hash, map: mapPlace });
+		const links = ready ? menuLinks(s.view, mapPlace, s.view === 'map' && !drawFrom ? $state.snapshot(s.f) : null, $state.snapshot(s.c), $state.snapshot(drawn.list)) : undefined;
+		if (links) history.replaceState(null, '', location.pathname + links[s.view]);
+		keepPlace({ here: location.search + location.hash, links });
 		s.menuOpen = false;
 	}
 
@@ -431,11 +432,11 @@ export function createCrashMap() {
 		// a phone, or a phone turned sideways (short), starts with the legend folded (#102)
 		compact = s.phone || innerHeight < SHORT_PX;
 		link = readLink(location, thisMonth(), compact);
-		// back from About on a chart page: the map's own choices too
-		const kept = link.view === 'map' ? null : keptPlace();
-		if (kept?.map && kept.here === location.search + location.hash) {
-			mapPlace = kept.map;
-			link = { ...readLink({ hash: kept.map, search: '' }, thisMonth(), compact), view: link.view, c: link.c, drawn: link.drawn };
+		// from About: the other pages' choices too
+		const kept = keptPlace()?.links ?? {}, other = (hash) => readLink({ hash, search: '' }, thisMonth(), compact);
+		if (Object.values(kept).includes(location.search + location.hash)) {
+			if (link.view === 'map') { const { c, drawn } = other(kept.trend); link = { ...link, c, drawn }; }
+			else if (kept.map) link = { ...other(mapPlace = kept.map), view: link.view, c: link.c, drawn: link.drawn };
 		}
 		Object.assign(s, { view: link.view, f: link.f, c: link.c, panels: link.panels, top: link.top });
 		drawn.list = link.drawn;

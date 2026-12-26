@@ -21,7 +21,7 @@
 </script>
 
 {#if failed}
-	<p class="bix-msg">The list of this board's intersections did not load. <button class="again" onclick={load}>Try again</button></p>
+	<p class="bix-msg">The list of this board's intersections did not load. <button class="link" onclick={load}>Try again</button></p>
 {:else if data && area}
 	<details class="bix" open>
 		<summary>{rows.length ? `Top ${rows.length} intersections in ${title}` : `Intersections in ${title}`}</summary>
@@ -56,17 +56,16 @@
 {/if}
 
 <style>
-	/* Inherits the panel's text color: light on the dark desktop panels, dark in the phone sheets. */
-	.bix { margin: 10px 0 0; border-top: 1px solid rgba(128, 128, 128, .5); padding-top: 8px; color: inherit; }
+	.bix { margin: 10px 0 0; border-top: 1px solid var(--line); padding-top: 8px; color: inherit; }
 	.bix summary { cursor: pointer; font-weight: 700; font-size: 13px; text-transform: none; }
 	.bix-note, .bix-msg { font-size: 12px; line-height: 1.45; margin: 6px 0 8px; }
 	.bix-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; }
-	.bix-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 5px 0; border-bottom: 1px solid rgba(128, 128, 128, .25); font-size: 12px; line-height: 1.35; }
+	.bix-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--grey-3); font-size: 12px; line-height: 1.35; }
 	.rank { font-weight: 700; text-align: right; }
 	.what { min-width: 0; }
 	.name { display: block; font-weight: 500; overflow-wrap: anywhere; }
 	button.name { border: 0; background: none; padding: 0; margin: 0; height: auto; color: inherit; font: inherit; font-weight: 500; text-align: left;
-		cursor: pointer; text-decoration: underline; text-decoration-color: rgba(128, 128, 128, .6); }
+		cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); }
 	button.name:hover { text-decoration-color: currentColor; }
 	.counts { display: block; opacity: .9; }
 	.cover { font-style: italic; }

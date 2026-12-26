@@ -98,7 +98,7 @@
 	.iconbtn.light { color: var(--off-white); font-size: 18px; }
 	.card-h { margin: 6px 0 2px; font-size: 12px; }
 	.card-list { margin: 0 0 4px; padding-left: 16px; font-size: 12px; }
-	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; max-height: 60%; overflow-y: auto; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+	.crash-card { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 9; max-height: 60%; overflow-y: auto; background: var(--ui-grey); border-radius: 12px; padding: 6px 6px 14px 14px; box-shadow: var(--shadow-2); }
 	/* a link on the dark card (the station house source): the yellow, not the browser's blue (1.6:1) */
 	.crash-card a { color: var(--yellow-orange); }
 	.crash-card button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; }

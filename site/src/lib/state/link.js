@@ -142,3 +142,14 @@ export function carryToChart(f, c) {
 	c.filterType.noInjuryFatality = f.filterType.noInjuryFatality;
 	c.filterVehicle = { ...f.filterVehicle };
 }
+
+/**
+ * Each page's link, for the menu on About (#155): where the menu on this page would go now.
+ * @param {string} view the page that is open @param {string} map the map's link @param {any} f the map's filters, to take along; none: the chart pages keep theirs
+ */
+export function menuLinks(view, map, f, c, drawn) {
+	c = structuredClone(c);
+	if (f) carryToChart(f, c);
+	if (c.pendingId) c.primary = c.pendingId; // the chart page gives a bare number its name (names.js canonicalKey)
+	return { map, ...Object.fromEntries(CHART_VIEWS.map((v) => [v, chartLink({ ...c, view: v }, drawn)])) };
+}

@@ -150,7 +150,7 @@
 					dates you pick above, not for the dates used to pick the list. List built {w.built}, rebuilt every year.
 					<a href="{ABOUT}#the-500" data-sveltekit-reload>About this list</a>
 					<!-- #108: the 500 are already ranked as cards on Rank; a tester could not find them -->
-					<button class="linkish" onclick={onrank}>See them ranked</button></p>
+					<button class="link" onclick={onrank}>See them ranked</button></p>
 			{/if}
 			{#if f.geo === 'custom'}
 				<p class="msg custom">{drawing ? 'Click the map to add points. Click the first point, or double-click, to finish.'
@@ -316,13 +316,13 @@
 
 <style>
 	/* Desktop sizes follow the original scss (25px buttons, 1.2-1.4rem text). Phones get 44px targets. */
-	.result { margin: 8px 10px 0 0; background: #4a4a4a; border-radius: 6px; padding: 8px 10px; }
+	.result { margin: 8px 10px 0 0; background: var(--grey-2); border-radius: 6px; padding: 8px 10px; }
 	.addr { font-weight: 700; font-size: 14px; }
 	.meta { font-size: 12px; opacity: .85; margin: 2px 0 8px; }
 	.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 	.chip { min-height: 32px; padding: 3px 10px; border-radius: 16px; border: 0; background: var(--off-white); color: var(--marine);
 		font: 500 12.5px var(--roboto); text-align: left; line-height: 1.2; cursor: pointer; }
-	.chip small { display: block; font-size: 10.5px; color: #556; font-weight: 400; }
+	.chip small { display: block; font-size: 10.5px; color: var(--hint); font-weight: 400; }
 	details.acc { border-bottom: 1px solid var(--off-white); margin-right: 10px; }
 	summary { list-style: none; min-height: 34px; display: flex; align-items: center; justify-content: space-between; cursor: pointer;
 		text-transform: uppercase; font-weight: 500; font-size: 14px; gap: 8px; padding-top: 4px; }
@@ -332,7 +332,6 @@
 	.body { padding: 4px 0 12px 10px; }
 	.msg { font-size: 12px; font-weight: 500; line-height: 1.4; margin: 0 0 10px; }
 	.msg.small { font-weight: 400; margin-top: 8px; opacity: .9; }
-	.msg a { color: var(--yellow-orange); }
 	.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 	/* every boundary button the same width, Draw again and Cancel too (Noel's review, 2026-11-19) */
 	.list.one .fbtn { width: 190px; }
@@ -350,37 +349,35 @@
 	select { display: block; width: 100%; height: 25px; margin-top: 4px; border: 0; border-radius: 4px; background: var(--off-white);
 		color: var(--marine-light); font: 500 12px var(--roboto); padding: 0 6px; min-width: 0; max-width: 100%; }
 	.ix-note { margin: 10px 10px 8px 0; }
-	.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; }
 	.msg.custom { margin: 12px 10px 8px 0; color: var(--yellow-orange); }
 
 	/* #36 illegal parking switch, legend and types */
 	.pk-switch { display: flex; align-items: center; gap: 8px; width: 210px; /* the longest, "Traffic summonses (NYPD)", whole */ text-transform: none; }
-	.knob { width: 22px; height: 12px; border-radius: 6px; background: #b9b9b9; position: relative; flex: 0 0 22px; }
-	.knob::after { content: ''; position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
-	.pk-switch.active .knob { background: #2359a8; }
+	.knob { width: 22px; height: 12px; border-radius: 6px; background: var(--line); position: relative; flex: 0 0 22px; }
+	.knob::after { content: ''; position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--white); }
+	.pk-switch.active .knob { background: var(--parking); }
 	.pk-switch.active .knob::after { left: 11px; }
 	.pk-line { margin: 8px 10px 6px 0; }
 	.pk-legend { display: flex; flex-direction: column; gap: 4px; font-size: 12px; margin: 0 10px 8px 0; }
 	.pk-legend span { display: flex; align-items: center; gap: 6px; }
 	.pk-legend i { display: inline-block; flex: 0 0 auto; }
-	.pk-legend .pkchip { width: 7px; height: 7px; border-radius: 50%; background: #2359a8; box-shadow: 0 0 0 .75px #fff; }
+	.pk-legend .pkchip { width: 7px; height: 7px; border-radius: 50%; background: var(--parking); box-shadow: 0 0 0 .75px var(--white); }
 	.pk-legend .pkchip.up { margin-left: -6px; transform: translateY(-3px); }
-	.smchip { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; background: #2fb3a2; box-shadow: 0 0 0 1px #1b1b1b; }
+	.smchip { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; background: var(--car); box-shadow: 0 0 0 1px var(--ink); }
 	.sm-groups { list-style: none; margin: 0 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
 	.sm-groups li { display: flex; align-items: center; gap: 6px; }
 	.pk-legend .smchip.up { margin-left: -6px; transform: translateY(-3px); }
-	.pk-legend .ring.sm { background: rgba(16, 91, 99, .45); border-color: #062c30; }
-	.sm-switch.active .knob { background: #105b63 !important; }
-	.ij-switch.active .knob { background: #a63603 !important; }
+	.pk-legend .ring.sm { background: color-mix(in srgb, var(--marine) 45%, transparent); border-color: var(--summons-edge); }
+	.sm-switch.active .knob { background: var(--marine) !important; }
+	.ij-switch.active .knob { background: var(--injury-on) !important; }
 	.ij-body { padding-top: 0; }
 	/* the disks' marks, as on the map (piles.js onMark); `color` is the mark's ink */
-	.ijchip { display: inline-block; flex: 0 0 auto; width: 13px; height: 13px; margin: 1px; border-radius: 50%; box-shadow: 0 0 0 1px #1b1b1b; }
+	.ijchip { display: inline-block; flex: 0 0 auto; width: 13px; height: 13px; margin: 1px; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink); }
 	.ijchip.dot { background-image: radial-gradient(circle, currentColor 2.5px, transparent 3px); }
 	.ijchip.stripe { background-image: linear-gradient(90deg, transparent 5px, currentColor 5px 8px, transparent 8px); }
 	.ijchip.cross { background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
 		background-size: 9px 2px, 2px 9px; background-position: center; background-repeat: no-repeat; }
-	.type-list .n { color: #555; font-size: 11px; }
-	.pk-legend .ring { width: 14px; height: 14px; border-radius: 50%; background: rgba(35, 89, 168, .45); border: 1px solid #163a70; background-clip: padding-box; box-shadow: 0 0 0 1px #fff; }
+	.pk-legend .ring { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--parking) 45%, transparent); border: 1px solid var(--parking-edge); background-clip: padding-box; box-shadow: 0 0 0 1px var(--white); }
 	details.types { margin: 0 10px 6px 0; }
 	details.types summary { text-transform: none; font-size: 12px; min-height: 28px; }
 	/* its own +/– (the outer section's open state must not flip it) */
@@ -390,7 +387,7 @@
 	.type-btns .fbtn { width: auto; }
 	.type-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 	.type-list label { display: flex; align-items: center; gap: 6px; font-weight: 400; cursor: pointer; }
-	.type-list input { margin: 0; accent-color: #2359a8; }
+	.type-list input { margin: 0; accent-color: var(--parking); }
 
 	/* phone: bigger touch targets */
 	:global(.phone) .fbtn, :global(.phone) select { height: 44px; line-height: 44px; font-size: 14px; }

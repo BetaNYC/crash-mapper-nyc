@@ -224,7 +224,8 @@ GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site
 
 - **The data** (`.github/workflows/data.yml`, "Refresh the data") is built every night and when run by hand,
   then kept in the GitHub release `data` (the last four, `scripts/data_store.sh`), never committed. It then
-  starts the next one. If a source is down the run stops and the last good data stays.
+  starts the next one. If a source is down the run stops and the last good data stays. Data with a file missing
+  or empty, or with over 1% fewer crashes than the night before, is not kept (`pipeline/check_data.py`).
 - **The site** (`.github/workflows/deploy.yml`, "Build and deploy") runs on every push to `main`. It takes the
   newest kept data, checks it, builds the pages and publishes. It asks no City server for anything, so a
   change to a page still goes out when they are down.
@@ -260,10 +261,14 @@ Their numbers come from the small files below. `chart.parquet`, `chart_ix.parque
 (monthly sums per area, per intersection circle, and the blame columns per crash) are still built: the
 tests check the new counting against them.
 
-## The small files the site reads (`site/static/data/packs/`)
+## The small files the site reads (`site/static/data/packs/<build>/`)
 
 `pipeline/build_packs.py` cuts them from the Parquet files the other build scripts write. It asks no
 server, so it also runs on a saved copy of the site: `uv run pipeline/build_packs.py [data folder]`.
+
+Every build gets a folder of its own, named by a checksum of its input, and `meta.json` says which one is out.
+A page reads `meta.json` once and stays with that build, so files of two nights are never added up or joined.
+A page left open past a new night says "New data came out while this page was open" and offers to load it.
 
 - **Crashes** are cut three ways: one file per month, per year, and per community board. The site picks
   the fewest new bytes (`site/src/lib/data/plan.js`): a short range reads months, a long one years, a long
@@ -294,6 +299,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/fetch_summons.py`, `build_summons.py`: traffic summonses (#84); see below.
 - `pipeline/build_stations.py`: NYPD station houses (#99); see below.
 - `pipeline/check_no_plates.py`: the last guard against license plate columns, before the data is kept and before it goes out.
+- `pipeline/check_data.py`: is a built data folder whole? Asked before data is kept and after it is read back.
 - `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
 - `pipeline/fetch_boundaries.py`: the district lines from NYC Planning's Bytes of the Big Apple
@@ -325,6 +331,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/layers/`: one file per map layer (`dots`, `areas`, `drawing`, `houses`, `rings`, `piles`), each with `add` and
     `update`; `basemap.js` stacks them. `overlay.svelte.js` draws parking, summonses and disks: circles, piles, 3D, side by side.
   - `src/lib/LoadNotes.svelte`: what is loading, and what did not load, with "Try again".
+  - The street map comes from another server (OpenFreeMap). When it does not answer, `basemap.js` draws the crashes and layers on
+    empty ground and the page says so. The numbers never wait for it.
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.

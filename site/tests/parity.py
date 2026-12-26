@@ -43,7 +43,7 @@ def counted(folder: str, params: dict) -> dict:
     js = f"""import {{ readFileSync, readdirSync }} from 'node:fs';
       import {{ unpack }} from './src/lib/core/packed.js';
       import {{ mapAnswer }} from './src/lib/data/crashes.js';
-      const at = '{folder}/packs/hurt/y/', packs = readdirSync(at).map((f) => unpack(new Uint8Array(readFileSync(at + f))));
+      const at = '{folder}/packs/' + JSON.parse(readFileSync('{folder}/meta.json', 'utf8')).build + '/hurt/y/', packs = readdirSync(at).map((f) => unpack(new Uint8Array(readFileSync(at + f))));
       const {{ stats, rows }} = mapAnswer(packs, {json.dumps(params)});
       process.stdout.write(JSON.stringify({{ ...stats, dots: rows.reduce((n, r) => n + r.total_crashes, 0) }}))"""
     return json.loads(subprocess.run(["node", "--input-type=module", "-e", js], cwd=SITE, check=True, capture_output=True, text=True).stdout)

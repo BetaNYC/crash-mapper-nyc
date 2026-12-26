@@ -10,6 +10,13 @@
 	let { m, logo, views, openModal, filters, note } = $props();
 	const s = $derived(m.s);
 	const n = (v) => (v ?? 0).toLocaleString();
+	/** A native dialog: Escape closes it, Tab stays in it, and the focus goes back to the menu button. */
+	function modal(/** @type {HTMLDialogElement} */ node) {
+		node.showModal();
+		return { destroy: () => node.close() };
+	}
+	/** A click beside the menu closes it. */
+	const beside = (e) => { if (e.target === e.currentTarget && e.clientX > e.currentTarget.getBoundingClientRect().right) s.menuOpen = false; };
 </script>
 
 {#if s.view === 'map'}
@@ -26,11 +33,11 @@
 			<button class="show-stats" aria-expanded="false" onclick={() => m.setPanel('stats', true)}>Show stats ▴</button>
 		{:else}
 		<button class="statsbar" aria-expanded={s.statsOpen} onclick={() => (s.statsOpen = true)}>
-			{#if s.stats}
+			{#if s.stats || s.loading.crashes !== null}
 				<span class="txt">
 					<span class="t1">From {dayRange(s.f.startDate, s.f.endDate, s.maxDate).join(' – ')}</span>
-					<span class="t2">{n(s.stats.total_crashes)} Total Crashes</span>
-					<span class="t3">Fatalities {n(s.stats.persons_killed)} · Injuries {n(s.stats.persons_injured)}</span>
+					<span class="t2">{s.stats ? `${n(s.stats.total_crashes)} Total Crashes` : `Loading…${m.loading}`}</span>
+					<span class="t3">Fatalities {s.stats ? n(s.stats.persons_killed) : '–'} · Injuries {s.stats ? n(s.stats.persons_injured) : '–'}</span>
 				</span>
 				<span class="chev" aria-hidden="true">▲</span>
 			{:else}<span class="txt">{s.status}</span>{/if}
@@ -43,22 +50,24 @@
 	<button class="tilt-btn phone-tilt" aria-pressed={s.tilted} aria-label="3D map" title={s.tilted ? 'Back to a flat map' : 'Tilt the map to see the piles in 3D'} onclick={m.toggle3d}>3D</button>
 {/if}
 
-{#if s.sheetOpen || s.statsOpen || s.menuOpen}
-	<button class="scrim" class:over={s.menuOpen} aria-label="Close" onclick={() => { s.sheetOpen = s.statsOpen = s.menuOpen = false; }}></button>
+{#if s.sheetOpen || s.statsOpen}
+	<button class="scrim" aria-label="Close" onclick={() => { s.sheetOpen = s.statsOpen = false; }}></button>
 {/if}
 
 {#if s.sheetOpen}
 	<Sheet title="Map Options" onclose={() => (s.sheetOpen = false)}>{@render filters(true)}</Sheet>
 {/if}
 
-{#if s.statsOpen && s.stats}
+{#if s.statsOpen && (s.stats || s.loading.crashes !== null)}
 	<Sheet title="Stats" onclose={() => (s.statsOpen = false)}>
-		<Stats stats={s.stats} factors={s.factors} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} {note} />
+		<Stats stats={s.stats} factors={s.factors} loading={m.loading} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} {note} />
 	</Sheet>
 {/if}
 
 {#if s.menuOpen}
-	<nav class="drawer" aria-label="Menu">
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape closes it too) -->
+	<dialog class="drawer" aria-label="Menu" use:modal onclick={beside} onclose={() => (s.menuOpen = false)}>
+		<nav aria-label="Menu">
 		<div class="dhead">
 			<button class="iconbtn" aria-label="Close menu" onclick={() => (s.menuOpen = false)}>✕</button>
 			<img class="logo" src={logo} alt="" /><span class="apptitle small">NYC Crash Mapper</span>
@@ -74,7 +83,8 @@
 			<li><button onclick={() => openModal('help')}>Help</button></li>
 			<li><button onclick={() => openModal('share-url')}>Share</button></li>
 		</ul>
-	</nav>
+		</nav>
+	</dialog>
 {/if}
 
 <style>
@@ -99,10 +109,11 @@
 	.t3 { font-size: 12.5px; opacity: .9; }
 	.chev { width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid #777; border-radius: 22px; display: grid; place-items: center; font-size: 14px; }
 	.scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); z-index: 7; border: 0; padding: 0; }
-	/* the menu opens over the chart pages too (z-index 10) */
-	.scrim.over { z-index: 11; }
-	.drawer { position: absolute; top: 0; bottom: 0; left: 0; width: min(280px, 84%); background: #fafafa; z-index: 12; box-shadow: 2px 0 12px rgba(0, 0, 0, .4); }
-	.dhead { height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid #ddd; }
+	/* over everything, the chart pages too; a short phone scrolls it, with the close button in sight */
+	.drawer { position: fixed; inset: 0 auto 0 0; width: min(280px, 84%); height: 100%; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto;
+		overscroll-behavior: contain; background: #fafafa; box-shadow: 2px 0 12px rgba(0, 0, 0, .4); }
+	.drawer::backdrop { background: rgba(0, 0, 0, .45); }
+	.dhead { position: sticky; top: 0; z-index: 1; background: #fafafa; height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid #ddd; }
 	.drawer ul { list-style: none; margin: 0; padding: 8px 0; }
 	.drawer li button { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 52px; padding: 0 20px; border: 0;
 		border-left: 4px solid transparent; background: none; text-align: left; color: var(--title); font: 17px var(--roboto); cursor: pointer; }

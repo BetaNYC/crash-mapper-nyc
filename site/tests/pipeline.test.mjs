@@ -14,6 +14,11 @@ test('nightly month selection (pipeline/test_parking_months.py)', () => {
 	assert.equal(r.status, 0, r.stderr || r.stdout);
 });
 
+for (const f of ['test_build.py', 'test_build_packs.py']) test(`the build on odd cases (pipeline/${f})`, () => {
+	const r = spawnSync('uv', ['run', '--quiet', '--with', 'duckdb', 'python', '-m', 'unittest', '-v', `pipeline/${f}`], { cwd: root, encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stderr || r.stdout);
+});
+
 test('corner rule (pipeline/test_fetch_intersections.py)', () => {
 	const r = spawnSync('uv', ['run', '--quiet', '--with', 'duckdb', '--with', 'pyogrio', '--with', 'pyarrow',
 		'python', '-m', 'unittest', '-v', 'pipeline/test_fetch_intersections.py'], { cwd: root, encoding: 'utf8' });

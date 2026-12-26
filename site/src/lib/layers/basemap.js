@@ -11,23 +11,38 @@ import { FONT } from './shared.js';
 
 maplibregl.setWorkerUrl(workerUrl);
 
+/** Light gray basemap, the open stand-in for CARTO light_all. Self-hosted Protomaps later. */
+export const STREETS = 'https://tiles.openfreemap.org/styles/positron';
+/** When its server does not answer: empty ground in its color, and the browser's own letters. Our layers draw on it as ever. */
+const BARE = /** @type {any} */ ({ version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f2f3f0' } }] });
+
 /**
  * Make the map and its layers. Resolves to nothing once they are there; the map itself comes back at once.
  * @param {HTMLElement} container @param {{ center: number[] | null, zoom: number | null, pitch: number, bearing: number }} at the link's place
- * @param {{ phone: boolean, piles: any[], onclick: (e: any) => void, ondblclick: (e: any) => void }} o piles: layers/piles.svelte.js
+ * @param {{ phone: boolean, piles: any[], onclick: (e: any) => void, ondblclick: (e: any) => void, nostreets: (e: any) => void }} o piles: layers/piles.svelte.js
+ * nostreets: called when the street map does not come; the map and our layers come anyway
  * @returns {{ map: maplibregl.Map, there: Promise<void> }}
  */
-export function makeMap(container, at, { phone, piles, onclick, ondblclick }) {
+export function makeMap(container, at, { phone, piles, onclick, ondblclick, nostreets }) {
 	const map = new maplibregl.Map({
 		container,
-		// Light gray basemap, the open stand-in for CARTO light_all. Self-hosted Protomaps later.
-		style: 'https://tiles.openfreemap.org/styles/positron',
 		center: /** @type {[number, number]} */ (at.center ?? [-73.96, 40.71]), zoom: at.zoom ?? (phone ? 10 : 10.5), pitch: at.pitch, bearing: at.bearing,
 		attributionControl: { compact: true }
 	});
-	// Desktop uses the original's own zoom buttons; phones get MapLibre's.
-	if (phone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-	const there = new Promise((resolve) => map.on('load', async () => {
+	// Desktop uses the original's own zoom buttons; phones get MapLibre's (+page.svelte hides them on a desktop: a window can change).
+	map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+	let streets = /** @type {string[]} */ ([]); // the street map's sources, until a piece of it has come
+	fetch(STREETS, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`the street map: HTTP ${r.status}`)))).then((style) => {
+		streets = Object.keys(style.sources);
+		map.setStyle(style);
+	}, (e) => { map.setStyle(BARE); nostreets(e); });
+	map.on('sourcedata', (e) => { if (e.tile && streets.includes(e.sourceId)) streets = []; });
+	map.on('error', (/** @type {any} */ e) => {
+		console.error(e.error);
+		if (streets.includes(e.sourceId)) { streets = []; nostreets(e.error); }
+	});
+	// style.load, not load: load waits for every piece of the street map, and may never come
+	const there = new Promise((resolve) => map.once('style.load', async () => {
 		areas.addFill(map);
 		dots.add(map);
 		// The injury disks stand at the crash point itself, so they draw above the crash dots; the other piles stay

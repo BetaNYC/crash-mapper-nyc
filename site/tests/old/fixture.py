@@ -50,8 +50,9 @@ def main() -> None:
     con.execute(f"""COPY (SELECT DISTINCT ON (lat5, lon5, veh_category, chg_law_cd, violation_code, year, month) {at}, ['CAR/SUV', 'BIKE', 'MCL'][1 + cartodb_id % 3] AS veh_category,
         ['NYC', 'NYCTRR', 'VTL', NULL][1 + cartodb_id % 4] AS chg_law_cd, ['1110A', '403A5', NULL][1 + cartodb_id % 3] AS violation_code,
         (1 + cartodb_id % 5)::INT AS n, {area} FROM c WHERE has_geom ORDER BY ALL) TO '{out}/summons/all.parquet'""")
-    for d in ("parking", "summons"):
-        (out / d / "meta.json").write_text("{}")
+    for d, word in (("parking", "complaints"), ("summons", "summonses")):
+        months = con.execute(f"SELECT year, month, sum(n)::INT FROM read_parquet('{out}/{d}/all.parquet') GROUP BY 1, 2 ORDER BY 1, 2").fetchall()
+        (out / d / "meta.json").write_text(json.dumps({"months": [{"month": f"{y}-{m:02d}", word: n} for y, m, n in months]}))
     con.execute(f"""COPY (SELECT * FROM (VALUES
         ('BROADWAY', '250', '1', '250 BROADWAY', '10007', -74.007, 40.713, 'Manhattan', 101, 1),
         ('BROADWAY', '250', '3', '250 BROADWAY', '11211', -73.96, 40.7, 'Brooklyn', 301, 34),

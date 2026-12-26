@@ -1,8 +1,9 @@
 <script>
 	// The page: puts the map, its panels and the chart pages together. What they do is in #lib/crashmap.svelte.js.
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import { asset } from '$app/paths';
+	import { loadCode } from '#lib/code.js';
 	import { createCrashMap } from '#lib/crashmap.svelte.js';
 	import { setDataDir } from '#lib/data/store.js';
 	import { shown } from '#lib/panels.js';
@@ -23,16 +24,25 @@
 
 	// The chart pages (with d3) and the pop-up pages load when they are first opened, so the map starts small.
 	// Their link already says what to open, so loading the page again is the surest retry.
-	const codeFailed = m.fails('code', 'This page did not load.', () => location.reload());
+	const codeFailed = m.failsUntil('code', 'This page did not load.', location.pathname);
+	const code = (load, use) => loadCode(load).then((x) => { delete s.failed.code; use(x.default); }).catch((e) => { modal = ''; codeFailed(e); });
 	let ChartPages = $state.raw(/** @type {any} */ (null)), ModalCmp = $state.raw(/** @type {any} */ (null));
 	let modal = $state(''); // about, help, disclaimer, copyright, share-url, share-fb, share-tw
 	$effect(() => {
-		if (CHART_VIEWS.includes(s.view) && !ChartPages) import('#lib/ui/ChartPages.svelte').then((x) => (ChartPages = x.default), codeFailed);
+		if (CHART_VIEWS.includes(s.view) && !ChartPages) code(() => import('#lib/ui/ChartPages.svelte'), (x) => (ChartPages = x));
+	});
+	const onChart = $derived(CHART_VIEWS.includes(s.view) && !!ChartPages);
+	// The button that opened another page is hidden there: put the focus on that page's own menu, never nowhere.
+	// Not when the site opens: only after somebody goes from one page to another.
+	$effect(() => {
+		onChart;
+		if (!s.turns) return;
+		tick().then(() => { if (document.activeElement === document.body || document.activeElement?.closest('[inert]')) /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.menu [aria-current], .menu .active, .appbar .iconbtn')]).find((e) => e.offsetParent && !e.closest('[inert]'))?.focus({ preventScroll: true }); });
 	});
 	function openModal(t) {
 		modal = t;
 		s.menuOpen = false;
-		if (!ModalCmp) import('#lib/Modal.svelte').then((x) => (ModalCmp = x.default), (e) => { modal = ''; codeFailed(e); });
+		if (!ModalCmp) code(() => import('#lib/Modal.svelte'), (x) => (ModalCmp = x));
 	}
 	// [About this list] under Intersection (#65): Help, scrolled to the entry on the 500.
 	const helpIx = () => { openModal('help'); setTimeout(() => document.getElementById('help-intersections')?.scrollIntoView(), 50); };
@@ -53,12 +63,13 @@
 {/snippet}
 
 <div class="app" class:phone={s.phone} class:full={s.panels.full} class:nostats={!shown(s.panels, 'stats')}>
-	<div class="map" bind:this={mapEl}></div>
+	<!-- behind a chart page the map cannot be reached: not with Tab, not by a screen reader -->
+	<div class="map" bind:this={mapEl} inert={onChart}></div>
 	<Legend {m} onmore={() => openModal('help')} />
 	{#if s.phone}<Phone {m} logo={LOGO} views={VIEWS} {openModal} {filters} {note} />
-	{:else}<Desktop {m} logo={LOGO} views={VIEWS} {openModal} {filters} {note} />{/if}
-	{#if CHART_VIEWS.includes(s.view) && ChartPages}<ChartPages {m} logo={LOGO} views={VIEWS} {openModal} onhelp={helpIx} />{/if}
-	{#if s.view === 'map' || s.failed.code}<LoadNotes notes={m.notes} />{/if}
+	{:else}<div class="behind" inert={onChart}><Desktop {m} logo={LOGO} views={VIEWS} {openModal} {filters} {note} /></div>{/if}
+	{#if onChart}<ChartPages {m} logo={LOGO} views={VIEWS} {openModal} onhelp={helpIx} />{/if}
+	{#if s.view === 'map' || s.failed.code || s.failed.fresh}<LoadNotes notes={m.notes} />{/if}
 	{#if modal && ModalCmp}<ModalCmp type={modal} minDate={s.minMonth} onclose={() => (modal = '')} />{/if}
 </div>
 
@@ -66,6 +77,9 @@
 	/* Colors, fonts and focus: src/app.css (CHEKPEDS's colors as NYSDS tokens, #100). */
 	.app { position: fixed; inset: 0; overflow: hidden; color: var(--off-white); }
 	.map { position: absolute; inset: 0; }
+	.behind { display: contents; }
+	/* a phone's zoom buttons; the desktop has the original's own */
+	.app:not(.phone) :global(.maplibregl-ctrl-top-right) { display: none; }
 	:global(.maplibregl-ctrl-bottom-right) { right: auto; left: 0; bottom: 116px; }
 	.app:not(.phone) :global(.maplibregl-ctrl-attrib) { background: transparent; }
 	/* popup: the original's dark infowindow */

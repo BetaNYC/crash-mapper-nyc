@@ -2,14 +2,14 @@
 // functions; the counting is in data/, the link in state/link.js, the drawing on the map in layers/.
 import { tick, untrack } from 'svelte';
 import { askCsv, askMap, readAhead } from './data/ask.js';
-import { getOne } from './data/store.js';
+import { getOne, onNewData } from './data/store.js';
 import { areaLabel } from './areas.js';
 import { boardId, boardRows, loadBoardIx, ringPopup } from './boardix.js';
 import { drawn } from './drawn.svelte.js';
 import { crashDotsVisibility } from './injuries.js';
 import { ix } from './ixstate.svelte.js';
 import * as areas from './layers/areas.js';
-import { makeMap, pin, popup } from './layers/basemap.js';
+import { STREETS, makeMap, pin, popup } from './layers/basemap.js';
 import * as dots from './layers/dots.js';
 import * as drawing from './layers/drawing.js';
 import * as houses from './layers/houses.js';
@@ -38,7 +38,7 @@ function saveAs(name, parts) {
 /** Make the map page's logic. Call it once, while the page component starts. */
 export function createCrashMap() {
 	const s = $state({
-		view: 'map', f: mapDefaults(), c: chartDefaults(thisMonth()),
+		view: 'map', turns: 0, /* how often somebody went to another page */ f: mapDefaults(), c: chartDefaults(thisMonth()),
 		minMonth: '', maxMonth: '', maxDate: '',
 		status: 'Loading crashes…', ms: 0, stats: /** @type {any} */ (null), factors: /** @type {any[]} */ ([]),
 		identifiers: /** @type {{ id: string, label: string }[]} */ ([]), // the boundary type's areas
@@ -51,7 +51,7 @@ export function createCrashMap() {
 		houses: { on: false, line: '' },
 		phone: false, menuOpen: false, sheetOpen: false, statsOpen: false,
 		panels: defaults(), // full-screen map and folded panels (#102, panels.js); true = open
-		failed: /** @type {Record<string, { text: string, retry: () => void }>} */ ({}),
+		failed: /** @type {Record<string, { text: string, retry: () => void, button?: string }>} */ ({}),
 		loading: { crashes: /** @type {number | null} */ (null), csv: /** @type {number | null} */ (null) } // the part that has come; 0: not known
 	});
 	/** @type {import('maplibre-gl').Map} */
@@ -64,6 +64,16 @@ export function createCrashMap() {
 
 	/** What did not load, by what it was; "Try again" runs `retry`. */
 	const fails = (key, text, retry) => (e) => { console.error(e); s.failed[key] = { text, retry: () => { delete s.failed[key]; retry(); } }; };
+	// newer data came out while this page was open: nothing more can be read of the old. The link keeps every choice.
+	onNewData(() => (s.failed.fresh = { text: 'New data came out while this page was open.', button: 'Load it', retry: () => { writeLink(); location.reload(); } }));
+	/** The same, for what only a fresh page can load. "Try again" first asks for `url`, so nobody lands on the browser's own error page. */
+	const failsUntil = (key, text, url) => function failed(e) {
+		fails(key, text, () => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => {
+			if (!r.ok) throw new Error(`HTTP ${r.status}`);
+			writeLink();
+			location.reload();
+		}).catch(failed))(e);
+	};
 	/** The map's filters. lngLats: the drawn areas' shapes, zero to two of them (#86). */
 	const params = () => ({ ...$state.snapshot(s.f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const pad = () => (s.phone ? 12 : 3); // taps get a bigger target on phones
@@ -104,6 +114,7 @@ export function createCrashMap() {
 		const t0 = performance.now(), p = params();
 		s.loading.crashes = 0;
 		delete s.failed.crashes;
+		s.status = 'Loading crashes…'; s.stats = null; s.factors = []; // never the last dates' numbers under these dates
 		try {
 			// a long range's numbers come first, its dots after (data/ask.js)
 			const a = await askMap(p, { onProgress: part('crashes', isMine), onTotals: (t) => { if (isMine()) { s.stats = t.stats; s.factors = t.factors; } } });
@@ -113,8 +124,7 @@ export function createCrashMap() {
 			s.status = `${rows.length.toLocaleString()} locations`;
 		} catch (e) {
 			if (!isMine()) return;
-			// never the last dates' numbers and dots under these dates
-			s.stats = null; s.factors = []; rows = [];
+			s.stats = null; s.factors = []; rows = []; // nor the last dates' dots, nor numbers with no dots
 			s.status = 'The crashes for these dates did not load.';
 			fails('crashes', s.status, refresh)(e);
 		}
@@ -136,7 +146,7 @@ export function createCrashMap() {
 		s.loading.csv = null;
 	}
 	/** Everything still loading or not loaded (LoadNotes). */
-	const notes = $derived([
+	const notes = $derived(s.failed.fresh ? [s.failed.fresh] : [
 		...Object.values(s.failed),
 		...piles.all.filter((o) => o.s.on && o.s.failed).map((o) => ({ text: o.cfg.failText, retry: () => o.refresh(true) })),
 		...(s.loading.crashes !== null ? [{ text: `Loading crashes…${percent(s.loading.crashes)}` }] : []),
@@ -147,36 +157,36 @@ export function createCrashMap() {
 	// ---- areas. Each switch gets a number; a slow boundary file that lands after a newer switch is dropped,
 	// so the lines on the map always match the type picked last.
 	let areaTurn = 0;
-	/** Set the boundary type, and optionally one area of it. */
+	/** Set the boundary type, and optionally one area of it. The numbers and the list do not wait for the map. */
 	async function setArea(geo, id = '') {
-		await ensureMap(); // the panel works before the street map is there
 		const mine = ++areaTurn;
 		delete s.failed.area;
-		if (geo === 'custom') return drawn.list.length ? showCustom() : startDrawing(0);
-		stopDrawing();
+		if (geo === 'custom') return drawn.list.length ? showCustom() : draw(() => { if (mine === areaTurn) startDrawing(0); });
+		if (s.drawing) stopDrawing();
 		drawFrom = ''; // a boundary was picked instead: the map leads again
 		if (geo !== s.f.geo || !s.identifiers.length) {
 			s.f.geo = geo;
 			showDrawn(); // takes the drawn areas off the map; they stay in the list
-			s.f.identifier = id; // not the old type's area while the new file loads
-			if (geo === 'citywide') {
-				s.identifiers = [];
-				areas.update(map);
-			} else {
-				if (id) refresh(); // count while the lines load
+			s.f.identifier = id; // not the old type's area while the new file loads, nor its list, nor its shapes to click on
+			s.identifiers = [];
+			draw(() => areas.update(map));
+			if (geo !== 'citywide') {
+				refresh(); // count while the lines load: the old area's numbers are not this one's
 				let fc;
 				try { fc = await getOne(`boundaries/${geo}.geojson`); }
 				catch (e) { if (mine === areaTurn) fails('area', 'The boundary lines did not load.', () => setArea(s.f.geo, s.f.identifier))(e); }
 				if (mine !== areaTurn) return;
 				s.identifiers = (fc?.features ?? []).map((x) => ({ id: x.properties.identifier, label: areaLabel(geo, x.properties) }))
 					.sort((a, b) => (isNaN(a.id) || isNaN(b.id) ? a.label.localeCompare(b.label) : a.id - b.id));
-				areas.update(map, fc); // no lines beat the wrong type's lines
+				draw(() => areas.update(map, fc)); // no lines beat the wrong type's lines
 			}
 		}
 		s.f.identifier = id;
-		const box = areas.pick(map, id);
-		// keep the area clear of the right panel and the bottom stats bar
-		if (box) map.fitBounds(box, { padding: s.phone ? 30 : { top: 80, left: 80, right: 330, bottom: 150 }, maxZoom: 17, duration: 600 });
+		draw(() => {
+			const box = mine === areaTurn && areas.pick(map, id);
+			// keep the area clear of the right panel and the bottom stats bar
+			if (box) map.fitBounds(box, { padding: s.phone ? 30 : { top: 80, left: 80, right: 330, bottom: 150 }, maxZoom: 17, duration: 600 });
+		});
 		refresh();
 	}
 	/** From the panel. */
@@ -196,7 +206,7 @@ export function createCrashMap() {
 	function showCustom() {
 		areaTurn++; // a boundary file still loading must not draw its lines now
 		s.f.geo = 'custom'; s.f.identifier = ''; s.identifiers = [];
-		areas.update(map);
+		draw(() => areas.update(map));
 		drawnChanged();
 	}
 	function startDrawing(i) {
@@ -331,7 +341,7 @@ export function createCrashMap() {
 	/** Make the street map, once. */
 	function ensureMap() {
 		if (mapInit) return mapInit;
-		const made = makeMap(/** @type {HTMLElement} */ (el), link, { phone: s.phone, piles: piles.all, onclick: click,
+		const made = makeMap(/** @type {HTMLElement} */ (el), link, { phone: s.phone, piles: piles.all, onclick: click, nostreets: failsUntil('streets', 'The streets did not load. The crashes and the layers still work.', STREETS),
 			ondblclick: (e) => { if (s.drawing) { e.preventDefault(); finishDrawing(); } } });
 		map = made.map;
 		return (mapInit = made.there.then(() => {
@@ -341,6 +351,8 @@ export function createCrashMap() {
 			s.tilted = map.getPitch() > TILT_OFF; // a link that opens tilted
 		}));
 	}
+	/** Draw something, now or as soon as the map is there; in the order asked. */
+	const draw = (fn) => (s.mapReady ? fn() : ensureMap().then(fn));
 	/** Run something on the map once it is there: the panel can be used while the street map loads. */
 	const onMap = (fn) => (...a) => (s.mapReady ? fn(...a) : ensureMap().then(() => fn(...a)));
 	/** The map's first drawing, with the layers and area the link asked for. */
@@ -349,8 +361,9 @@ export function createCrashMap() {
 		if (link.parking) pk.toggle();
 		if (link.summons) sm.toggle();
 		if (link.disks) ij.toggle();
-		if (link.geo === 'custom' && drawn.list.length) showCustom();
-		else if (link.geo !== 'citywide' && GEOS.includes(link.geo)) await setArea(link.geo, link.id);
+		// the area picked by now: the link's, or a newer choice
+		if (s.f.geo === 'custom') { if (drawn.list.length) showCustom(); else setArea('citywide'); }
+		else if (s.f.geo !== 'citywide') await setArea(s.f.geo, s.f.identifier);
 		else refresh();
 	}
 	/** #121: tilt the map, or lay it back flat and north up (as BikeStat's button). Tilting stands the piles up. */
@@ -364,6 +377,8 @@ export function createCrashMap() {
 		// The panels sit over the map, so its size does not change; resize anyway, after the DOM has changed, so the
 		// canvas always matches its box (a phone toolbar can move as well).
 		tick().then(() => map?.resize());
+		// the button pressed is gone: the focus goes to the one that undoes it
+		if (k === 'stats') tick().then(() => { if (document.activeElement === document.body) /** @type {HTMLElement | null} */ (document.querySelector(v ? '.fold-stats, .fold-bar' : '.show-stats'))?.focus(); });
 	}
 
 	// ---- pages
@@ -373,13 +388,15 @@ export function createCrashMap() {
 		if (s.view === 'map' && CHART_VIEWS.includes(v) && !drawFrom) carryToChart($state.snapshot(s.f), s.c);
 		if (CHART_VIEWS.includes(v)) s.c.view = v;
 		s.view = v;
+		s.turns++;
+		delete s.failed.code; // a page that did not load is asked for again when it is opened again
 		drawFrom = '';
 		if (s.drawing) stopDrawing();
 		if (v !== 'map') writeLink();
 		else ensureMap().then(() => {
 			// the drawn areas may have changed on the chart pages
-			if (s.f.geo === 'custom') { if (drawn.list.length) drawnChanged(); else setArea('citywide'); }
-			else if (!mapStarted) startMap(); // opened on a chart link: the map starts now
+			if (!mapStarted) startMap(); // opened on a chart link: the map starts now
+			else if (s.f.geo === 'custom') { if (drawn.list.length) drawnChanged(); else setArea('citywide'); }
 			for (const o of piles.all) o.refresh(); // a layer switched on just before leaving the map could not draw while away
 			writeLink();
 		});
@@ -418,21 +435,22 @@ export function createCrashMap() {
 		const clamp = (v) => (v < s.minMonth ? s.minMonth : v > s.maxMonth ? s.maxMonth : v);
 		// Default like crashmapper.org: one month, last month (the current month is still filling in).
 		const now = new Date(), prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
-		s.f.startDate = clamp(link.start || prev);
-		s.f.endDate = clamp(link.end || prev);
+		const last = clamp(prev);
+		s.f.startDate = link.start ? clamp(link.start) : last;
+		s.f.endDate = link.end ? clamp(link.end) : last;
 		if (s.f.startDate > s.f.endDate) s.f.endDate = s.f.startDate;
 		ready = true;
-		if (!onMapPage) return writeLink(); // the full link, as when the map loaded behind it
 		if (link.geo === 'custom' && drawn.list.length) s.f.geo = 'custom';
 		else if (GEOS.includes(link.geo)) { s.f.geo = link.geo; s.f.identifier = link.geo === 'citywide' ? '' : link.id; }
+		if (!onMapPage) return writeLink(); // the full link, as when the map loaded behind it
 		refresh();
 		await mapThere;
 		startMap();
-		map.once('idle', () => readAhead(s.maxMonth.slice(0, 4)).catch(() => {})); // after everything on screen
+		map.once('idle', () => readAhead(last.slice(0, 4)).catch(() => {})); // after everything on screen; last month's year, also in January
 	}
 
 	return {
-		s, pk: pk.s, sm: sm.s, ij: ij.s, get notes() { return notes; }, fails, open, go, setPanel, toggle3d, writeLink, refresh, download,
+		s, pk: pk.s, sm: sm.s, ij: ij.s, get notes() { return notes; }, get loading() { return percent(s.loading.crashes); }, failsUntil, open, go, setPanel, toggle3d, writeLink, refresh, download,
 		pickArea, pickAddress, flyToIx, toggleTop, startDrawing: onMap(startDrawing), cancelDrawing, drawnChanged, renamed, drawForChart,
 		zoomIn: () => map.zoomIn(), zoomOut: () => map.zoomOut(),
 		toggleParking: onMap(pk.toggle), parkingTypes: pk.setType, toggleSummons: onMap(sm.toggle), summonsTypes: sm.setType, toggleDisks: onMap(ij.toggle)

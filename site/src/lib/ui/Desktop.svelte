@@ -39,7 +39,7 @@
 </aside>{/if}
 {#if showStats}
 	<section class="ui app-stats-legend" aria-label="Stats">
-		{#if s.stats}<StatsBar stats={s.stats} factors={s.factors} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} />{:else if s.view === 'map'}<p class="loading">{s.status}</p>{/if}
+		{#if s.stats || s.loading.crashes !== null}<StatsBar stats={s.stats} factors={s.factors} loading={m.loading} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} />{:else if s.view === 'map'}<p class="loading">{s.status}</p>{/if}
 		<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => m.setPanel('stats', false)}>Hide stats ▾</button>
 	</section>
 {:else if !s.panels.full}

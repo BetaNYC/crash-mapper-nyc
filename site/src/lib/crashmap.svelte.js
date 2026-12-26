@@ -64,17 +64,20 @@ export function createCrashMap() {
 
 	/** What did not load, by what it was; "Try again" runs `retry`. */
 	const fails = (key, text, retry) => (e) => { console.error(e); s.failed[key] = { text, retry: () => { delete s.failed[key]; retry(); } }; };
+	/** Load the page again once the site answers, so nobody lands on the browser's own error page. */
+	const loadAgain = (url, ifNot) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => {
+		if (!r.ok) throw new Error(`HTTP ${r.status}`);
+		writeLink();
+		location.reload();
+	}).catch(ifNot);
 	// newer data, or another version of the site, came out while this page was open: nothing more can be read of the old. The link keeps every choice.
-	onNewData((what) => (s.failed.fresh = { ...(what === 'data' ? { text: 'New data came out while this page was open.', button: 'Load it' } : { text: 'This page changed.', button: 'Load it again' }),
-		retry: () => { writeLink(); location.reload(); } }));
-	/** The same, for what only a fresh page can load. "Try again" first asks for `url`, so nobody lands on the browser's own error page. */
-	const failsUntil = (key, text, url) => function failed(e) {
-		fails(key, text, () => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => {
-			if (!r.ok) throw new Error(`HTTP ${r.status}`);
-			writeLink();
-			location.reload();
-		}).catch(failed))(e);
-	};
+	onNewData((what) => {
+		const [text, button] = what === 'data' ? ['New data came out while this page was open.', 'Load it'] : ['This page changed.', 'Load it again'];
+		const say = (more = '') => (s.failed.fresh = { text: text + more, button, retry: () => loadAgain(location.pathname, (e) => { console.error(e); say(' The site does not answer now.'); }) });
+		say();
+	});
+	/** `fails`, for what only a fresh page can load. */
+	const failsUntil = (key, text, url) => function failed(e) { fails(key, text, () => loadAgain(url, failed))(e); };
 	/** The map's filters. lngLats: the drawn areas' shapes, zero to two of them (#86). */
 	const params = () => ({ ...$state.snapshot(s.f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const pad = () => (s.phone ? 12 : 3); // taps get a bigger target on phones

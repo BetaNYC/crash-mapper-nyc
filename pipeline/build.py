@@ -388,8 +388,11 @@ def main() -> None:
     # One file per year (crashes/2012.parquet ...). With the full history the single file passed
     # 90 MB. build_packs.py cuts the small files the site reads from these.
     web = SITE / "crashes"
-    web.mkdir(exist_ok=True)  # years only grow, so each run overwrites every file it lists
+    web.mkdir(exist_ok=True)
     years = [r[0] for r in con.execute("SELECT DISTINCT year FROM crashes_all_prod_v2 ORDER BY 1").fetchall()]
+    for old in web.glob("*.parquet"):  # a year whose only crash the City moved to another date
+        if old.stem not in {str(y) for y in years}:
+            old.unlink()
     for y in years:
         con.execute(
             f"COPY (SELECT {', '.join(web_cols)}, ix.intersection, ix.intersections FROM crashes_all_prod_v2 "

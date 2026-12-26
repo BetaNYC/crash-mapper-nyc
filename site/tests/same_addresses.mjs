@@ -7,13 +7,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { searchSQL } from './old/address-sql.js';
 import { addressFile, parse, searchAddresses } from '../src/lib/address.js';
+import { buildDir } from './sample.mjs';
 import { unpack } from '../src/lib/core/packed.js';
 
 const [, , count = '600', folder = 'static/data'] = process.argv, db = resolve('../data/cache/old-answers.duckdb');
 const dir = mkdtempSync(join(tmpdir(), 'addr-'));
 const ask = (questions) => { writeFileSync(join(dir, 'q.json'), JSON.stringify(questions)); return JSON.parse(execFileSync('uv', ['run', '-q', 'tests/old/answers.py', db, join(dir, 'q.json')], { encoding: 'utf8', maxBuffer: 2 ** 30 })); };
 const files = new Map();
-const file = (num) => { const f = addressFile(num); if (!files.has(f)) files.set(f, unpack(new Uint8Array(readFileSync(join(folder, 'packs', `${f}.bin`))))); return files.get(f); };
+const file = (num) => { const f = addressFile(num); if (!files.has(f)) files.set(f, unpack(new Uint8Array(readFileSync(join(buildDir(folder), `${f}.bin`))))); return files.get(f); };
 
 const [{ rows }] = ask([{ what: 'sample', sql: { rows: `SELECT label, borough FROM addresses USING SAMPLE ${+count} ROWS (reservoir, 7)` } }]);
 const typed = rows.flatMap((r, i) => { const [num, ...street] = r.label.split(' '), name = street.join(' '); return [`${num} ${name.slice(0, 2 + (i % name.length))}${i % 5 ? '' : `, ${r.borough}`}`]; }).filter((t) => parse(t));

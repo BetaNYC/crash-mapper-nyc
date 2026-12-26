@@ -1,4 +1,4 @@
-// Which small files answer a question (made by pipeline/build_packs.py, listed in packs/index.json).
+// Which small files answer a question (made by pipeline/build_packs.py, listed in index.json).
 // Every pack holds whole rows and each row carries its month, so any mix of packs gives the same count
 // as long as no row is in two of them: months and years never overlap, and neither do boards.
 
@@ -27,7 +27,7 @@ export function boardsFor(index, p) {
 /**
  * The packs of one source to load, the fewest new bytes: the range's months or whole years, or, with an
  * area, that area's boards.
- * @param {any} index packs/index.json; null while it is not here, which is fine for up to three months
+ * @param {any} index index.json; null while it is not here, which is fine for up to three months
  * @param {{ startDate: string, endDate: string, geo: string, identifier: string, lngLats?: number[][][] }} p
  * @param {string} source 'hurt' | 'none' | 'parking' | 'summons'
  * @param {{ here?: (path: string) => boolean, with?: string }} [o] here: is it loaded already? with: the

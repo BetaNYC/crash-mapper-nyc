@@ -133,7 +133,7 @@
 		</aside>{/if}
 		{#if showStats}
 			<section class="ui app-stats-legend" aria-label="Stats">
-				{#if s.stats}<StatsBar stats={s.stats} factors={s.factors} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} />{:else if s.view === 'map'}<p class="loading">{s.status}</p>{/if}
+				{#if s.stats || s.loading.crashes !== null}<StatsBar stats={s.stats} factors={s.factors} loading={m.loading} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} />{:else if s.view === 'map'}<p class="loading">{s.status}</p>{/if}
 				<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => m.setPanel('stats', false)}>Hide stats ▾</button>
 			</section>
 		{:else if !s.panels.full}
@@ -226,11 +226,11 @@
 				<button class="show-stats" aria-expanded="false" onclick={() => m.setPanel('stats', true)}>Show stats ▴</button>
 			{:else}
 			<button class="statsbar" aria-expanded={s.statsOpen} onclick={() => (s.statsOpen = true)}>
-				{#if s.stats}
+				{#if s.stats || s.loading.crashes !== null}
 					<span class="txt">
 						<span class="t1">From {R.dayRange(s.f.startDate, s.f.endDate, s.maxDate).join(' – ')}</span>
-						<span class="t2">{n(s.stats.total_crashes)} Total Crashes</span>
-						<span class="t3">Fatalities {n(s.stats.persons_killed)} · Injuries {n(s.stats.persons_injured)}</span>
+						<span class="t2">{s.stats ? `${n(s.stats.total_crashes)} Total Crashes` : `Loading…${m.loading}`}</span>
+						<span class="t3">Fatalities {s.stats ? n(s.stats.persons_killed) : '–'} · Injuries {s.stats ? n(s.stats.persons_injured) : '–'}</span>
 					</span>
 					<span class="chev" aria-hidden="true">▲</span>
 				{:else}<span class="txt">{s.status}</span>{/if}
@@ -255,9 +255,9 @@
 		</Sheet>
 	{/if}
 
-	{#if s.phone && s.statsOpen && s.stats}
+	{#if s.phone && s.statsOpen && (s.stats || s.loading.crashes !== null)}
 		<Sheet title="Stats" onclose={() => (s.statsOpen = false)}>
-			<Stats stats={s.stats} factors={s.factors} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} {note} />
+			<Stats stats={s.stats} factors={s.factors} loading={m.loading} startDate={s.f.startDate} endDate={s.f.endDate} maxDate={s.maxDate} {note} />
 		</Sheet>
 	{/if}
 
@@ -304,7 +304,7 @@
 			{/snippet}
 		</ChartView>
 	{/if}
-	{#if s.view === 'map' || s.failed.code}<LoadNotes notes={m.notes} />{/if}
+	{#if s.view === 'map' || s.failed.code || s.failed.fresh}<LoadNotes notes={m.notes} />{/if}
 	{#if modal && ModalCmp}<ModalCmp type={modal} minDate={s.minMonth} onclose={() => (modal = '')} />{/if}
 </div>
 

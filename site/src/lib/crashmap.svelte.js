@@ -2,7 +2,7 @@
 // functions; the counting is in data/, the link in state/link.js, the drawing on the map in layers/.
 import { tick, untrack } from 'svelte';
 import { askCsv, askMap, readAhead } from './data/ask.js';
-import { getOne } from './data/store.js';
+import { getOne, onNewData } from './data/store.js';
 import { areaLabel } from './areas.js';
 import { boardId, boardRows, loadBoardIx, ringPopup } from './boardix.js';
 import { drawn } from './drawn.svelte.js';
@@ -51,7 +51,7 @@ export function createCrashMap() {
 		houses: { on: false, line: '' },
 		phone: false, menuOpen: false, sheetOpen: false, statsOpen: false,
 		panels: defaults(), // full-screen map and folded panels (#102, panels.js); true = open
-		failed: /** @type {Record<string, { text: string, retry: () => void }>} */ ({}),
+		failed: /** @type {Record<string, { text: string, retry: () => void, button?: string }>} */ ({}),
 		loading: { crashes: /** @type {number | null} */ (null), csv: /** @type {number | null} */ (null) } // the part that has come; 0: not known
 	});
 	/** @type {import('maplibre-gl').Map} */
@@ -64,6 +64,8 @@ export function createCrashMap() {
 
 	/** What did not load, by what it was; "Try again" runs `retry`. */
 	const fails = (key, text, retry) => (e) => { console.error(e); s.failed[key] = { text, retry: () => { delete s.failed[key]; retry(); } }; };
+	// newer data came out while this page was open: nothing more can be read of the old. The link keeps every choice.
+	onNewData(() => (s.failed.fresh = { text: 'New data came out while this page was open.', button: 'Load it', retry: () => { writeLink(); location.reload(); } }));
 	/** The map's filters. lngLats: the drawn areas' shapes, zero to two of them (#86). */
 	const params = () => ({ ...$state.snapshot(s.f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const pad = () => (s.phone ? 12 : 3); // taps get a bigger target on phones
@@ -104,6 +106,7 @@ export function createCrashMap() {
 		const t0 = performance.now(), p = params();
 		s.loading.crashes = 0;
 		delete s.failed.crashes;
+		s.status = 'Loading crashes…'; s.stats = null; s.factors = []; // never the last dates' numbers under these dates
 		try {
 			// a long range's numbers come first, its dots after (data/ask.js)
 			const a = await askMap(p, { onProgress: part('crashes', isMine), onTotals: (t) => { if (isMine()) { s.stats = t.stats; s.factors = t.factors; } } });
@@ -113,8 +116,7 @@ export function createCrashMap() {
 			s.status = `${rows.length.toLocaleString()} locations`;
 		} catch (e) {
 			if (!isMine()) return;
-			// never the last dates' numbers and dots under these dates
-			s.stats = null; s.factors = []; rows = [];
+			s.stats = null; s.factors = []; rows = []; // nor the last dates' dots, nor numbers with no dots
 			s.status = 'The crashes for these dates did not load.';
 			fails('crashes', s.status, refresh)(e);
 		}
@@ -136,7 +138,7 @@ export function createCrashMap() {
 		s.loading.csv = null;
 	}
 	/** Everything still loading or not loaded (LoadNotes). */
-	const notes = $derived([
+	const notes = $derived(s.failed.fresh ? [s.failed.fresh] : [
 		...Object.values(s.failed),
 		...piles.all.filter((o) => o.s.on && o.s.failed).map((o) => ({ text: o.cfg.failText, retry: () => o.refresh(true) })),
 		...(s.loading.crashes !== null ? [{ text: `Loading crashes…${percent(s.loading.crashes)}` }] : []),
@@ -158,12 +160,11 @@ export function createCrashMap() {
 		if (geo !== s.f.geo || !s.identifiers.length) {
 			s.f.geo = geo;
 			showDrawn(); // takes the drawn areas off the map; they stay in the list
-			s.f.identifier = id; // not the old type's area while the new file loads
-			if (geo === 'citywide') {
-				s.identifiers = [];
-				areas.update(map);
-			} else {
-				if (id) refresh(); // count while the lines load
+			s.f.identifier = id; // not the old type's area while the new file loads, nor its list, nor its shapes to click on
+			s.identifiers = [];
+			areas.update(map);
+			if (geo !== 'citywide') {
+				refresh(); // count while the lines load: the old area's numbers are not this one's
 				let fc;
 				try { fc = await getOne(`boundaries/${geo}.geojson`); }
 				catch (e) { if (mine === areaTurn) fails('area', 'The boundary lines did not load.', () => setArea(s.f.geo, s.f.identifier))(e); }
@@ -418,8 +419,9 @@ export function createCrashMap() {
 		const clamp = (v) => (v < s.minMonth ? s.minMonth : v > s.maxMonth ? s.maxMonth : v);
 		// Default like crashmapper.org: one month, last month (the current month is still filling in).
 		const now = new Date(), prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
-		s.f.startDate = clamp(link.start || prev);
-		s.f.endDate = clamp(link.end || prev);
+		const last = clamp(prev);
+		s.f.startDate = link.start ? clamp(link.start) : last;
+		s.f.endDate = link.end ? clamp(link.end) : last;
 		if (s.f.startDate > s.f.endDate) s.f.endDate = s.f.startDate;
 		ready = true;
 		if (!onMapPage) return writeLink(); // the full link, as when the map loaded behind it
@@ -428,11 +430,11 @@ export function createCrashMap() {
 		refresh();
 		await mapThere;
 		startMap();
-		map.once('idle', () => readAhead(s.maxMonth.slice(0, 4)).catch(() => {})); // after everything on screen
+		map.once('idle', () => readAhead(last.slice(0, 4)).catch(() => {})); // after everything on screen; last month's year, also in January
 	}
 
 	return {
-		s, pk: pk.s, sm: sm.s, ij: ij.s, get notes() { return notes; }, fails, open, go, setPanel, toggle3d, writeLink, refresh, download,
+		s, pk: pk.s, sm: sm.s, ij: ij.s, get notes() { return notes; }, get loading() { return percent(s.loading.crashes); }, fails, open, go, setPanel, toggle3d, writeLink, refresh, download,
 		pickArea, pickAddress, flyToIx, toggleTop, startDrawing: onMap(startDrawing), cancelDrawing, drawnChanged, renamed, drawForChart,
 		zoomIn: () => map.zoomIn(), zoomOut: () => map.zoomOut(),
 		toggleParking: onMap(pk.toggle), parkingTypes: pk.setType, toggleSummons: onMap(sm.toggle), summonsTypes: sm.setType, toggleDisks: onMap(ij.toggle)

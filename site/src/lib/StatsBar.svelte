@@ -3,28 +3,28 @@
 	// src/components/StatsLegend): date range and total, Fatalities and Injuries counters,
 	// Contributing Factors list, and the Legend with crash-count circles. Desktop only.
 	import { dayRange } from './range.js';
-	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, maxDate: string }} */
-	let { stats, factors, startDate, endDate, maxDate } = $props();
+	/** @type {{ stats: any, factors: any[], loading?: string, startDate: string, endDate: string, maxDate: string }} */
+	let { stats, factors, loading = '', startDate, endDate, maxDate } = $props();
 	const days = $derived(dayRange(startDate, endDate, maxDate));
-	const n = (v) => (v ?? 0).toLocaleString();
+	const n = (v) => (stats ? (v ?? 0).toLocaleString() : '–'); // no numbers yet: still loading, `loading` says how far
 </script>
 
 <div class="bar">
 	<div class="c7">
 		<div class="head">
 			<h6>From {days[0]} – {days[1]}</h6>
-			<h6 class="bold">{n(stats.total_crashes)} Total Crashes</h6>
+			<h6 class="bold">{stats ? `${n(stats.total_crashes)} Total Crashes` : `Loading…${loading}`}</h6>
 		</div>
 		<div class="counters">
 			{#each [['Fatalities', 'killed'], ['Injuries', 'injured']] as [title, h]}
 				<div class="counter">
 					<h6>{title}</h6>
 					<div class="row">
-						<div><p>{n(stats[`cyclist_${h}`])}</p><p>Cyclist</p></div>
-						<div><p>{n(stats[`pedestrian_${h}`])}</p><p>Ped</p></div>
-						<div><p>{n(stats[`motorist_${h}`])}</p><p>Motorist</p></div>
-						<div><p>{n(stats[`other_${h}`])}</p><p>Unknown</p></div>
-						<div class="bold"><p>{n(stats[`persons_${h}`])}</p><p>Total</p></div>
+						<div><p>{n(stats?.[`cyclist_${h}`])}</p><p>Cyclist</p></div>
+						<div><p>{n(stats?.[`pedestrian_${h}`])}</p><p>Ped</p></div>
+						<div><p>{n(stats?.[`motorist_${h}`])}</p><p>Motorist</p></div>
+						<div><p>{n(stats?.[`other_${h}`])}</p><p>Unknown</p></div>
+						<div class="bold"><p>{n(stats?.[`persons_${h}`])}</p><p>Total</p></div>
 					</div>
 				</div>
 			{/each}

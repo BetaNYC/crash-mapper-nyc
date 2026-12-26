@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,9 +42,9 @@ test('the guards are all there: plates checked before the data is kept and again
 // ---- scripts/data_store.sh against a stand-in for gh that keeps the release in a folder
 const GH = `#!/usr/bin/env bash
 echo "$*" >> "$STORE/calls"
-[ -z "$GH_DOWN" ] || { echo "could not connect" >&2; exit 1; }
+case "$GH_DOWN:$1 $2" in all:*|view:"release view") echo "HTTP 502" >&2; exit 1 ;; esac
 case "$1 $2" in
-  "release view") [ -d "$STORE/$3" ] || exit 1; [ $# -le 3 ] || ls "$STORE/$3" ;;
+  "release view") [ -d "$STORE/$3" ] || { echo "release not found" >&2; exit 1; }; [ $# -le 3 ] || ls "$STORE/$3" ;;
   "release list") ;;
   "release create") mkdir -p "$STORE/$3" ;;
   "release upload") cp "$4" "$STORE/$3/" ;;
@@ -59,11 +59,24 @@ function store() {
 	writeFileSync(join(at, 'bin/gh'), GH);
 	chmodSync(join(at, 'bin/gh'), 0o755);
 	let n = 0;
-	const run = (...a) => spawnSync('bash', [join(root, 'scripts/data_store.sh'), ...a], { encoding: 'utf8', env: { ...process.env, PATH: `${join(at, 'bin')}:${process.env.PATH}`, STORE: at, GH_DOWN: '' } });
-	const down = (...a) => spawnSync('bash', [join(root, 'scripts/data_store.sh'), ...a], { encoding: 'utf8', env: { ...process.env, PATH: `${join(at, 'bin')}:${process.env.PATH}`, STORE: at, GH_DOWN: '1' } });
-	const data = (text) => { const d = join(at, `built-${n++}`); for (const f of ['meta.json', 'packs/index.json', 'boundaries/borough.geojson']) { mkdirSync(join(d, f, '..'), { recursive: true }); writeFileSync(join(d, f), text); } return d; };
-	const put = (stamp, version) => { const d = data(stamp), name = `site-data-${stamp}-${version}.tar.zst`; mkdirSync(join(at, 'data'), { recursive: true }); assert.equal(spawnSync('bash', ['-c', `tar -C "${d}" -cf - . | zstd -q -o "${join(at, 'data', name)}"`]).status, 0); return name; };
-	return { at, run, down, data, put, version: run('version').stdout.trim() };
+	const gh = (GH_DOWN) => (...a) => spawnSync('bash', [join(root, 'scripts/data_store.sh'), ...a], { encoding: 'utf8', env: { ...process.env, PATH: `${join(at, 'bin')}:${process.env.PATH}`, STORE: at, GH_DOWN } });
+	const run = gh(''), down = gh('all'), flaky = gh('view'); // flaky: GitHub answers, but not about the release
+	/** The smallest folder that is whole (pipeline/check_data.py): two months, and its list of files. */
+	const data = (text, rows = 1000) => {
+		const d = join(at, `built-${n++}`), packs = ['index.json', 'totals/citywide.json', ...['hurt', 'none'].flatMap((s) => ['2026-12', '2027-01'].map((m) => `${s}/m/${m}.bin`))].map((f) => `packs/abc/${f}`);
+		const size = Object.fromEntries(['hurt', 'none'].map((s) => [s, { m: { '2026-12': 1, '2027-01': 1 } }])), files = {};
+		for (const f of [...packs, 'boundaries/borough.geojson']) {
+			mkdirSync(join(d, f, '..'), { recursive: true });
+			const words = f.endsWith('index.json') ? JSON.stringify({ size, text }) : text;
+			writeFileSync(join(d, f), words);
+			files[f] = Buffer.byteLength(words);
+		}
+		writeFileSync(join(d, 'packs/abc/files.json'), JSON.stringify(files));
+		writeFileSync(join(d, 'meta.json'), JSON.stringify({ build: 'abc', min_month: '2026-12', max_month: '2027-01', rows, text }));
+		return d;
+	};
+	const put = (stamp, version, rows = 1000, d = data(stamp, rows)) => { const name = `site-data-${stamp}-${rows}-${version}.tar.zst`; mkdirSync(join(at, 'data'), { recursive: true }); assert.equal(spawnSync('bash', ['-c', `tar -C "${d}" -cf - . | zstd -q -o "${join(at, 'data', name)}"`]).status, 0); return name; };
+	return { at, run, down, flaky, data, put, version: run('version').stdout.trim() };
 }
 
 test('data store: kept data comes back whole; no data for this code ends with 3; half-built data is refused', () => {
@@ -72,27 +85,41 @@ test('data store: kept data comes back whole; no data for this code ends with 3;
 	assert.equal(s.run('restore', join(s.at, 'out')).status, 3, 'no release yet');
 	const saved = s.run('save', s.data('tonight'));
 	assert.equal(saved.status, 0, saved.stderr);
-	assert.match(saved.stdout, new RegExp(`^site-data-\\d{8}T\\d{6}Z-${s.version}\\.tar\\.zst\\n$`), 'only the name');
+	assert.match(saved.stdout, new RegExp(`^site-data-\\d{8}T\\d{6}Z-1000-${s.version}\\.tar\\.zst\\n$`), 'only the name');
 	const back = s.run('restore', join(s.at, 'out'));
 	assert.equal(back.status, 0, back.stderr);
 	assert.equal(back.stdout, saved.stdout);
-	assert.equal(readFileSync(join(s.at, 'out/packs/index.json'), 'utf8'), 'tonight');
+	assert.equal(readFileSync(join(s.at, 'out/packs/abc/totals/citywide.json'), 'utf8'), 'tonight');
 	assert.equal(s.run('restore', join(s.at, 'out')).status, 1, 'never replaces a folder that is there');
-	const half = s.data('half');
-	writeFileSync(join(half, 'packs/index.json'), '');
-	assert.equal(s.run('save', half).status, 1);
+});
+
+test('data store: data that is not whole is never kept, and never pushes out the last good one', () => {
+	const s = store(), good = s.put('20260101T000000Z', s.version), before = () => readdirSync(join(s.at, 'data'));
+	const refused = (hurt, says, rows) => { const d = s.data('half', rows); hurt(d); const r = s.run('save', d); assert.equal(r.status, 1, says); assert.match(r.stderr, new RegExp(says)); assert.deepEqual(before(), [good]); };
+	const hide = (f) => (d) => renameSync(join(d, f), join(d, `.${f.replaceAll('/', '-')}`));
+	refused(hide('packs/abc/hurt/m/2027-01.bin'), 'hurt/m/2027-01.bin is missing');
+	refused((d) => writeFileSync(join(d, 'packs/abc/none/m/2026-12.bin'), ''), 'none/m/2026-12.bin is 0 bytes');
+	refused((d) => writeFileSync(join(d, 'boundaries/borough.geojson'), 'cut'), 'borough.geojson is 3 bytes');
+	refused(hide('packs/abc/files.json'), 'no list of files');
+	refused((d) => writeFileSync(join(d, 'meta.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(d, 'meta.json'), 'utf8')), max_month: '2027-02' })), 'hurt/m/2027-02.bin is not in the list');
+	refused(() => {}, 'only 989 crashes, and 1000 in the data kept last', 989);
+	assert.equal(s.run('save', s.data('fine', 990)).status, 0, 'the City takes a few back now and then');
+	assert.equal(before().length, 2);
 });
 
 test('data store: the newest file wins, a broken one falls back to the one before, other code\'s data is not used', () => {
 	const s = store();
 	s.put('20260101T000000Z', s.version);
 	const good = s.put('20260102T000000Z', s.version), broken = s.put('20260103T000000Z', s.version);
+	const cut = s.data('cut');
+	writeFileSync(join(cut, 'packs/abc/hurt/m/2026-12.bin'), '');
+	s.put('20260105T000000Z', s.version, 1000, cut); // it unpacks, but it is not whole
 	s.put('20260104T000000Z', '0123456789abcdef');
 	writeFileSync(join(s.at, 'data', broken), 'not a file');
 	const r = s.run('restore', join(s.at, 'out'));
 	assert.equal(r.status, 0, r.stderr);
 	assert.equal(r.stdout.trim(), good);
-	assert.equal(readFileSync(join(s.at, 'out/meta.json'), 'utf8'), '20260102T000000Z');
+	assert.equal(JSON.parse(readFileSync(join(s.at, 'out/meta.json'), 'utf8')).text, '20260102T000000Z');
 });
 
 test('data store: the last four are kept', () => {
@@ -102,12 +129,26 @@ test('data store: the last four are kept', () => {
 	const left = readdirSync(join(s.at, 'data')).sort();
 	assert.equal(left.length, 4);
 	assert.match(left[0], /20260103/);
+	assert.ok(left.some((f) => !f.includes('T000000Z')), 'the new one is there');
 });
 
 test('data store: GitHub not answering is an error, never "build the data again"', () => {
 	const s = store();
 	s.put('20260101T000000Z', s.version);
-	const r = s.down('restore', join(s.at, 'out'));
-	assert.ok(r.status !== 0 && r.status !== 3, `status ${r.status}`);
-	assert.ok(!existsSync(join(s.at, 'out')));
+	for (const gh of [s.down, s.flaky]) { // flaky: the list of releases still comes, as when one page of GitHub is slow
+		assert.equal(gh('restore', join(s.at, 'out')).status, 1);
+		assert.ok(!existsSync(join(s.at, 'out')));
+		assert.equal(gh('save', s.data('new')).status, 1);
+	}
+	assert.doesNotMatch(readFileSync(join(s.at, 'calls'), 'utf8'), /create|upload|delete/);
+});
+
+test('a run that was waiting when a saved version was put back does not publish over it', () => {
+	const deploy = does('deploy.yml').split('\n  deploy:\n')[1], check = deploy.match(/run: (test .*)/)?.[1];
+	assert.ok(check && deploy.indexOf(check) < deploy.indexOf('actions/deploy-pages'), 'it asks right before it publishes');
+	const bin = mkdtempSync(join(tmpdir(), 'gh-'));
+	writeFileSync(join(bin, 'gh'), '#!/bin/sh\n[ "$STATE" ] || exit 1\necho "$STATE"\n');
+	chmodSync(join(bin, 'gh'), 0o755);
+	const ask = (STATE) => spawnSync('bash', ['-e', '-c', check], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STATE, GITHUB_REPOSITORY: 'x/y' } }).status;
+	assert.deepEqual([ask('active'), ask('disabled_manually'), ask('')], [0, 1, 1]);
 });

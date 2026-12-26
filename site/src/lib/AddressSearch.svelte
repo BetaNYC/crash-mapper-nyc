@@ -1,14 +1,15 @@
 <script>
 	// Address search (new). Same pattern as SLAM v2's AddressSearch (debounce, ignore stale
 	// answers), but answered from the City's address file in the browser, not GeoSearch.
-	import { connect, query } from './db.js';
-	import { parse, searchSQL, BORO_NAME } from './address.js';
+	import { addressFile, parse, searchAddresses, typedNumber, BORO_NAME } from './address.js';
+	import { getOne } from './data/store.js';
 
 	/** @type {{ onpick: (r: any) => void }} */
 	let { onpick } = $props();
 	let text = $state('');
 	let results = $state(/** @type {any[]} */ ([]));
 	let message = $state('');
+	let failed = $state(false);
 	let active = $state(-1);
 	let timer;
 	let seq = 0;
@@ -17,6 +18,8 @@
 	function oninput() {
 		clearTimeout(timer);
 		timer = setTimeout(search, 250);
+		const num = typedNumber(text); // its file can load while the street is typed
+		if (num) getOne(addressFile(num)).catch(() => {});
 	}
 
 	async function search() {
@@ -24,12 +27,22 @@
 		const mine = ++seq;
 		if (!p) {
 			results = [];
+			failed = false;
 			message = text.trim() ? 'Type a house number, then the street. Example: 250 Broadway' : '';
 			return;
 		}
-		// the first search may have to fetch the search engine (8 MB): say so, never sit silent
-		const slow = setTimeout(() => { if (mine === seq) message = 'Getting the City’s address file…'; }, 600);
-		const rows = await query(searchSQL(p)).finally(() => clearTimeout(slow));
+		failed = false;
+		const slow = setTimeout(() => { if (mine === seq) message = 'Getting the City’s address file…'; }, 600); // never sit silent
+		let rows;
+		try {
+			rows = searchAddresses(await getOne(addressFile(p.num)), p);
+		} catch {
+			if (mine !== seq) return;
+			results = [];
+			message = 'The City’s address file did not load.';
+			failed = true;
+			return;
+		} finally { clearTimeout(slow); }
 		if (mine !== seq) return; // a newer search has started
 		results = rows;
 		active = -1;
@@ -57,9 +70,9 @@
 		<input id="addr" type="search" autocomplete="off" placeholder="250 Broadway"
 			role="combobox" aria-expanded={results.length > 0} aria-controls={listId}
 			aria-activedescendant={active >= 0 ? `addr-${active}` : undefined}
-			bind:value={text} {oninput} {onkeydown} onfocus={() => connect().catch(() => {})} />
+			bind:value={text} {oninput} {onkeydown} />
 		{#if text}
-			<button aria-label="Clear address" onclick={() => { text = ''; results = []; message = ''; }}>✕</button>
+			<button aria-label="Clear address" onclick={() => { text = ''; results = []; message = ''; failed = false; }}>✕</button>
 		{/if}
 	</div>
 	{#if results.length}
@@ -73,7 +86,7 @@
 			{/each}
 		</ul>
 	{/if}
-	{#if message}<p class="msg" role="status">{message}</p>{/if}
+	{#if message}<p class="msg" role="status">{message}{#if failed}{' '}<button class="again" onclick={search}>Try again</button>{/if}</p>{/if}
 </div>
 
 <style>
@@ -88,6 +101,7 @@
 		background: transparent; color: var(--off-white); font: 500 13px var(--roboto); padding: 5px 10px; cursor: pointer; }
 	li button:hover, li button.active { background: #5a5a5a; }
 	small { display: block; font-size: 11px; font-weight: 400; opacity: .85; }
+	.again { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 	.msg { font-size: 12px; margin: 6px 10px 0 0; color: var(--yellow-orange); }
 
 	:global(.phone) label { font-size: 13px; margin: 14px 0 6px; }

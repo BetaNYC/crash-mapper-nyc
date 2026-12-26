@@ -2,7 +2,6 @@
 	// The top 50 intersections in one community district (#83), shown when a board is picked on
 	// the map (Map Options) and on the chart pages (Chart Options). Counts are for the list's own
 	// 24 months, from data/ix_cd.json; not for the dates picked.
-	import { asset } from '$app/paths';
 	import { areaTitle, boardRows, coverageLine, loadBoardIx, modes } from './boardix.js';
 	import { longDate, monthYear } from './ixlist.js';
 
@@ -11,9 +10,8 @@
 
 	let data = $state(/** @type {any} */ (null));
 	let failed = $state(false);
-	$effect(() => {
-		loadBoardIx(asset('/data/ix_cd.json')).then((d) => (data = d)).catch(() => (failed = true));
-	});
+	const load = () => { failed = false; loadBoardIx('ix_cd.json').then((d) => (data = d)).catch(() => (failed = true)); };
+	$effect(load);
 	let rows = $derived(boardRows(data, cd));
 	let area = $derived(data?.areas?.[cd]);
 	let title = $derived(areaTitle(data, cd, label));
@@ -23,7 +21,7 @@
 </script>
 
 {#if failed}
-	<p class="bix-msg">The list of this board's intersections did not load.</p>
+	<p class="bix-msg">The list of this board's intersections did not load. <button class="again" onclick={load}>Try again</button></p>
 {:else if data && area}
 	<details class="bix" open>
 		<summary>{rows.length ? `Top ${rows.length} intersections in ${title}` : `Intersections in ${title}`}</summary>

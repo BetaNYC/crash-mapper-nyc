@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as IJ from '../src/lib/injuries.js';
+import * as L from './old/layers-sql.js';
+import { injuryAnswer } from '../src/lib/data/points.js';
+import { crashPack } from './sample.mjs';
 import * as PL from '../src/lib/piles.js';
 import * as P from '../src/lib/parking.js';
 import * as SM from '../src/lib/summons.js';
@@ -13,15 +16,27 @@ test('person types: the buttons pick the groups; Unknown only when all three of 
 	assert.deepEqual(IJ.groupsOn(ALL), IJ.GROUP_ORDER);
 	const noPedKilled = { injury: ALL.injury, fatality: { ...ALL.fatality, pedestrian: false } };
 	assert.deepEqual(IJ.groupsOn(noPedKilled), ['ped_i', 'cyc_i', 'mot_i', 'unk_i', 'cyc_k', 'mot_k']);
-	const v = IJ.viewSQL(noPedKilled);
+	const v = L.viewSQL(noPedKilled);
 	assert.match(v, /CAST\(0 AS INTEGER\) AS ped_k/);
 	assert.match(v, /CAST\(0 AS INTEGER\) AS unk_k/);
 	assert.match(v, /COALESCE\(number_of_cyclist_killed, 0\) AS INTEGER\) AS cyc_k/);
 	assert.doesNotMatch(v.split('AS unk_k,')[1], /pedestrian_killed/, '`n` leaves out what is off');
-	const w = IJ.injuriesWhere({ startDate: '2026-01', endDate: '2026-09', geo: 'citywide', identifier: '', filterType: { ...ALL, noInjuryFatality: false },
+	const w = L.injuriesWhere({ startDate: '2026-01', endDate: '2026-09', geo: 'citywide', identifier: '', filterType: { ...ALL, noInjuryFatality: false },
 		filterVehicle: { car: true, truck: true, motorcycle: true, bicycle: true, suv: true, busvan: true, scooter: true, other: true } });
 	assert.match(w, /AND n > 0/);
 	assert.match(w, /number_of_persons_injured > 0 OR number_of_persons_killed > 0/, 'the crash dots\' own filter');
+});
+
+test('counting: only the people the buttons pick, from the crashes the dots show; two crashes a hair apart are one pile', () => {
+	const pack = crashPack([ // eight counts: persons, pedestrians, cyclists, motorists; injured, killed
+		{ lon: -73.99, lat: 40.7, month: '2026-01', harm: [3, 1, 1, 0, 1, 0, 0, 1] }, { lon: -73.990001, lat: 40.7, month: '2026-03', harm: [1, 0, 0, 0, 1, 0, 0, 0] },
+		{ lon: -73.95, lat: 40.7, month: '2026-01', harm: [1, 0, 0, 0, 0, 0, 1, 0] }, { lon: null, lat: null, month: '2026-01', harm: [1, 0, 1, 0, 0, 0, 0, 0] }]);
+	const p = { startDate: '2026-01', endDate: '2026-09', geo: 'citywide', identifier: '', filterType: { ...ALL, noInjuryFatality: false }, filterVehicle: {} }, box = [[-74, 40.6], [-73.98, 40.8]];
+	const all = injuryAnswer([pack], p);
+	assert.equal(all.total, 6, 'a crash with no place has no disk');
+	assert.deepEqual(all.points(box), [{ lat: 40.7, lon: -73.99, n: 5, crashes: 2, first: 202601, last: 202603, ped_i: 1, cyc_i: 2, mot_i: 0, unk_i: 1, ped_k: 0, cyc_k: 0, mot_k: 1, unk_k: 0 }]);
+	const bikes = injuryAnswer([pack], { ...p, filterType: { injury: { cyclist: true, motorist: false, pedestrian: false }, fatality: { cyclist: false, motorist: false, pedestrian: false } } });
+	assert.deepEqual([bikes.total, bikes.points(box)[0].ped_i], [2, 0]);
 });
 
 test('piles: one disk per person, deaths on top, counts on the card', () => {
@@ -125,8 +140,8 @@ test('dots: disks on hide the crash circles; disks off bring them back', () => {
 test('dots: wiring: the disks toggle sets the crash layer from crashDotsVisibility; the stats bar is not touched', () => {
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	assert.match(page, /onToggle: \(\) => \{\s*map\.setLayoutProperty\('crashes', 'visibility', IJ\.crashDotsVisibility\(ij\.s\.on\)\)/);
-	// the disks follow the crash-type buttons: the view is built from the map's own filterType
-	assert.match(page, /IJ\.viewSQL\(p\.filterType\)/);
+	// the disks follow the crash-type buttons: they count from the map's own filters (counted below)
+	assert.match(page, /open: openInjuries/);
 	assert.doesNotMatch(page, /StatsBar[^\n]*ij\./, 'the stats bar does not read the disks');
 });
 

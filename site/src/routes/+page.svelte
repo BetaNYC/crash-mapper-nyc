@@ -5,15 +5,16 @@
 	// MapLibre 6 runs its worker as a separate module; same fix as SLAM-v2's map page.
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import { asset } from '$app/paths';
-	import { setDataDir, query, loadYears, yearsBetween, loadOverlay } from '#lib/db.js';
-	import { loadFastMonth, queryFastMonth } from '#lib/fastmap.js';
+	import { getOne, setDataDir } from '#lib/data/store.js';
+	import { askCsv, askMap, openInjuries, openParking, openSummons } from '#lib/data/ask.js';
+	import LoadNotes from '#lib/LoadNotes.svelte';
 	import * as P from '#lib/parking.js';
 	import * as SM from '#lib/summons.js';
 	import * as IJ from '#lib/injuries.js'; // injury disks demo (2026-12-06)
 	import * as ST from '#lib/stations.js';
 	import * as PN from '#lib/panels.js';
 	import { createOverlay } from '#lib/overlay.svelte.js';
-	import * as S from '#lib/sql.js';
+	import * as R from '#lib/range.js';
 	import Filters from '#lib/Filters.svelte';
 	import Stats from '#lib/Stats.svelte';
 	import StatsBar from '#lib/StatsBar.svelte';
@@ -23,7 +24,6 @@
 	import { ix } from '#lib/ixstate.svelte.js';
 	import { boardId, boardPoints, boardRows, loadBoardIx, ringCard, ringPopup } from '#lib/boardix.js';
 	import { addMonths, monthsBetween, GEO_LABELS } from '#lib/chart/data.js';
-	import { setCustomArea, setOverlayCustomArea } from '#lib/custom.js';
 	import { drawn } from '#lib/drawn.svelte.js';
 	import { areaName, readDrawn, writeDrawn } from '#lib/drawn.js';
 
@@ -43,14 +43,20 @@
 		]).then(([ChartView, Trend, Rank, Compare, Vehicle]) => {
 			ChartUI = { ChartView: ChartView.default, Trend: Trend.default, Rank: Rank.default, Compare: Compare.default, Vehicle: Vehicle.default };
 			return ChartUI;
-		}));
+		}).catch((e) => { chartUILoad = null; codeFailed(e); }));
 	}
 	let ModalCmp = $state(/** @type {any} */ (null));
 	let modalLoad = /** @type {Promise<any> | null} */ (null);
 	function ensureModal() {
 		if (ModalCmp) return Promise.resolve(ModalCmp);
-		return (modalLoad ??= import('#lib/Modal.svelte').then((m) => (ModalCmp = m.default)));
+		return (modalLoad ??= import('#lib/Modal.svelte').then((m) => (ModalCmp = m.default)).catch((e) => { modalLoad = null; modal = ''; codeFailed(e); }));
 	}
+
+	/** What did not load, by what it was: one line each, with "Try again" (LoadNotes). */
+	let failed = $state(/** @type {Record<string, { text: string, retry: () => void }>} */ ({}));
+	const fails = (key, text, retry) => (e) => { console.error(e); failed[key] = { text, retry: () => { delete failed[key]; retry(); } }; };
+	// a page's own code: the link already says what to open, so loading the page again is the surest retry
+	const codeFailed = fails('code', 'This page did not load.', () => location.reload());
 
 	// Same colors and size steps as nyc-crash-mapper/src/constants/cartocss.js
 	const FATALITY = '#e31a1c'; // #110: bright red (was the original's #f03b20, too close to the injury orange)
@@ -76,7 +82,7 @@
 	});
 	// Our own link keys for Unknown; vis.crashmapper.org had none.
 	const UNKNOWN_KEYS = [['uinj', 'injury'], ['ufat', 'fatality']];
-	/** The map counts Unknown people for a harm when all three types of it are on (sql.js typeWhere). */
+	/** The map counts Unknown people for a harm when all three types of it are on (data/crashes.js typeTest). */
 	const unknownLikeMap = (ft, g) => ft[g].cyclist && ft[g].motorist && ft[g].pedestrian;
 	const CHART_GEOS = GEO_LABELS.map(([k]) => k);
 	// An old link's reference=custom opens on Citywide: a drawn area has its own line on Trend now (#125).
@@ -170,6 +176,7 @@
 	function writeHash() {
 		if (!ready) return;
 		if (view !== 'map') return writeChart();
+		if (!mapReady) return;
 		const c = map.getCenter();
 		const q = new URLSearchParams({ lat: c.lat.toFixed(5), lng: c.lng.toFixed(5), zoom: String(Math.round(map.getZoom())),
 			startDate: f.startDate, endDate: f.endDate, geo: f.geo, identifier: f.identifier ?? '',
@@ -241,55 +248,64 @@
 	const killed = (r) => r.persons_killed > 0 || r.cyclist_killed > 0 || r.pedestrian_killed > 0 || r.motorist_killed > 0;
 	const injured = (r) => r.persons_injured > 0 || r.cyclist_injured > 0 || r.pedestrian_injured > 0 || r.motorist_injured > 0;
 
-	let fastMonths = /** @type {string[]} */ ([]);
-	/** The crash table, and the drawn areas' ids, for everything that asks DuckDB about crashes. */
-	async function loadTables(p) {
-		await loadYears(DATA, yearsBetween(p.startDate, p.endDate));
-		if (p.geo === 'custom' && p.lngLats.length) await setCustomArea(p.lngLats);
-	}
+	/** The crashes on their way: which part has come (0: not known), and the same for a CSV. */
+	let loading = $state(/** @type {{ crashes: number | null, csv: number | null }} */ ({ crashes: null, csv: null }));
+	const part = (key, isMine) => ({ done, total }) => { if (isMine()) loading[key] = total ? done / total : 0; };
+	const percent = (v) => (v ? ` ${Math.floor(v * 100)}%` : '');
+	let crashRows = /** @type {any[]} */ ([]); // the dots on the map; a dot's `k` is its place here
+
 	let refreshSeq = 0;
 	async function refresh() {
-		if (!ready || !mapReady) return;
-		const mine = ++refreshSeq;
+		if (!ready) return;
+		const mine = ++refreshSeq, isMine = () => mine === refreshSeq;
 		const t0 = performance.now();
 		const p = params();
-		let rows, st0, fx;
-		// Fast path: single recent month served as compact JSON (~150 KB gz) — zero DuckDB-WASM.
-		if (p.startDate && p.startDate === p.endDate && fastMonths.includes(p.startDate)) {
-			try {
-				const md = await loadFastMonth(DATA, p.startDate);
-				if (mine !== refreshSeq) return;
-				const res = queryFastMonth(md, p);
-				rows = res.rows; st0 = res.stats; fx = res.factors;
-			} catch {
-				// Fall back to DuckDB-WASM if the monthly file is unavailable.
-			}
+		loading.crashes = 0;
+		delete failed.crashes;
+		try {
+			// a long range's numbers come first, its dots after (data/ask.js)
+			const a = await askMap(p, { onProgress: part('crashes', isMine), onTotals: (t) => { if (isMine()) { stats = t.stats; factors = t.factors; } } });
+			if (!isMine()) return; // a newer choice is on its way
+			stats = a.stats; factors = a.factors; crashRows = a.rows;
+			ms = Math.round(performance.now() - t0);
+			status = `${crashRows.length.toLocaleString()} locations`;
+		} catch (e) {
+			if (!isMine()) return;
+			// never the last dates' numbers and dots under these dates
+			stats = null; factors = []; crashRows = [];
+			status = 'The crashes for these dates did not load.';
+			fails('crashes', status, refresh)(e);
 		}
-		if (!rows) {
-			await loadTables(p);
-			const [r, st, fList] = await Promise.all([query(S.mapSQL(p)), query(S.statsSQL(p)), query(S.factorsSQL(p))]);
-			if (mine !== refreshSeq) return; // a newer choice is on its way
-			rows = r; st0 = st[0]; fx = fList;
-		}
-		stats = st0; factors = fx;
+		loading.crashes = null;
+		if (!mapReady) return; // the numbers do not wait for the street map; startMap draws the dots
+		drawCrashes();
+		writeHash();
+		for (const o of OVERLAYS) if (o.s.on) o.refresh(true);
+	}
+	function drawCrashes() {
 		/** @type {maplibregl.GeoJSONSource} */ (map.getSource('crashes')).setData({
 			type: 'FeatureCollection',
-			features: rows.map((r) => ({
+			features: crashRows.map((r, k) => ({
 				type: 'Feature',
 				geometry: { type: 'Point', coordinates: [r.longitude, r.latitude] },
 				properties: {
-					...r,
+					k, total_crashes: r.total_crashes,
 					color: killed(r) ? FATALITY : injured(r) ? INJURY : NONE,
 					// draw order: fatalities on top, then injuries; smaller circles above bigger ones
 					rank: (killed(r) ? 3 : injured(r) ? 2 : 1) * 1000 - Math.min(r.total_crashes, 999)
 				}
 			}))
 		});
-		ms = Math.round(performance.now() - t0);
-		status = `${rows.length.toLocaleString()} locations`;
-		writeHash();
-		for (const o of OVERLAYS) if (o.s.on) o.refresh(true);
 	}
+
+	/** Everything still loading or not loaded, for LoadNotes. */
+	let notes = $derived([
+		...Object.values(failed),
+		...OVERLAYS.filter((o) => o.s.on && o.s.failed).map((o) => ({ text: o.cfg.failText, retry: () => o.refresh(true) })),
+		...(loading.crashes !== null ? [{ text: `Loading crashes…${percent(loading.crashes)}` }] : []),
+		...(loading.csv !== null ? [{ text: `Loading the CSV…${percent(loading.csv)}` }] : []),
+		...OVERLAYS.filter((o) => o.s.on && o.s.busy).map((o) => ({ text: `${o.cfg.busyText}${percent(o.s.progress)}` }))
+	]);
 
 	// ---- Map overlays under the crash dots: illegal parking (311, #36) and traffic summonses (NYPD,
 	// #84), one engine for both (src/lib/overlay.svelte.js; thresholds and why: src/lib/parking.js).
@@ -304,8 +320,7 @@
 	}
 	let ovCard = $state(/** @type {{ kind: 'pk' | 'sm' | 'ij' | 'sh' | 'bix', r: any, groups?: any } | null} */ (null)); // phone: the tapped spot
 	const ovDeps = (kind) => ({
-		map: () => map, params, data: DATA, ready: () => ready, onMap: () => view === 'map', phone: () => phone, query,
-		load: loadOverlay, custom: setOverlayCustomArea, others: () => OVERLAYS.filter((o) => o.cfg.key !== kind),
+		map: () => map, params, ready: () => ready && mapReady, onMap: () => view === 'map', phone: () => phone, others: () => OVERLAYS.filter((o) => o.cfg.key !== kind),
 		onCard: (r) => { ovCard = r ? { kind, r } : null; if (r) crash = null; }, onToggle: () => writeHash(),
 		visibleHeight
 	});
@@ -318,29 +333,27 @@
 		return Math.max(100, bottom - top);
 	}
 	const pk = createOverlay({
-		key: 'pk', table: 'parking', folder: 'parking', label: 'Illegal parking reports (311)', shape: 'circle', side: -1,
+		key: 'pk', label: 'Illegal parking reports (311)', shape: 'circle', side: -1,
 		color: P.PARKING_COLOR, edge: P.PARKING_EDGE, disc: P.DISC_COLOR, circleEdge: P.CIRCLE_EDGE,
-		where: (p, off) => P.parkingWhere(p, off), types: (m) => m.descriptors.map((d) => d.descriptor),
-		pointsSQL: P.pointsSQL, line: P.statusLine, popup: (r) => pkHTML(r), stats: '__crashmapperParking',
-		failText: 'Illegal parking reports could not load. Try again later.'
+		meta: () => getOne('parking/meta.json'), types: (m) => m.descriptors.map((d) => d.descriptor),
+		open: openParking, line: P.statusLine, popup: (r) => pkHTML(r), stats: '__crashmapperParking',
+		failText: 'Illegal parking reports could not load.', busyText: 'Loading illegal parking reports…'
 	}, ovDeps('pk'));
 	const sm = createOverlay({
-		key: 'sm', table: SM.TABLE, folder: SM.FOLDER, label: 'Traffic summonses (NYPD)', shape: 'square', side: 1,
+		key: 'sm', label: 'Traffic summonses (NYPD)', shape: 'square', side: 1,
 		color: SM.SUMMONS_COLOR, edge: SM.EDGE, disc: SM.DISC_COLOR, circleEdge: SM.CIRCLE_EDGE,
-		where: SM.summonsWhere, types: (m) => m.categories.map((c) => c.category),
-		pointsSQL: SM.pointsSQL, line: SM.statusLine, popup: SM.popupHTML, stats: '__crashmapperSummons',
-		failText: 'Traffic summonses could not load. Try again later.',
+		meta: () => getOne('summons/meta.json'), types: (m) => m.categories.map((c) => c.category),
+		open: openSummons, line: SM.statusLine, popup: SM.popupHTML, stats: '__crashmapperSummons',
+		failText: 'Traffic summonses could not load.', busyText: 'Loading traffic summonses…',
 		groups: { order: SM.GROUP_ORDER, color: SM.groupColor, rowGroups: (r) => SM.groupCounts(r.cats) }
 	}, { ...ovDeps('sm'), onToggle: () => { showStations(sm.s.on); writeHash(); } }); // #120: station houses come and go with the summonses
 	// Injury disks demo (Noel, 2026-12-06): one disk per person hurt or killed, at the crash point,
-	// beside the summons pile. Reads the crashes the map already loaded (injuries.js), so its
-	// "load" only makes sure the years are in and rebuilds the view for the person-type buttons.
+	// beside the summons pile. Counts the crash files the map already loaded.
 	const ij = createOverlay({
-		key: 'ij', table: IJ.TABLE, folder: '', label: 'Injuries and deaths as disks', shape: 'disk', side: 0, extraR: IJ.EXTRA_R,
+		key: 'ij', label: 'Injuries and deaths as disks', shape: 'disk', side: 0, extraR: IJ.EXTRA_R,
 		color: IJ.INJ_COLOR, edge: IJ.EDGE, disc: IJ.INJ_COLOR, circleEdge: IJ.CIRCLE_EDGE,
-		where: (p) => IJ.injuriesWhere(p), types: () => [], meta: () => IJ.metaFor(minMonth, maxMonth),
-		pointsSQL: IJ.pointsSQL, line: IJ.statusLine, popup: IJ.popupHTML, stats: '__crashmapperInjuries',
-		failText: 'Crashes could not load. Try again later.',
+		types: () => [], meta: () => IJ.metaFor(minMonth, maxMonth), open: openInjuries, line: IJ.statusLine, popup: IJ.popupHTML, stats: '__crashmapperInjuries',
+		failText: 'Injury disks could not load.', busyText: 'Loading the disks…',
 		groups: { order: IJ.GROUP_ORDER, color: IJ.groupColor, chip: IJ.chipStyle, rowGroups: IJ.rowGroups }
 	}, { ...ovDeps('ij'),
 		// disks on: the crash dots hide (they would sit on the disks); off: they come back
@@ -348,9 +361,7 @@
 			map.setLayoutProperty('crashes', 'visibility', IJ.crashDotsVisibility(ij.s.on));
 			/** @type {any} */ (window).__crashmapperDots = map.getLayoutProperty('crashes', 'visibility'); // read back, for the browser checks
 			writeHash();
-		},
-		load: async () => { const p = params(); await loadTables(p); await query(IJ.viewSQL(p.filterType)); },
-		custom: async () => {} // the crashes' own drawn-area table (custom_ids), set by load()
+		}
 	});
 	const OVERLAYS = [pk, ij, sm];
 
@@ -366,14 +377,19 @@
 
 	// ---- NYPD station houses (#99): shown with the traffic summonses (#120), every house whatever the filters.
 	let sh = $state({ on: false, fc: /** @type {any} */ (null), line: '' });
-	let shLoad = /** @type {Promise<any> | null} */ (null); // one request, however fast the switch is flipped
 	async function showStations(on) {
 		if (sh.on === on) return;
 		sh.on = on;
 		sh.line = '';
 		if (sh.on && !sh.fc) {
-			try { sh.fc = await (shLoad ??= fetch(`${DATA}context/station_houses.geojson`).then((r) => r.json())); }
-			catch { shLoad = null; if (sh.on) sh.line = 'Station houses could not load. Try again later.'; sh.on = false; return; }
+			try { sh.fc = await getOne('context/station_houses.geojson'); }
+			catch (e) {
+				if (!sh.on) return;
+				sh.on = false;
+				sh.line = 'Station houses could not load.';
+				fails('stations', sh.line, () => showStations(sm.s.on))(e);
+				return;
+			}
 			/** @type {maplibregl.GeoJSONSource} */ (map.getSource('sh')).setData(/** @type {any} */ (ST.visible(sh.fc)));
 		}
 		map.setLayoutProperty('sh-shields', 'visibility', sh.on ? 'visible' : 'none');
@@ -396,7 +412,9 @@
 	let areaSeq = 0;
 	/** Set the boundary type, and optionally one area of it. */
 	async function setArea(geo, id = '') {
+		await ensureMap(); // the panel works before the street map is there
 		const seq = ++areaSeq;
+		delete failed.area;
 		const src = /** @type {maplibregl.GeoJSONSource} */ (map.getSource('area'));
 		if (geo === 'custom') return drawn.list.length ? showCustom() : startDrawing(0);
 		stopDrawing();
@@ -409,13 +427,13 @@
 				identifiers = [];
 				src.setData(/** @type {any} */ (EMPTY));
 			} else {
+				if (id) refresh(); // count while the lines load
 				let fc;
 				try {
-					const r = await fetch(asset(`/data/boundaries/${geo}.geojson`));
-					if (!r.ok) throw new Error(`${r.status}`);
-					fc = await r.json();
-				} catch {
-					fc = { type: 'FeatureCollection', features: [] }; // no lines beat the wrong type's lines
+					fc = await getOne(`boundaries/${geo}.geojson`);
+				} catch (e) {
+					fc = EMPTY; // no lines beat the wrong type's lines
+					if (seq === areaSeq) fails('area', 'The boundary lines did not load.', () => setArea(f.geo, f.identifier))(e);
 				}
 				if (seq !== areaSeq) return;
 				identifiers = fc.features.map((x) => ({ id: x.properties.identifier, label: areaLabel(geo, x.properties) }))
@@ -520,7 +538,7 @@
 		ringPop?.remove();
 		ringPop = null;
 		if (!id) { src.setData(/** @type {any} */ (EMPTY)); return; }
-		loadBoardIx(`${DATA}ix_cd.json`).then((d) => {
+		loadBoardIx('ix_cd.json').then((d) => {
 			if (boardShown !== id) return;
 			const fc = boardPoints(boardRows(d, id));
 			src.setData(/** @type {any} */ (fc));
@@ -577,27 +595,31 @@
 		const seen = new Set();
 		return hits.filter((h) => {
 			const [hx, hy] = /** @type {any} */ (h.geometry).coordinates;
-			const k = `${h.properties.on_street_name}|${h.properties.cross_street_name}`;
-			if (hx !== x || hy !== y || seen.has(k)) return false;
+			const r = crashRows[h.properties.k], k = `${r?.on_street_name}|${r?.cross_street_name}`;
+			if (!r || hx !== x || hy !== y || seen.has(k)) return false;
 			seen.add(k);
 			return true;
-		}).map((h) => h.properties).sort((a, b) => b.rank - a.rank);
+		}).map((h) => ({ ...crashRows[h.properties.k], rank: h.properties.rank })).sort((a, b) => b.rank - a.rank);
 	}
 
 
 
 	async function download() {
+		if (loading.csv !== null) return; // one at a time
 		const p = params();
-		await loadTables(p); // the quick month file has no table to download from
-		const rows = await query(S.downloadSQL(p));
-		if (!rows.length) return;
-		const cols = Object.keys(rows[0]);
-		const esc = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v);
-		const csv = [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
-		const a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-		a.download = `crashes_${f.startDate}_${f.endDate}.csv`;
-		a.click();
+		loading.csv = 0;
+		delete failed.csv;
+		try {
+			const parts = await askCsv(p, part('csv', () => true));
+			if (parts.length) {
+				const a = document.createElement('a');
+				a.href = URL.createObjectURL(new Blob(parts, { type: 'text/csv' }));
+				a.download = `crashes_${p.startDate}_${p.endDate}.csv`;
+				a.click();
+				setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+			}
+		} catch (e) { fails('csv', 'The CSV did not load.', download)(e); }
+		loading.csv = null;
 	}
 
 	function go(v) {
@@ -633,7 +655,7 @@
 			ensureMap().then(() => {
 				// the drawn areas may have changed on the chart pages
 				if (f.geo === 'custom') { if (drawn.list.length) drawnChanged(); else setArea('citywide'); }
-				else if (!stats) startMap(initialHash); // opened on a chart link: the map starts now
+				else if (!mapStarted) startMap(initialHash); // opened on a chart link: the map starts now
 				// a layer switched on just before leaving the map could not draw while away
 				for (const o of OVERLAYS) o.refresh();
 				writeHash();
@@ -647,6 +669,9 @@
 
 	let mapInit = /** @type {Promise<void> | null} */ (null);
 	let initialHash = /** @type {any} */ (null);
+	let mapStarted = false;
+	/** Run something on the map once it is there: the panel can be used while the street map loads. */
+	const onMap = (fn) => (...a) => (mapReady ? fn(...a) : ensureMap().then(() => fn(...a)));
 
 	function ensureMap() {
 		if (mapInit) return mapInit;
@@ -774,11 +799,12 @@
 
 	/** The map's first drawing, with the layers and area the link asked for. */
 	async function startMap(h) {
+		mapStarted = true;
 		if (h.parking) pk.toggle();
 		if (h.summons) sm.toggle();
 		if (h.injuries) ij.toggle();
 		if (h.geo === 'custom' && drawn.list.length) showCustom();
-		else if (h.geo !== 'citywide' && S.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
+		else if (h.geo !== 'citywide' && R.GEOS.includes(h.geo)) await setArea(h.geo, h.id);
 		else refresh();
 	}
 
@@ -800,37 +826,37 @@
 		const h = readHash();
 		initialHash = h;
 
-		// Fetch meta.json immediately in parallel with MapLibre (or chart UI) instead of waiting for map load.
-		const metaP = fetch(`${DATA}meta.json`).then((r) => r.json());
+		start(h);
+	});
+
+	/** Read what the data covers, then show the numbers and the street map, whichever is ready first. */
+	async function start(h) {
 		const isChart = CHART_VIEWS.includes(view);
 		const uiP = isChart ? ensureChartUI() : ensureMap();
-
-		const meta = await metaP;
+		let meta;
+		try { meta = await getOne('meta.json'); }
+		catch (e) { status = 'The crash data did not load.'; return fails('meta', status, () => start(h))(e); }
 		minMonth = meta.min_month; maxMonth = meta.max_month; maxDate = meta.max_date.slice(0, 10);
-		fastMonths = meta.fast_months ?? [];
 		ix.m = meta.intersections ?? null; // #65
 		ix.b = meta.boundaries ?? null; // #82
 		// Default like crashmapper.org: one month, last month (the current month is still filling in).
 		const now = new Date();
 		const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-		let def = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}`;
-		if (def > maxMonth) def = maxMonth;
-		if (def < minMonth) def = minMonth;
 		const clamp = (v) => (v < minMonth ? minMonth : v > maxMonth ? maxMonth : v);
+		const def = clamp(`${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}`);
 		f.startDate = h.start ? clamp(h.start) : def;
 		f.endDate = h.end ? clamp(h.end) : def;
 		if (f.startDate > f.endDate) f.endDate = f.startDate;
-
-		// Prefetch the compact monthly file right away while MapLibre finishes loading tiles.
-		if (!isChart && f.startDate === f.endDate && fastMonths.includes(f.startDate)) {
-			loadFastMonth(DATA, f.startDate).catch(() => {});
-		}
-
-		await uiP;
 		ready = true;
+		if (!isChart) {
+			if (h.geo === 'custom' && drawn.list.length) f.geo = 'custom';
+			else if (R.GEOS.includes(h.geo)) { f.geo = h.geo; f.identifier = h.geo === 'citywide' ? '' : h.id; }
+			refresh();
+		}
+		await uiP;
 		if (isChart) return writeHash(); // the full link, as when the map loaded behind it
 		startMap(h);
-	});
+	}
 
 	let note = $derived(`${status} · ${ms} ms in your browser, no server`);
 </script>
@@ -907,13 +933,13 @@
 				<summary>Map Options</summary>
 				<div class="scroll">
 					<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} {drawing} oncancel={cancelDrawing} ondraw={startDrawing} ondrawn={drawnChanged} onrename={() => { showDraw(); writeHash(); }}
-						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {sh} top={topOn} ontop={toggleTop} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
+						onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={onMap(pk.toggle)} onparkingtype={pk.setType} sm={sm.s} onsummons={onMap(sm.toggle)} onsummonstype={sm.setType} ij={ij.s} oninjuries={onMap(ij.toggle)} {sh} top={topOn} ontop={toggleTop} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
 				</div>
 			</details>
 		</aside>{/if}
 		{#if showStats}
 			<section class="ui app-stats-legend" aria-label="Stats">
-				{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else}<p class="loading">{status}</p>{/if}
+				{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else if view === 'map'}<p class="loading">{status}</p>{/if}
 				<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => setPanel('stats', false)}>Hide stats ▾</button>
 			</section>
 		{:else if !pn.full}
@@ -1008,7 +1034,7 @@
 			<button class="statsbar" aria-expanded={statsOpen} onclick={() => (statsOpen = true)}>
 				{#if stats}
 					<span class="txt">
-						<span class="t1">From {S.dayRange(f.startDate, f.endDate, maxDate).join(' – ')}</span>
+						<span class="t1">From {R.dayRange(f.startDate, f.endDate, maxDate).join(' – ')}</span>
 						<span class="t2">{n(stats.total_crashes)} Total Crashes</span>
 						<span class="t3">Fatalities {n(stats.persons_killed)} · Injuries {n(stats.persons_injured)}</span>
 					</span>
@@ -1030,7 +1056,7 @@
 	{#if phone && sheetOpen}
 		<Sheet title="Map Options" onclose={() => (sheetOpen = false)}>
 			<Filters {f} {identifiers} {minMonth} {maxMonth} {maxDate} {picked} folded {drawing} oncancel={cancelDrawing} ondraw={startDrawing} ondrawn={drawnChanged} onrename={() => { showDraw(); writeHash(); }}
-				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={pk.toggle} onparkingtype={pk.setType} sm={sm.s} onsummons={sm.toggle} onsummonstype={sm.setType} ij={ij.s} oninjuries={ij.toggle} {sh} top={topOn} ontop={toggleTop} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
+				onchange={refresh} onarea={pickArea} {onpick} ondownload={download} pk={pk.s} onparking={onMap(pk.toggle)} onparkingtype={pk.setType} sm={sm.s} onsummons={onMap(sm.toggle)} onsummonstype={sm.setType} ij={ij.s} oninjuries={onMap(ij.toggle)} {sh} top={topOn} ontop={toggleTop} onhelp={helpIx} onrank={() => { if (phone) sheetOpen = false; go('rank'); }} onfly={flyToIx} />
 		</Sheet>
 	{/if}
 
@@ -1084,6 +1110,7 @@
 			{/snippet}
 		</ChartView>
 	{/if}
+	{#if view === 'map' || failed.code}<LoadNotes {notes} />{/if}
 	{#if modal && ModalCmp}<ModalCmp type={modal} minDate={minMonth} onclose={() => (modal = '')} />{/if}
 </div>
 

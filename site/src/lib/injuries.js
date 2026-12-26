@@ -3,13 +3,11 @@
 // point, colored by person type, drawn by the same overlay engine and pile code as the summons
 // (overlay.svelte.js, piles.js), so a pile of people stands beside the pile of tickets.
 //
-// Data: no new download. The crashes the map has already loaded (table crashes_all_prod_v2, from
-// NYPD Motor Vehicle Collisions – Crashes, h9gi-nx95) are read through a view, `injuries`, with
-// the overlay engine's columns: lat5/lon5 (the crash's own latitude and longitude, to 5 decimals,
-// so crashes with the same coordinates make one pile), year, month, and `n`, the people counted.
-// The view is rebuilt whenever the person-type buttons change, so `n` and the per-type columns
-// only count the types switched on. The rows kept are the crash map's own: the same dates, area,
-// person-type and vehicle filters as the dots (sql.js crashWhere).
+// Data: no new download. The crash files the map has already loaded (NYPD Motor Vehicle Collisions –
+// Crashes, h9gi-nx95), counted in data/points.js injuryAnswer: one pile per crash point (its own
+// latitude and longitude, to 5 decimals, so crashes with the same coordinates make one pile), and
+// only the people of the types switched on. The rows kept are the crash map's own: the same dates, area,
+// person-type and vehicle filters as the dots (data/crashes.js scan).
 //
 // Colors (#118): everyone injured is the crash dots' injury orange, everyone killed their fatality
 // red, on top of the pile. Only the mark says the person type (none, dot, stripe, cross). Four shades
@@ -18,11 +16,7 @@
 //
 // Until #118 a second count, one disk per crash ("crashes"), was the default. A tester found a count
 // of crashes no use, so one disk is always one person. Old links' injc= key is ignored.
-import { crashWhere } from './sql.js';
 import { monthSpan, CHIP_RADIUS } from './parking.js';
-
-export const TABLE = 'injuries';
-const CRASHES = 'crashes_all_prod_v2';
 
 /** Everyone injured, and the big circles zoomed out: the crash dots' injury orange (+page.svelte INJURY). */
 export const INJ_COLOR = '#fd8d3c';
@@ -66,7 +60,7 @@ export const SOURCE_LINE = `Source: NYPD Motor Vehicle Collisions – Crashes ($
 
 /**
  * Which groups the person-type buttons leave on. The map has no Unknown button; Unknown people
- * count for a harm when all three of its types are on (as sql.js typeWhere and the charts do).
+ * count for a harm when all three of its types are on (as the map and the charts do).
  * @param {{ injury: Record<string, boolean>, fatality: Record<string, boolean> }} ft
  */
 export function groupsOn(ft) {
@@ -77,42 +71,6 @@ export function groupsOn(ft) {
 		for (const t of TYPES) if (t.key === 'unk' ? all : h[t.person]) on.push(`${t.key}_${killed ? 'k' : 'i'}`);
 	}
 	return on;
-}
-
-/** Each group's count per crash, as SQL. */
-const COL = {
-	ped_i: 'number_of_pedestrian_injured', cyc_i: 'number_of_cyclist_injured', mot_i: 'number_of_motorist_injured',
-	unk_i: 'GREATEST(0, number_of_persons_injured - (number_of_pedestrian_injured + number_of_cyclist_injured + number_of_motorist_injured))',
-	ped_k: 'number_of_pedestrian_killed', cyc_k: 'number_of_cyclist_killed', mot_k: 'number_of_motorist_killed',
-	unk_k: 'GREATEST(0, number_of_persons_killed - (number_of_pedestrian_killed + number_of_cyclist_killed + number_of_motorist_killed))'
-};
-
-/** The view the overlay engine reads: the loaded crashes, one row each, with lat5/lon5, the people
- * in each group, and `n`, all the people switched on. */
-export function viewSQL(ft) {
-	const on = groupsOn(ft);
-	const cols = GROUP_ORDER.map((g) => `CAST(${on.includes(g) ? `COALESCE(${COL[g]}, 0)` : '0'} AS INTEGER) AS ${g}`);
-	const n = on.length ? on.map((g) => `COALESCE(${COL[g]}, 0)`).join(' + ') : '0';
-	return `CREATE OR REPLACE VIEW ${TABLE} AS SELECT *,
-    CAST(round(latitude * 1e5) AS INTEGER) AS lat5, CAST(round(longitude * 1e5) AS INTEGER) AS lon5,
-    ${cols.join(', ')}, CAST(${n} AS INTEGER) AS n
-  FROM ${CRASHES} WHERE has_geom`;
-}
-
-/** The crash map's own filters, and only crashes with someone counted. The comment keeps the groups
- * in the cache key. */
-export function injuriesWhere(p) {
-	return `${crashWhere(p)} AND n > 0 /* ${groupsOn(p.filterType).join(',')} */`;
-}
-
-/** One row per crash point in a box: total people, crashes, months, and a count per group. */
-export function pointsSQL(where, box) {
-	const [[w, s], [e, n]] = box;
-	const bb = `AND lon5 BETWEEN ${Math.floor(w * 1e5)} AND ${Math.ceil(e * 1e5)} AND lat5 BETWEEN ${Math.floor(s * 1e5)} AND ${Math.ceil(n * 1e5)}`;
-	return `SELECT lat5 / 1e5 AS lat, lon5 / 1e5 AS lon, CAST(sum(n) AS DOUBLE) AS n, CAST(count(*) AS DOUBLE) AS crashes,
-      MIN(year * 100 + month) AS first, MAX(year * 100 + month) AS last,
-      ${GROUP_ORDER.map((g) => `CAST(sum(${g}) AS DOUBLE) AS ${g}`).join(', ')}
-    FROM ${TABLE} WHERE ${where} ${bb} GROUP BY lat5, lon5`;
 }
 
 /** A row's people by group. */

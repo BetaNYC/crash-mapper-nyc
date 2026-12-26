@@ -28,13 +28,15 @@
 
 	const TOP = 20;
 	let lists = $state.raw(/** @type {any} */ (null));
-	let failed = $state(false);
+	let failed = $state(false), tries = $state(0);
+	const again = () => tries++;
 	$effect(() => {
 		const f = ixFile(c.geo);
+		tries;
 		lists = null; failed = false;
 		if (!f) return;
 		let on = true;
-		loadBoardIx(asset(`/data/${f}`)).then((d) => { if (on) lists = d; }).catch(() => { if (on) failed = true; });
+		loadBoardIx(f).then((d) => { if (on) lists = d; }).catch(() => { if (on) failed = true; });
 		return () => { on = false; };
 	});
 	const top = (key) => boardRows(lists, ixAreaId(c.geo, key)).slice(0, TOP);
@@ -43,9 +45,10 @@
 	let all = $state.raw(/** @type {any} */ (null)); // every place, for the drawn areas
 	let allFailed = $state(false);
 	$effect(() => {
+		tries;
 		if (!drawn.list.length || all) return;
 		allFailed = false;
-		loadBoardIx(asset('/data/ix_all.json')).then((d) => (all = d)).catch(() => (allFailed = true));
+		loadBoardIx('ix_all.json').then((d) => (all = d)).catch(() => (allFailed = true));
 	});
 	let sections = $derived([
 		...picked.map((key) => ({ id: key, title: title(key), rows: top(key), ready: !!lists, failed, cls: key === c.primary ? 'primary' : 'secondary', color: '' })),
@@ -157,7 +160,7 @@
 		<section>
 			<h2 tabindex="-1" {@attach i || !picked.length ? null : toTop}>{s.rows.length > 1 ? `Top ${s.rows.length} intersections in ${s.title}` : s.title}</h2>
 			{#if s.failed}
-				<p class="note">This area's list did not load. Try again in a minute.</p>
+				<p class="note">This area's list did not load. <button class="link" onclick={again}>Try again</button></p>
 			{:else if s.ready && s.rows.length < TOP}
 				<p class="note">{s.rows.length ? `Only ${s.rows.length} intersection${s.rows.length === 1 ? '' : 's'} here had` : 'No intersection here had'}
 					a crash that injured or killed someone, {months}.</p>

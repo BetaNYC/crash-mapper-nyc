@@ -2,7 +2,7 @@
 	// The original StatsLegend bar along the bottom of the map (nyc-crash-mapper
 	// src/components/StatsLegend): date range and total, Fatalities and Injuries counters,
 	// Contributing Factors list, and the Legend with crash-count circles. Desktop only.
-	import { dayRange } from './sql.js';
+	import { dayRange } from './range.js';
 	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, maxDate: string }} */
 	let { stats, factors, startDate, endDate, maxDate } = $props();
 	const days = $derived(dayRange(startDate, endDate, maxDate));

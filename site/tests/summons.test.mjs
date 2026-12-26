@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import * as SM from '../src/lib/summons.js';
 import * as P from '../src/lib/parking.js';
+import * as L from './old/layers-sql.js';
+import { layerAnswer } from '../src/lib/data/points.js';
+import { pointPack } from './sample.mjs';
 
 const lum = (hex) => {
 	const [r, g, b] = hex.match(/\w\w/g).map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -40,7 +43,7 @@ test('law: NYC through 2024 and NYCTRR from 2024 are one law', () => {
 	assert.equal(SM.codeLabel('NYCTRR', '403A5'), 'Disobeyed stop sign NYC (403A5, City rule)');
 	assert.equal(SM.codeLabel('NYC', '403A5'), SM.codeLabel('NYCTRR', '403A5'));
 	assert.equal(SM.codeLabel('TBTA', '1'), '1 (TBTA)');
-	assert.match(SM.pointsSQL('TRUE', [[-74, 40.7], [-73.9, 40.8]]), /CASE WHEN chg_law_cd IN \('NYC', 'NYCTRR'\) THEN 'NYC'/);
+	assert.match(L.summonsPointsSQL('TRUE', [[-74, 40.7], [-73.9, 40.8]]), /CASE WHEN chg_law_cd IN \('NYC', 'NYCTRR'\) THEN 'NYC'/);
 });
 
 test('#122 codes: words only for that law, the code alone with no match, and Help lists them all', () => {
@@ -57,22 +60,32 @@ test('#122 codes: words only for that law, the code alone with no match, and Hel
 
 test('where: the crash map\'s dates and area, the categories switched off, the drawn area table', () => {
 	const p = { startDate: '2026-01', endDate: '2026-03', geo: 'community_board', identifier: '306' };
-	const w = SM.summonsWhere(p, ["CAR/SUV", "O'X"]);
+	const w = L.summonsWhere(p, ["CAR/SUV", "O'X"]);
 	assert.match(w, /community_board/);
 	assert.match(w, /veh_category NOT IN \('CAR\/SUV', 'O''X'\)/);
-	const c = SM.summonsWhere({ ...p, geo: 'custom', identifier: '', lngLats: [[0, 0], [1, 0], [1, 1]] });
+	const c = L.summonsWhere({ ...p, geo: 'custom', identifier: '', lngLats: [[0, 0], [1, 0], [1, 1]] });
 	assert.match(c, /IN \(SELECT k FROM summons_custom\)/);
-	assert.doesNotMatch(SM.summonsWhere({ ...p, geo: 'citywide', identifier: '' }), /community_board/);
+	assert.doesNotMatch(L.summonsWhere({ ...p, geo: 'citywide', identifier: '' }), /community_board/);
 });
 
 test('the shared grid and chip SQL reads the summons table, never a plate', () => {
 	const box = [[-74, 40.7], [-73.9, 40.8]];
-	for (const sql of [P.gridSQL('TRUE', [10, 10], box, 'summons'), P.gridMaxSQL('TRUE', [10, 10], 'summons'),
-		P.chipCountSQL('TRUE', box, 12, 'summons'), P.totalSQL('TRUE', 'summons'), SM.pointsSQL('TRUE', box)]) {
+	for (const sql of [L.gridSQL('TRUE', [10, 10], box, 'summons'), L.gridMaxSQL('TRUE', [10, 10], 'summons'),
+		L.chipCountSQL('TRUE', box, 12, 'summons'), L.totalSQL('TRUE', 'summons'), L.summonsPointsSQL('TRUE', box)]) {
 		assert.match(sql, /FROM summons WHERE/);
 		assert.doesNotMatch(sql, /FROM parking|plate|reg_state/);
 	}
-	assert.match(P.totalSQL('TRUE'), /FROM parking/); // parking keeps its default
+	assert.match(L.totalSQL('TRUE'), /FROM parking/); // parking keeps its default
+});
+
+test('counting: a pile adds up vehicles and codes, NYC and NYCTRR as one law, less the types switched off', () => {
+	const pack = pointPack([[-7399000, 4067000, '306', '2024-12', ['CAR/SUV', 'NYC', '403A5'], 2], [-7399000, 4067000, '306', '2025-01', ['CAR/SUV', 'NYCTRR', '403A5'], 3],
+		[-7399000, 4067000, '306', '2025-01', ['BIKE', 'VTL', '1110A'], 5], [-7399000, 4067000, '306', '2025-01', ['BIKE', '', ''], 1]]);
+	const p = { startDate: '2024-01', endDate: '2025-12', geo: 'community_board', identifier: '306' }, box = [[-74, 40.6], [-73.9, 40.8]];
+	const [r] = layerAnswer([pack], p, () => true, SM.summonsWords).points(box);
+	assert.deepEqual([r.n, r.first, r.last, r.cats, r.codes], [11, 202412, 202501, 'BIKE: 6; CAR/SUV: 5', 'NYC|403A5: 5; VTL|1110A: 5; |: 1']);
+	assert.equal(layerAnswer([pack], p, ([c]) => c !== 'BIKE', SM.summonsWords).total, 5);
+	assert.equal(layerAnswer([pack], { ...p, identifier: '105' }, () => true, SM.summonsWords).total, 0);
 });
 
 test('card: total, months, by vehicle type, top codes, and the two notes', () => {
@@ -128,7 +141,7 @@ test('side by side: discs move east or west by the given pixels', () => {
 	const meters = (right[0][0] - mid[0][0]) * 111320 * Math.cos((40.7 * Math.PI) / 180);
 	assert.ok(Math.abs(meters - 7 * P.metersPerPixel(16)) < 0.01, `${meters} m`);
 	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
-	assert.match(overlay, /side: -1 \| 1/);
+	assert.match(overlay, /side: -1 \| 0 \| 1/);
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	assert.match(page, /key: 'pk'[\s\S]*?shape: 'circle', side: -1/);
 	assert.match(page, /key: 'sm'[\s\S]*?shape: 'square', side: 1/);

@@ -33,29 +33,28 @@ function squareImage(fill, edge, px = 7, ratio = 2) {
 }
 
 /**
- * @param {{ key: string, table: string, folder: string, label: string, shape: 'circle' | 'square',
- *   side: -1 | 1, color: string, edge: string, disc: string, circleEdge: string,
- *   where: (p: any, off: string[]) => string, types: (meta: any) => string[],
- *   pointsSQL: (where: string, box: number[][]) => string, line: (o: any) => string,
+ * @param {{ key: string, label: string, shape: 'circle' | 'square' | 'disk',
+ *   side: -1 | 0 | 1, color: string, edge: string, disc: string, circleEdge: string,
+ *   meta: () => Promise<any> | any, types: (meta: any) => string[], line: (o: any) => string,
+ *   open: (p: any, off: string[], onProgress: (p: any) => void) => Promise<{ answer: any, words?: () => Promise<any> }>,
  *   popup: (r: any) => string, stats: string, failText: string, extraR?: number,
  *   groups?: { order: string[], color: (g: string) => string, rowGroups: (r: any) => Record<string, number> } }} cfg
  * `groups` (the summons layer): chips colored by group. Tilted, every overlay's columns are as tall as
  * their count, on ONE height scale shared by every overlay on (piles.js sharedMax, 2026-12-06).
- * @param {{ map: () => maplibregl.Map, params: () => any, data: string, ready: () => boolean,
- *   onMap: () => boolean, phone: () => boolean, query: (sql: string) => Promise<any[]>,
- *   load: (dataDir: string, table: string, folder: string, months: string[]) => Promise<any>,
- *   custom: (table: string, rings: number[][][]) => Promise<any>, others: () => any[],
- *   onCard: (r: any) => void, onToggle: () => void }} dep
+ * open: load what the dates, area and types need and count it (data/points.js); words: load what only
+ * a pile's card says.
+ * @param {{ map: () => maplibregl.Map, params: () => any, ready: () => boolean, onMap: () => boolean,
+ *   phone: () => boolean, others: () => any[], onCard: (r: any) => void, onToggle: () => void }} dep
  */
 export function createOverlay(cfg, dep) {
-	const s = $state({ on: false, meta: /** @type {any} */ (null), off: /** @type {string[]} */ ([]), line: '', busy: false });
+	const s = $state({ on: false, meta: /** @type {any} */ (null), off: /** @type {string[]} */ ([]), line: '', busy: false, failed: false, progress: 0 });
 	const id = (x) => `${cfg.key}-${x}`;
 	const STACKS = Array.from({ length: P.STACK_CAP }, (_, i) => id(`stack-${i}`));
 	const THREE_D = [id('discs'), id('col-label')];
 	const LAYERS = [id('circles'), id('circles-label'), ...STACKS, id('stack-label'), ...THREE_D];
 	let mode = 'grid', seq = 0, view = 'flat', discZoom = -1, dx = 0, usedMax = -1;
 	let last = { key: '', zb: -1, box: /** @type {number[][] | null} */ (null), mode: '' };
-	let cache = { key: '', total: 0, gridMax: /** @type {Record<number, number>} */ ({}) };
+	let cache = { key: '', data: /** @type {any} */ (null), gridMax: /** @type {Record<number, number>} */ ({}) };
 	let rows = /** @type {any[]} */ ([]);
 	const stats = /** @type {any} */ ({});
 	const set = (src, fc) => /** @type {maplibregl.GeoJSONSource} */ (dep.map().getSource(id(src))).setData(/** @type {any} */ (fc));
@@ -135,16 +134,12 @@ export function createOverlay(cfg, dep) {
 		return true;
 	}
 
-	async function toggle() {
+	function toggle() {
 		const map = dep.map();
 		s.on = !s.on;
 		for (const l of LAYERS) map.setLayoutProperty(l, 'visibility', 'none');
 		dep.onCard(null);
 		if (s.on) {
-			if (!s.meta) {
-				try { s.meta = cfg.meta ? cfg.meta() : await (await fetch(`${dep.data}${cfg.folder}/meta.json`)).json(); }
-				catch { s.line = cfg.failText; return; }
-			}
 			placeSide();
 			refresh(true);
 		}
@@ -163,62 +158,85 @@ export function createOverlay(cfg, dep) {
 
 	/** Redraw. force: the filters changed; otherwise the map moved. */
 	async function refresh(force = false) {
-		if (!s.on || !s.meta || !dep.ready() || !dep.onMap()) return;
-		const map = dep.map();
+		if (!s.on || !dep.ready() || !dep.onMap()) return;
 		const my = ++seq;
-		const p = dep.params();
+		try {
+			await draw(force, my);
+		} catch (e) {
+			if (my !== seq) return;
+			console.error(e);
+			s.failed = true;
+			s.busy = false;
+			s.line = cfg.failText;
+			for (const x of ['circles', 'chips', 'points', 'discs']) set(x, EMPTY); // not the last dates' marks under these dates
+			rows = [];
+			last = { key: '', zb: -1, box: null, mode: '' };
+		}
+	}
+
+	async function draw(force, my) {
+		const map = dep.map();
+		if (!s.meta) {
+			s.busy = true;
+			const meta = await cfg.meta();
+			if (my !== seq) return;
+			s.meta = meta;
+		}
+		const p = dep.params(), off = $state.snapshot(s.off);
 		const months = P.monthsToLoad(p.startDate, p.endDate, s.meta.months.map((m) => m.month));
 		const t0 = performance.now();
-		if (months.length) {
+		const key = JSON.stringify([p, off]);
+		if (cache.key !== key && months.length) {
 			s.busy = true;
-			await dep.load(dep.data, cfg.table, cfg.folder, months);
-			if (p.geo === 'custom' && p.lngLats.length) await dep.custom(cfg.table, p.lngLats);
-			s.busy = false;
+			s.progress = 0;
+			const data = await cfg.open(p, off, ({ done, total }) => { if (my === seq) s.progress = total ? done / total : 0; });
+			if (my !== seq) return;
+			cache = { key, data, gridMax: {} };
 		}
-		if (my !== seq) return;
 		stats.load_ms = Math.round(performance.now() - t0);
 		stats.months = months.length;
-		stats.bytes = s.meta.months.filter((m) => months.includes(m.month)).reduce((a, m) => a + m.bytes, 0);
-		const where = cfg.where(p, $state.snapshot(s.off));
+		const { answer, words } = cache.data ?? {};
 		const zoom = map.getZoom();
 		const areaPicked = p.geo === 'custom' ? p.lngLats.length > 0 : p.geo !== 'citywide' && !!p.identifier;
 		const b = map.getBounds();
 		const viewBox = [[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]];
 		const zb = Math.floor(zoom);
-		const key = `${where}|${months.join()}|${areaPicked}`;
-		if (!force && key === last.key && zb === last.zb && last.box && P.boxInside(viewBox, last.box)) return;
+		if (!force && key === last.key && zb === last.zb && last.box && P.boxInside(viewBox, last.box)) { s.busy = false; return; }
 		const t1 = performance.now();
 		const lineArgs = { firstMonth: s.meta.first_month, lastMonth: s.meta.last_month, startDate: p.startDate, endDate: p.endDate, capNote: P.STACK_CAP };
 		if (!months.length) {
 			for (const x of ['circles', 'chips', 'points', 'discs']) set(x, EMPTY);
+			rows = [];
+			s.busy = s.failed = false;
 			s.line = cfg.line({ mode: 'grid', total: 0, shown: 0, ...lineArgs });
 			last = { key, zb, box: null, mode: '' };
 			return;
 		}
-		if (cache.key !== key) {
-			const [t] = await dep.query(P.totalSQL(where, cfg.table));
-			cache = { key, total: t.n, gridMax: {} };
-		}
 		const box = P.padBox(viewBox);
 		let chips = null, shown = 0;
 		if (P.needsChipCount(zoom, areaPicked)) {
-			const [c] = await dep.query(P.chipCountSQL(where, box, P.STACK_CAP, cfg.table));
+			const c = answer.chips(box, P.STACK_CAP);
 			chips = c.chips; shown = c.points;
 		}
 		const m = P.chooseMode({ zoom, areaPicked, chips });
 		let fc, drawn = 0;
 		if (m !== 'stacks') {
 			const size = P.cellSize(zoom);
-			if (cache.gridMax[zb] == null) cache.gridMax[zb] = (await dep.query(P.gridMaxSQL(where, size, cfg.table)))[0].max ?? 0;
-			fc = P.gridFeatures(await dep.query(P.gridSQL(where, size, box, cfg.table)), cache.gridMax[zb]);
+			cache.gridMax[zb] ??= answer.gridMax(size);
+			fc = P.gridFeatures(answer.grid(size, box), cache.gridMax[zb]);
 			drawn = fc.features.length;
 		} else {
-			const r = await dep.query(cfg.pointsSQL(where, box));
+			if (words) {
+				s.busy = true;
+				await words();
+				if (my !== seq) return;
+			}
+			const r = answer.points(box);
 			if (cfg.groups) for (const x of r) x.g = cfg.groups.rowGroups(x);
 			rows = r;
 			fc = P.pointFeatures(r);
 		}
-		if (my !== seq) return;
+		s.busy = s.failed = false;
 		stats.query_ms = Math.round(performance.now() - t1);
 		const t2 = performance.now();
 		mode = m; // before drawStacks: the shared 3D scale counts this overlay's piles only in 'stacks'
@@ -232,9 +250,9 @@ export function createOverlay(cfg, dep) {
 		rescaleOthers();
 		last = { key, zb, box, mode: m };
 		map.once('idle', () => { stats.draw_ms = Math.round(performance.now() - t2); });
-		Object.assign(stats, { box: box.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)), where, mode: m, view, drawn, total: cache.total, zoom: Math.round(zoom * 100) / 100, pitch: Math.round(map.getPitch()), side: dx });
+		Object.assign(stats, { box: box.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)), key, mode: m, view, drawn, total: answer.total, zoom: Math.round(zoom * 100) / 100, pitch: Math.round(map.getPitch()), side: dx });
 		/** @type {any} */ (window)[cfg.stats] = stats;
-		s.line = cfg.line({ mode: m, total: cache.total, shown, ...lineArgs });
+		s.line = cfg.line({ mode: m, total: answer.total, shown, ...lineArgs });
 	}
 
 	/** The layers for what is drawn now: circles, flat stacks, or 3D stacks on a tilted map. */

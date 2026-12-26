@@ -1,0 +1,17 @@
+{
+	"note": "Written by sync_core. Do not change these files here: change map-core/ in the source repo and copy again.",
+	"from": "https://github.com/BetaNYC/bikestat/tree/main/map-core",
+	"license": "MIT, (c) BetaNYC",
+	"commit": "c813cb1e41bbf1cefd8a4ddc504f8261070d235a",
+	"files": {
+		"check_core.mjs": "a94670ec3e75817a7d2891caf938fa98bc567883d521d5dadc37bbf2c66f0e5b",
+		"columns.js": "2c8eb9f12ece7052eedc2acc37a2dd86d16dab696946f32f3e2b47c2f3f3069a",
+		"load.js": "a0ad33c8b42ffd97bfc778df2e858d10d29540944d2ffc2a93ba6292eb7f761a",
+		"near.js": "98abc2fea99aa685d5f2633940c5c25683e770e6ce51bad6c038a904f83692c0",
+		"packed.js": "7a2a1b0dbcee3feeb4ff50977d48d039bcfc1856c41241538264aaf3d752a697",
+		"piles.js": "8c62a13fbe7b2cc6de4d353de37e0e0180cbff274f36d7931bec03b9b80b139e",
+		"report.js": "6b577d12f8ecee142d8b0ca9bd633d61e002b605f2ba90c5c367df8ce504acf1",
+		"shapes.js": "6050261c63b4643b650c1363f847f7fb53773a39d0b83adab31245e7c921b319",
+		"../../../../pipeline/packed.py": "21eba8efbda589a95d15431570fa715b905ed7206f74d1263ee87a31f4fdaaa7"
+	}
+}

@@ -3,6 +3,7 @@
 // so the tests can load it in Node.
 import { monthYear } from './ixlist.js';
 import { inside } from './drawn.js';
+import { getOne } from './data/store.js';
 
 /** "306", "Brooklyn, Community Board 306", 164 -> "306", "164": a community district or a Joint
  * Interest Area (park or airport, numbers above 18; #83). Whether it has a list is up to the file. */
@@ -48,15 +49,8 @@ export function rowsInside(data, ring, max) {
 	return out;
 }
 
-const cache = new Map();
-/** A list file, fetched once per page. */
-export function loadBoardIx(url) {
-	if (!cache.has(url)) cache.set(url, fetch(url).then((r) => {
-		if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-		return r.json();
-	}).catch((e) => { cache.delete(url); throw e; }));
-	return cache.get(url);
-}
+/** A list file (ixFile below), fetched once per page. */
+export const loadBoardIx = (/** @type {string} */ file) => getOne(file);
 
 /** The file with a boundary type's lists (#123), or '' for intersections, which have none. */
 export const ixFile = (geo) => (geo === 'intersection' ? '' : geo === 'community_board' ? 'ix_cd.json' : `ix_${geo}.json`);

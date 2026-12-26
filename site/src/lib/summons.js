@@ -2,9 +2,9 @@
 // crash map to compare by eye (#84). Noel's decisions (2026-12-06): every vehicle type; parking
 // and summons can be on together, stacked, and both must stay readable; no correlation numbers.
 //
-// Data: site/static/data/summons/YYYY-MM.parquet (pipeline/build_summons.py), one row per point,
-// month, vehicle category, law and code, with `n` summonses. Points are whole numbers like the
-// parking layer's (lat5, lon5), and each row carries the crash map's own boundary ids.
+// Data: data/packs/summons/ (pipeline/build_summons.py, then build_packs.py), one row per point, month,
+// vehicle category, law and code, with the number of summonses. Points are whole numbers like the
+// parking layer's, and each carries the crash map's own boundary ids.
 //
 // Drawn by the same overlay as illegal parking (overlay.svelte.js, thresholds in parking.js):
 // a grid zoomed out, piles of chips zoomed in, 3D columns when tilted. Two things set the
@@ -16,12 +16,9 @@
 // and when both are on, the two piles at one spot stand side by side (parking on the left,
 // summonses on the right) instead of one hiding the other. Contrast is tested in
 // tests/summons.test.mjs.
-import { dateWhere, areaWhere } from './sql.js';
-import { POINT_KEY, monthSpan } from './parking.js';
+import { countList, monthSpan } from './parking.js';
 import CODES from './violation-codes.json' with { type: 'json' }; // pipeline/build_codes.py (#122)
 
-export const TABLE = 'summons';
-export const FOLDER = 'summons';
 
 /** CHEKPEDS's marine, for the grid circles (which add up every vehicle type) and the switch: at
  * least 3:1 on every basemap fill (WCAG 2.2 SC 1.4.11), never one of the crash colors. */
@@ -108,40 +105,20 @@ export function codeList(find = '') {
 		.filter((l) => l.rows.length)
 		.sort((a, b) => b.rows.length - a.rows.length);
 }
-const LAW_SQL = `CASE WHEN chg_law_cd IN (${NYC_RULES.map((l) => `'${l}'`).join(', ')}) THEN 'NYC' ELSE coalesce(chg_law_cd, '') END`;
-
-const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-
-/** The map's dates and area, and the categories still on (`off` is switched off). */
-export function summonsWhere(p, off = []) {
-	const area = p.geo === 'custom'
-		? (p.lngLats?.length ? `AND ${POINT_KEY} IN (SELECT k FROM ${TABLE}_custom)` : '')
-		: areaWhere(p.geo, p.identifier);
-	const cats = off.length ? `AND veh_category NOT IN (${off.map(q).join(', ')})` : '';
-	return `${dateWhere(p.startDate, p.endDate)} ${area} ${cats}`;
+/** What a pile's card lists, from its rows: "CATEGORY: n; ..." and "LAW|CODE: n; ...", biggest first, with
+ * NYC and NYCTRR as one law. */
+export function summonsWords(rows) {
+	const cats = new Map(), codes = new Map();
+	for (const { kind: [cat, law, code], n } of rows) {
+		const key = `${NYC_RULES.includes(law) ? 'NYC' : law}|${code}`;
+		cats.set(cat, (cats.get(cat) ?? 0) + n);
+		codes.set(key, (codes.get(key) ?? 0) + n);
+	}
+	return { cats: countList(cats), codes: countList(codes) };
 }
 
 /** Categories to switch off so only `on` stay on. */
 export const onlyThese = (all, on) => all.filter((c) => !on.includes(c));
-
-/**
- * One row per point in a box: the total, months, and two lists for the card, "CATEGORY: n" and
- * "LAW|CODE: n" (top codes first, NYC and NYCTRR as one law).
- */
-export function pointsSQL(where, box) {
-	const [[w, s], [e, n]] = box;
-	const bb = `AND lon5 BETWEEN ${Math.floor(w * 1e5)} AND ${Math.ceil(e * 1e5)} AND lat5 BETWEEN ${Math.floor(s * 1e5)} AND ${Math.ceil(n * 1e5)}`;
-	return `WITH b AS (SELECT * FROM ${TABLE} WHERE ${where} ${bb}),
-    c AS (SELECT lat5, lon5, veh_category, sum(n) AS k FROM b GROUP BY ALL),
-    d AS (SELECT lat5, lon5, ${LAW_SQL} || '|' || coalesce(violation_code, '') AS code, sum(n) AS k FROM b GROUP BY ALL),
-    t AS (SELECT lat5, lon5, sum(n) AS n, MIN(year * 100 + month) AS first, MAX(year * 100 + month) AS last FROM b GROUP BY ALL)
-    SELECT t.lat5 / 1e5 AS lat, t.lon5 / 1e5 AS lon, CAST(t.n AS DOUBLE) AS n, t.first, t.last,
-      (SELECT STRING_AGG(veh_category || ': ' || k, '; ' ORDER BY k DESC, veh_category) FROM c
-        WHERE c.lat5 = t.lat5 AND c.lon5 = t.lon5) AS cats,
-      (SELECT STRING_AGG(code || ': ' || k, '; ' ORDER BY k DESC, code) FROM d
-        WHERE d.lat5 = t.lat5 AND d.lon5 = t.lon5) AS codes
-    FROM t`;
-}
 
 /** "CAR/SUV: 3; BIKE: 1" -> [['CAR/SUV', 3], ['BIKE', 1]]. */
 export function splitCounts(s) {

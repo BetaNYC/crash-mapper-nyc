@@ -1,7 +1,7 @@
 <script>
 	// The original StatsLegend: date range, total, injury and fatality counters,
 	// contributing factors and the legend. Same labels.
-	import { dayRange } from './sql.js';
+	import { dayRange } from './range.js';
 	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, maxDate: string, note: string }} */
 	let { stats, factors, startDate, endDate, maxDate, note } = $props();
 	const days = $derived(dayRange(startDate, endDate, maxDate));

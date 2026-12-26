@@ -3,8 +3,9 @@
 # dependencies = ["duckdb>=1.1"]
 # ///
 """
-Parity smoke test: run the site's own SQL (built by src/lib/sql.js) on a small sample of real
-crashes and check the answers the live site gave for the same view.
+Parity smoke test: ask the old SQL (tests/old/sql.js, the answer key) and the site's own counting
+(src/lib/data/, on files made by pipeline/build_packs.py) about a small sample of real crashes, and
+check both against the answers the live site gave for the same view.
 
 Fixture: tests/fixtures/council22.parquet, every crash in City Council 22 from 2025-11 to 2026-10,
 50 from the month before and after, and 400 from other districts (made 2026-11-19 from the
@@ -17,6 +18,7 @@ Run from site/: uv run tests/parity.py
 import json
 import pathlib
 import subprocess
+import tempfile
 
 import duckdb
 
@@ -31,9 +33,20 @@ BASE = {"startDate": "2025-11", "endDate": "2026-10", "geo": "city_council", "id
 
 
 def sql(fn: str, params: dict) -> str:
-    js = f"import * as S from './src/lib/sql.js'; process.stdout.write(S.{fn}({json.dumps(params)}))"
+    js = f"import * as S from './tests/old/sql.js'; process.stdout.write(S.{fn}({json.dumps(params)}))"
     return subprocess.run(["node", "--input-type=module", "-e", js], cwd=SITE, check=True,
                           capture_output=True, text=True).stdout
+
+
+def counted(folder: str, params: dict) -> dict:
+    """The site's own counting: totals, crashes on the map, and people hurt per month."""
+    js = f"""import {{ readFileSync, readdirSync }} from 'node:fs';
+      import {{ unpack }} from './src/lib/core/packed.js';
+      import {{ mapAnswer }} from './src/lib/data/crashes.js';
+      const at = '{folder}/packs/hurt/y/', packs = readdirSync(at).map((f) => unpack(new Uint8Array(readFileSync(at + f))));
+      const {{ stats, rows }} = mapAnswer(packs, {json.dumps(params)});
+      process.stdout.write(JSON.stringify({{ ...stats, dots: rows.reduce((n, r) => n + r.total_crashes, 0) }}))"""
+    return json.loads(subprocess.run(["node", "--input-type=module", "-e", js], cwd=SITE, check=True, capture_output=True, text=True).stdout)
 
 
 def main() -> None:
@@ -63,6 +76,14 @@ def main() -> None:
     # Trend: monthly rows add up to the same total.
     trend = con.execute(f"SELECT sum(total_crashes) FROM ({sql('trendSQL', BASE)})").fetchone()[0]
     assert trend == 572, trend
+
+    # The site's own counting says the same.
+    with tempfile.TemporaryDirectory() as folder:
+        for script in ("tests/old/fixture.py", "../pipeline/build_packs.py"):
+            subprocess.run(["uv", "run", "-q", script, folder], cwd=SITE, check=True)
+        ours = counted(folder, BASE)
+        assert {k: ours[k] for k in want} == want and ours["dots"] == dots, ours
+        assert counted(folder, {**BASE, "geo": "citywide", "identifier": ""})["total_crashes"] == citywide
 
     print(f"parity ok: Council 22 = {s['total_crashes']} crashes, {s['persons_injured']} injured, "
           f"{s['persons_killed']} killed; citywide sample {citywide}; map dots {dots}; trend {trend}")

@@ -1,3 +1,6 @@
+// The map's old SQL, kept as the answer key: the site ran this until 2.0, and tests/same_numbers.mjs
+// checks that the counting in src/lib/data/ gives the same numbers. Nothing in the site imports it.
+//
 // Port of nyc-crash-mapper/src/constants/sql_queries.js from CARTO (PostGIS) to DuckDB.
 // Same filters, same output column names. Differences are marked "CHANGED".
 
@@ -5,17 +8,6 @@ const T = 'crashes_all_prod_v2';
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 /** filterByDateWhereClause: inclusive by year-month. dates are "YYYY-MM". */
-/**
- * The month filter as whole days, for labels: YYYY-MM-01 to the end month's last day,
- * or to the newest crash in the data when that comes first.
- * @param {string} start YYYY-MM  @param {string} end YYYY-MM  @param {string} [maxDate] YYYY-MM-DD
- */
-export function dayRange(start, end, maxDate = '') {
-	if (!start || !end) return ['', ''];
-	const last = new Date(Date.UTC(+end.slice(0, 4), +end.slice(5, 7), 0)).toISOString().slice(0, 10);
-	return [`${start}-01`, maxDate && maxDate < last ? maxDate : last];
-}
-
 export function dateWhere(start, end) {
 	const s = start.replace('-', '');
 	const e = end.replace('-', '');
@@ -173,5 +165,3 @@ export const monthRangeSQL = `SELECT
   max(CAST(year AS VARCHAR) || '-' || LPAD(CAST(month AS VARCHAR), 2, '0')) AS max,
   max(date_val) AS max_date FROM ${T}`;
 
-/** Boundary types, as constants/api.js `geos` (minus custom, which is a drawn area, not a boundary). */
-export const GEOS = ['citywide', 'borough', 'community_board', 'city_council', 'neighborhood', 'nypd_precinct', 'assembly', 'senate', 'intersection'];

@@ -7,19 +7,17 @@
 	// the right. Trend, Vehicle, Compare and Rank render inside it.
 	// Phones (#30): the same pages in one column, with the phone app bar on top and Chart Options
 	// in a slide-up sheet, as Map Options is on the map page.
-	import { asset } from '$app/paths';
+	import { untrack } from 'svelte';
 	import Sheet from '../Sheet.svelte';
 	import Timeline from './Timeline.svelte';
-	import { loadChart, loadChartIx, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { askChart, peekChart } from '../data/ask.js';
+	import { typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 	import { canonicalKey, nextPicks, selectPrompt, areaHint } from './names.js';
 	import AreaCombo from '../AreaCombo.svelte';
 	import { pickPrompt } from '../combo.js';
 	import DrawnAreas from '../DrawnAreas.svelte';
 	import { drawn } from '../drawn.svelte.js';
 	import { areaName } from '../drawn.js';
-	import { setCustomArea } from '../custom.js';
-	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
-	import { loadYears, yearsBetween } from '../db.js';
 
 	/** @type {{ c: any, minMonth: string, maxMonth: string, logo: string, views: any[], phone?: boolean,
 	 *   go: (v: string) => void, openModal: (t: string) => void, onstate: () => void, onmenu?: () => void,
@@ -34,44 +32,43 @@
 	];
 	const COLORS = { primary: '#FDB462', secondary: '#F08273', reference: '#AFE2CE', drawn: ['#80B1D3', '#FCCDE5'] };
 
-	let loading = $state(true);
-	let entities = $state(/** @type {any[]} */ ([]));
-	let citywide = $state(/** @type {any[]} */ ([]));
-	let borough = $state(/** @type {any[]} */ ([]));
-	let custom = $state(/** @type {any[][]} */ ([])); // one list of months per drawn area
+	let loading = $state(true), failed = $state(false), progress = $state(0);
+	let data = $state.raw(/** @type {any} */ ({ geo: '', names: [], entities: [], citywide: [], primary: [], secondary: [], reference: [], drawn: [] }));
 	let seq = 0;
 
+	/** Everything the numbers depend on. Rank lists a drawn area's intersections from a small file (#124), so it does not count drawn areas. */
+	let ask = $derived({ view: c.view, geo: c.geo, primary: c.primary, secondary: c.secondary, reference: c.reference, vehicles: $state.snapshot(c.filterVehicle),
+		rings: c.view === 'rank' ? [] : drawn.list.map((a) => $state.snapshot(a.ring)) });
+	let asked = $derived(JSON.stringify(ask)); // the same words: the same question
 	async function fetchData() {
-		const mine = ++seq;
-		loading = true;
-		await loadChart(asset('/data/chart.parquet'));
-		if (c.geo === 'intersection') await loadChartIx(asset('/data/chart_ix.parquet'));
-		const v = $state.snapshot(c.filterVehicle);
-		const rings = countDrawn ? $state.snapshot(drawn.list).map((a) => a.ring) : [];
-		const [e, cw, b, cu] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v)),
-			rings.length ? Promise.all([loadBlame(asset('/data/blame.parquet')), loadYears(asset('/data/'), yearsBetween(minMonth, maxMonth)).then(() => setCustomArea(rings))])
-				.then(() => Promise.all(rings.map((_, i) => run(customSQL(v, i))))) : []]);
-		if (mine !== seq) return;
-		entities = e; citywide = cw; borough = b; custom = cu;
-		loading = false;
+		const mine = ++seq, q = JSON.parse(asked);
+		failed = false;
+		const now = peekChart(q);
+		if (now) data = now.missing.length ? { ...data, geo: q.geo, names: now.answer.names } : now.answer; // the picking box works while the numbers load
+		loading = !now || now.missing.length > 0;
+		if (!loading) return;
+		progress = 0;
+		try {
+			const got = await askChart(q, ({ done, total }) => { if (mine === seq) progress = total ? done / total : 0; });
+			if (mine !== seq) return;
+			data = got;
+			loading = false;
+		} catch (e) {
+			if (mine !== seq) return;
+			console.error(e);
+			failed = true;
+		}
 	}
-	// Rank lists a drawn area's intersections from a small file (#124), so it does not load every year.
-	let countDrawn = $derived(drawn.list.length > 0 && c.view !== 'rank');
-	let rings = $derived(countDrawn ? JSON.stringify(drawn.list.map((a) => a.ring)) : ''); // not the names
-	// refetch when the boundary type or the vehicle filter changes (App.jsx componentWillReceiveProps)
-	$effect(() => {
-		c.geo; JSON.stringify(c.filterVehicle); rings;
-		fetchData();
-	});
+	$effect(() => { asked; untrack(fetchData); });
 
-	let names = $derived([...new Set(entities.map((d) => d[c.geo]))].sort((a, b) => {
+	let names = $derived((data.geo === c.geo ? [...data.names] : []).sort((a, b) => {
 		const na = +(String(a).match(/(\d+)$/)?.[1] ?? NaN), nb = +(String(b).match(/(\d+)$/)?.[1] ?? NaN);
 		const pa = String(a).replace(/\d+$/, ''), pb = String(b).replace(/\d+$/, '');
 		return pa === pb && !isNaN(na) && !isNaN(nb) ? na - nb : String(a).localeCompare(String(b));
 	}));
 	// An area handed over from the map (its identifier, e.g. 101): find its chart name.
 	$effect(() => {
-		if (!c.pendingId || loading || !names.length) return;
+		if (!c.pendingId || !names.length) return;
 		const id = c.pendingId.toLowerCase();
 		const hit = names.find((n) => String(n).toLowerCase() === id || (c.geo !== 'intersection' && String(n).match(/(\d+)$/)?.[1] === id));
 		if (hit) c.primary = hit;
@@ -80,7 +77,7 @@
 	});
 	// A link made before #47 can name a split-off area ("Bronx, Community Board 401"): use the real one.
 	$effect(() => {
-		if (loading || !names.length) return;
+		if (!names.length) return;
 		let changed = false;
 		for (const which of ['primary', 'secondary']) {
 			const k = canonicalKey(c.geo, c[which]);
@@ -93,13 +90,10 @@
 	let choices = $derived(names.filter((n) => n !== c.primary && n !== c.secondary).map((n) => ({ id: n, label: label(c.geo, n) })));
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
-	let refValues = $derived(c.reference === 'citywide' ? citywide : borough.filter((d) => d.borough.toLowerCase() === c.reference));
 	let ctx = $derived({
-		loading, entities, citywide, borough, fields,
-		drawn: drawn.list.map((_, i) => ({ name: areaName(drawn.list, i), color: COLORS.drawn[i], rows: custom[i] ?? [] })), colors: COLORS, names,
-		primary: c.primary ? entities.filter((d) => d[c.geo] === c.primary) : [],
-		secondary: c.secondary ? entities.filter((d) => d[c.geo] === c.secondary) : [],
-		reference: refValues, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle,
+		loading, entities: data.entities, citywide: data.citywide, fields,
+		drawn: drawn.list.map((_, i) => ({ name: areaName(drawn.list, i), color: COLORS.drawn[i], rows: data.drawn[i] ?? [] })), colors: COLORS, names,
+		primary: data.primary, secondary: data.secondary, reference: data.reference, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle,
 		covered: phone && optionsOpen
 	});
 
@@ -192,8 +186,10 @@
 			{/if}
 		</div>
 		<div class="detailchart">
-			{#if loading}
-				<p class="message"><span class="spinner"></span>Loading data...</p>
+			{#if failed}
+				<p class="message" role="status">The chart's data did not load. <button class="again" onclick={fetchData}>Try again</button></p>
+			{:else if loading}
+				<p class="message"><span class="spinner"></span>Loading data...{progress ? ` ${Math.floor(progress * 100)}%` : ''}</p>
 			{:else if !anyType && !(c.view === 'rank' && (drawn.list.length || (c.geo !== 'intersection' && (c.primary || c.secondary))))}
 				<!-- the top 20 of a picked (#123) or drawn (#124) area does not depend on the filters -->
 				<p class="message">Select one or more crash filter types</p>
@@ -263,6 +259,7 @@
 	.timeline-row { border-bottom: 2px solid #989898; min-width: 0; }
 	.detailchart { position: relative; overflow: auto; min-height: 0; }
 	.message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 22px; margin: 0; display: flex; gap: 12px; align-items: center; }
+	.message .again { width: auto; height: 44px; padding: 0 16px; font-size: 14px; }
 	.spinner { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--yellow-orange); border-right-color: transparent; animation: spin 1s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
 	.legend { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 20px; border-top: 2px solid #989898; gap: 4px 10px; min-width: 0; }

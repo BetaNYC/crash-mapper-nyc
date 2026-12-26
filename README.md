@@ -262,6 +262,8 @@ server, so it also runs on a saved copy of the site: `uv run pipeline/build_pack
 Every build gets a folder of its own, named by a checksum of its input, and `meta.json` says which one is out.
 A page reads `meta.json` once and stays with that build, so files of two nights are never added up or joined.
 A page left open past a new night says "New data came out while this page was open" and offers to load it.
+When another version of the site was put back, it says "This page changed" and offers to load it again.
+A month with nothing in it between two others stops the build: it was lost on the way, it is not a 0.
 
 - **Crashes** are cut three ways: one file per month, per year, and per community board. The site picks
   the fewest new bytes (`site/src/lib/data/plan.js`): a short range reads months, a long one years, a long

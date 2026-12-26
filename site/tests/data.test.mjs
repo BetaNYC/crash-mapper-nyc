@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDir, crashPack } from './sample.mjs';
@@ -160,7 +160,7 @@ con.execute(f"CREATE TABLE c AS SELECT * FROM read_parquet('{f}')")
 con.execute("INSERT INTO c SELECT * REPLACE (0 AS cartodb_id, 'ffffffffffffffffffffffffffffffff' AS socrata_id) FROM c WHERE month = 9 LIMIT 1")
 con.execute(f"COPY c TO '{f}'")`]);
 	execFileSync('uv', ['run', '-q', '../pipeline/build_packs.py', next]);
-	let night = dir, told = 0;
+	let night = dir, told = 0, what = '';
 	const asked = [], real = globalThis.fetch;
 	globalThis.fetch = async (u, init) => {
 		asked.push(u);
@@ -168,14 +168,14 @@ con.execute(f"COPY c TO '{f}'")`]);
 		const f = night + decodeURIComponent(u.slice('/data'.length));
 		return existsSync(f) ? new Response(readFileSync(f)) : new Response(null, { status: 404 });
 	};
-	onNewData(() => told++);
+	onNewData((w) => { told++; what = w; });
 	try {
 		const first = await askMap(p), csv = (await askCsv({ ...p, startDate: '2026-10' })).join('').split('\n').length - 1;
 		assert.ok(first.stats.total_crashes > csv && csv > 0);
 		assert.equal(asked[0], '/data/meta.json');
 		night = next;
 		await assert.rejects(askCsv(p), NewData);
-		assert.equal(told, 1, 'the page is told once');
+		assert.deepEqual([told, what], [1, 'data'], 'the page is told once');
 		await assert.rejects(askMap({ ...p, startDate: '2025-10' }), NewData);
 		await assert.rejects(openParking(p, []), NewData);
 		await assert.rejects(getOne('boundaries/borough.geojson'), NewData);
@@ -183,6 +183,15 @@ con.execute(f"COPY c TO '{f}'")`]);
 		night = dir; // the same night: a file that is really missing is only that
 		await assert.rejects(getOne('nothing.json'), (e) => !(e instanceof NewData));
 		assert.ok(!isHere('nothing.json'));
+		assert.equal(what, 'data');
+		// an older version of the site was put back: it has a meta.json that names no build, and no packs
+		night = `${dir}-next/older`;
+		cpSync(`${dir}/parking`, `${night}/parking`, { recursive: true });
+		writeFileSync(`${night}/meta.json`, JSON.stringify({ max_month: '2026-11' }));
+		await assert.rejects(askMap({ ...p, startDate: '2025-10' }), NewData);
+		assert.equal(what, 'page');
+		globalThis.fetch = async () => { throw new TypeError('no line'); };
+		await assert.rejects(askMap({ ...p, startDate: '2025-10' }), (e) => !(e instanceof NewData), 'no line is only that');
 	} finally { globalThis.fetch = real; rmSync(next, { recursive: true, force: true }); }
 });
 

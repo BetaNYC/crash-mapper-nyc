@@ -55,8 +55,9 @@
 	/** What did not load, by what it was: one line each, with "Try again" (LoadNotes). */
 	let failed = $state(/** @type {Record<string, { text: string, retry: () => void, button?: string }>} */ ({}));
 	const fails = (key, text, retry) => (e) => { console.error(e); failed[key] = { text, retry: () => { delete failed[key]; retry(); } }; };
-	// newer data came out while this page was open: nothing more can be read of the old. The link keeps every choice.
-	onNewData(() => (failed.fresh = { text: 'New data came out while this page was open.', button: 'Load it', retry: () => { writeHash(); location.reload(); } }));
+	// newer data, or another version of the site, came out while this page was open: nothing more can be read of the old. The link keeps every choice.
+	onNewData((what) => (failed.fresh = { ...(what === 'data' ? { text: 'New data came out while this page was open.', button: 'Load it' } : { text: 'This page changed.', button: 'Load it again' }),
+		retry: () => { writeHash(); location.reload(); } }));
 	// a page's own code: the link already says what to open, so loading the page again is the surest retry
 	const codeFailed = fails('code', 'This page did not load.', () => location.reload());
 

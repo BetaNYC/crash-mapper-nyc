@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import duckdb
 
@@ -44,8 +45,10 @@ class Packs(unittest.TestCase):
         d = self.folder()
         zero = "0 AS number_of_"
         people = ", ".join(f"{zero}{p}_{h}" for p in ("persons", "pedestrian", "cyclist", "motorist") for h in ("injured", "killed"))
-        duckdb.sql(f"""COPY (SELECT * REPLACE (2027 AS year, 1 AS month, TIMESTAMP '2027-01-01 00:20:00' AS date_val, 99999999 AS cartodb_id, {people})
-            FROM read_parquet('{d}/crashes/2026.parquet') LIMIT 1) TO '{d}/crashes/2027.parquet'""")
+        # one in December too, where the sample has none: a month that is over is never empty
+        for year, month, id in ((2027, 1, 99999999), (2026, 12, 99999998)):
+            duckdb.sql(f"""COPY (SELECT * REPLACE ({year} AS year, {month} AS month, TIMESTAMP '{year}-{month:02d}-01 00:20:00' AS date_val, {id} AS cartodb_id, {people})
+                FROM read_parquet('{d}/crashes/2026.parquet') LIMIT 1) TO '{d}/crashes/{year}-{month:02d}.parquet'""")
         out = self.built(d)
         size = json.loads((out / "index.json").read_text())["size"]
         for source, rows in (("hurt", 0), ("hurtx", 0), ("none", 1), ("nonex", 1)):
@@ -65,6 +68,69 @@ class Packs(unittest.TestCase):
             self.assertIn(f"{src}: its list and its files differ in 1 month(s): 2026-12", r.stderr)
             self.assertFalse((d / "packs").exists(), "nothing half built")
             (d / src / "meta.json").write_text(json.dumps(meta))
+
+    def test_a_month_that_is_over_with_nothing_in_it_stops_the_build(self):
+        d = self.folder()
+
+        def lose(folder: str, year: int, month: int) -> None:
+            for f in (d / folder).glob("*.parquet"):
+                con = duckdb.connect()
+                con.execute(f"CREATE TABLE t AS SELECT * FROM read_parquet('{f}') WHERE NOT (year = {year} AND month = {month})")
+                con.execute(f"COPY t TO '{f}'")
+        newest = duckdb.sql(f"SELECT max(year * 12 + month - 1) FROM read_parquet('{d}/crashes/*.parquet')").fetchall()[0][0]
+        lose("crashes", newest // 12, newest % 12 + 1)
+        self.built(d)  # the newest month is late: a normal night
+        packs = sorted((d / "packs").iterdir())
+        for src, word in (("summons", "summonses"), ("parking", "complaints"), ("crashes", "")):
+            kept = d.parent / f"kept-{src}"
+            shutil.copytree(d / src, kept)
+            lose(src, 2026, 5)
+            if word:  # its list agrees with its files, as when the month never came
+                meta = json.loads((d / src / "meta.json").read_text())
+                (d / src / "meta.json").write_text(json.dumps({"months": [m for m in meta["months"] if m["month"] != "2026-05"]}))
+            r = self.build(d)
+            self.assertNotEqual(r.returncode, 0, src)
+            self.assertIn(f"{src}: nothing at all in 1 month(s) that are over: 2026-05", r.stderr)
+            self.assertEqual(sorted((d / "packs").iterdir()), packs, "the good packs stay")
+            shutil.rmtree(d / src)
+            kept.rename(d / src)
+
+    def test_wherever_a_run_is_stopped_the_page_has_whole_packs(self):
+        import build_packs
+        d = self.folder()
+        first = self.built(d)
+        whole = sorted(f.relative_to(first) for f in first.rglob("*"))
+        (d / "ix_all.json").write_text("{}")  # the next run makes another build
+
+        class Cut(BaseException):
+            pass
+
+        def cut_at(n: int, calls: list) -> None:
+            """The process ends at the nth file step of the swap."""
+            def step(real):
+                def go(*a, **k):
+                    calls.append(real)
+                    if len(calls) == n:
+                        raise Cut
+                    return real(*a, **k)
+                return go
+            with mock.patch.object(sys, "argv", ["build_packs.py", str(d)]), mock.patch.object(pathlib.Path, "rename", step(pathlib.Path.rename)), \
+                    mock.patch.object(pathlib.Path, "replace", step(pathlib.Path.replace)), mock.patch.object(shutil, "rmtree", step(shutil.rmtree)):
+                build_packs.main()
+        cuts = 0
+        for n in range(1, 30):
+            try:
+                cut_at(n, [])
+            except Cut:
+                cuts += 1
+                out = d / "packs" / json.loads((d / "meta.json").read_text())["build"]
+                self.assertTrue(out.exists(), f"stopped at step {n}: meta.json names packs that are gone")
+                self.assertGreaterEqual(len(list(out.rglob("*"))), len(whole))
+                continue
+            break
+        self.assertGreater(cuts, 2)
+        self.assertEqual([p.name for p in d.glob(".packs-*")], [], "what the stopped runs left is gone")
+        self.assertEqual([p.name for p in (d / "packs").iterdir()], [json.loads((d / "meta.json").read_text())["build"]])
 
     def test_no_crash_in_any_intersection(self):
         d = self.folder()

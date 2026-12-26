@@ -127,9 +127,8 @@ test('data store: a month that is gone or far smaller than in the last data is n
 	const no = (r, says) => { assert.equal(r.status, 1, says); assert.match(r.stderr, new RegExp(says)); assert.equal(before(), 1, says); };
 	// November is 0.31% of all crashes: far under the 1%
 	no(save(change('crashes', { '2026-11': null }), rows - 7105), 'no crashes at all in 2026-11');
-	no(save(change('crashes', { '2026-11': null }), rows - 7105, '--fewer-ok'), 'no crashes at all in 2026-11');
+	no(save(change('crashes', { '2026-11': null }), rows - 7105, '--fewer-ok'), 'no crashes at all in 2026-11'); // the City has some every month
 	no(save(change('crashes', { '2026-11': null, '2026-12': null }), rows - 12103), 'no crashes at all in 2026-11, and 7105 in the data kept last');
-	no(save(change('crashes', { '2026-11': null, '2026-12': null }), rows - 12103, '--fewer-ok'), 'no crashes at all in 2026-11, and 7105');
 	no(save(change('crashes', { '2026-11': 5600 })), 'only 5600 crashes in 2026-11, and 7105 in the data kept last[^]*gh workflow run data.yml -f fewer_ok=true');
 	no(save(change('parking', { '2026-11': null }), rows, '--fewer-ok'), 'no complaints at all in 2026-11');
 	no(save(change('parking', { '2026-10': 40000 })), 'only 40000 complaints in 2026-10');
@@ -139,15 +138,42 @@ test('data store: a month that is gone or far smaller than in the last data is n
 	no(save(last, 2_200_000), 'only 2200000 crashes, and 2315159');
 	// normal nights: a little less here and there, and a new month that begins, then starts over
 	assert.equal(save({ ...change('crashes', { '2026-11': 7000, '2027-01': 60 }), parking: { ...last.parking, '2027-01': 1500 } }).status, 0, 'a new month');
-	assert.equal(save(change('crashes', { '2027-01': 20 })).status, 0, 'the first days of a month may do anything');
+	const january = { ...last.parking, '2027-01': 300 };
+	assert.equal(save({ ...change('crashes', { '2027-01': 20 }), parking: january }).status, 0, 'the first days of a month may be far fewer');
+	assert.match(save(change('crashes', { '2027-01': 20 })).stderr, /no complaints at all in 2027-01, and 300/, 'but not gone');
 	// a person says so: once, and that data is what the next night is measured by
-	const r = save(change('crashes', { '2026-11': 5000 }), 2_200_000, '--fewer-ok');
+	const r = save(change('crashes', { '2026-11': 5000 }), 2_200_000, '--fewer-ok'); // January goes too: a month a person lets go
 	assert.equal(r.status, 0, r.stderr);
 	assert.match(r.stderr, /only 5000 crashes in 2026-11.*a person said that is right/);
 	assert.equal(save(change('crashes', { '2026-11': 5001 }), 2_200_001).status, 0);
 	assert.equal(save(change('crashes', { '2026-11': 2000 }), 2_197_000).status, 1, 'the next time it stops again');
 	assert.match(flow('data.yml'), /fewer_ok:[^]*type: boolean[^]*data_store\.sh save site\/static\/data \$\{\{ inputs\.fewer_ok && '--fewer-ok' \|\| '' \}\}/);
 	assert.match(readFileSync(join(root, 'README.md'), 'utf8'), /gh workflow run data\.yml -f fewer_ok=true/);
+});
+
+test('data store: a month of summonses the last data had never goes by itself, a person can let it go; one it never had is NYPD\'s gap', () => {
+	const s = store(), crashes = { '2026-10': 7831, '2026-11': 7105, '2026-12': 4998 };
+	let night = 0;
+	const save = (summons, not_published = [], ...more) => {
+		const d = s.data('new', 1000, { crashes, summons }), f = join(d, 'packs/abc/summons/meta.json'), list = join(d, 'packs/abc/files.json');
+		writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), not_published })); // as build_summons.py says it
+		writeFileSync(list, JSON.stringify({ ...JSON.parse(readFileSync(list, 'utf8')), 'packs/abc/summons/meta.json': readFileSync(f).length }));
+		const r = s.run('save', d, ...more), name = r.stdout.trim();
+		if (name) renameSync(join(s.at, 'data', name), join(s.at, 'data', name.replace(/\d{8}T/, `202601${10 + night++}T`)));
+		return r;
+	};
+	assert.equal(save({ '2026-08': 54030, '2026-09': 49477, '2026-10': 20000 }).status, 0);
+	// October falls off our list of months as November comes: the build then calls it "not published"
+	const lost = [{ '2026-08': 54030, '2026-09': 49477, '2026-11': 48000 }, ['2026-10']];
+	const r = save(...lost);
+	assert.equal(r.status, 1, 'October was a small newest month, and is still a loss');
+	assert.match(r.stderr, /no summonses at all in 2026-10, and 20000 in the data kept last[^]*fewer_ok=true/);
+	assert.equal(save({ '2026-08': 54030, '2026-09': 49477 }).status, 1, 'also with nothing after it');
+	const ok = save(...lost, '--fewer-ok');
+	assert.equal(ok.status, 0, ok.stderr);
+	assert.match(ok.stderr, /no summonses at all in 2026-10.*a person said that is right/);
+	assert.equal(save(...lost).status, 0, 'once is enough');
+	assert.equal(save({ ...lost[0], '2027-01': 41000 }, ['2026-10', '2026-12']).status, 0, 'December was never there: NYPD has not published it');
 });
 
 test('data store: the last data did not come, so there is nothing to compare with: not kept', () => {
@@ -204,6 +230,23 @@ test('a run that was waiting when a saved version was put back does not publish 
 	chmodSync(join(bin, 'gh'), 0o755);
 	const ask = (STATE) => spawnSync('bash', ['-e', '-c', check], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STATE, GITHUB_REPOSITORY: 'x/y' } }).status;
 	assert.deepEqual([ask('active'), ask('disabled_manually'), ask('')], [0, 1, 1]);
+});
+
+test('1.0\'s scripts go out next to the new ones: an old page in the browser asks for them (#152)', () => {
+	const at = mkdtempSync(join(tmpdir(), 'old-')), put = (f, text) => { mkdirSync(join(at, f, '..'), { recursive: true }); writeFileSync(join(at, f), text); };
+	const files = { 'index.html': 'old', '_app/version.json': 'old', '_app/immutable/nodes/2.old.js': 'old', '_app/immutable/assets/duckdb-eh.old.wasm': 'old', 'data/meta.json': 'old' };
+	for (const [f, text] of Object.entries(files)) put(`saved/${f}`, text);
+	for (const f of ['index.html', '_app/version.json', '_app/immutable/nodes/2.new.js', 'data/meta.json']) put(`site/build/${f}`, 'new');
+	assert.equal(spawnSync('tar', ['czf', join(at, 'site.tar.gz'), '-C', join(at, 'saved'), '.']).status, 0);
+	put('bin/gh', '#!/bin/sh\n[ "$*" = "release download release-1.0 -p site.tar.gz -D $RUNNER_TEMP" ] && cp site.tar.gz "$RUNNER_TEMP/"\n');
+	chmodSync(join(at, 'bin/gh'), 0o755);
+	mkdirSync(join(at, 'tmp'));
+	const r = spawnSync('bash', ['-e', '-c', step('deploy.yml', "Keep 1.0's scripts")], { cwd: at, encoding: 'utf8', env: { ...process.env, PATH: `${join(at, 'bin')}:${process.env.PATH}`, RUNNER_TEMP: join(at, 'tmp') } });
+	assert.equal(r.status, 0, r.stderr);
+	const has = (f) => (existsSync(join(at, 'site/build', f)) ? readFileSync(join(at, 'site/build', f), 'utf8') : 'none');
+	assert.deepEqual([...Object.keys(files), '_app/immutable/nodes/2.new.js'].map(has), ['new', 'new', 'old', 'old', 'new', 'new']);
+	const deploy = does('deploy.yml');
+	assert.ok(deploy.indexOf("Keep 1.0's scripts") > deploy.indexOf('npm run build') && deploy.indexOf("Keep 1.0's scripts") < deploy.indexOf('upload-pages-artifact'));
 });
 
 /** The "run: |" text of a workflow's step. */

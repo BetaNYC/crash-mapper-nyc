@@ -79,6 +79,20 @@ jobs:
           npm run build
           touch build/.nojekyll
 
+      # Someone who had 1.0 open or in the browser's memory comes back to a page that asks for 1.0's scripts and its
+      # DuckDB; without them it stays on "Loading crashes…" or blank. Its data files are still built (static/data).
+      # A file's name holds a checksum of what is in it, so nothing of this build is replaced. Out again two weeks
+      # after 2.0 is live: #152. The old version must be the one that was live last (put-back.yml says how to save it).
+      - name: Keep 1.0's scripts
+        if: steps.data.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download release-1.0 -p site.tar.gz -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP/site.tar.gz" -C site/build ./_app/immutable
+          test "$(du -sm site/build | cut -f1)" -lt 950 # GitHub Pages takes 1 GB
+
       - uses: actions/upload-pages-artifact@v3
         if: steps.data.outputs.ready == 'true'
         with:

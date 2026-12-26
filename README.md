@@ -227,7 +227,10 @@ GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site
   starts the next one. If a source is down the run stops and the last good data stays. Data with a file missing
   or empty, or with a month gone, over 1% fewer crashes, or a month over 20% down from the last kept data, is not
   kept (`pipeline/check_data.py`; crashes, parking complaints and summonses).
-- **If the City really took that many back**, say so once, for one run: `gh workflow run data.yml -f fewer_ok=true`. A month that is gone still stops it.
+- **If the City really took that many back**, say so once, for one run: `gh workflow run data.yml -f fewer_ok=true`. That
+  goes for a month that is gone too. A month of summonses the last kept data did not have either is one NYPD has not
+  published, and stops nothing. Crashes and parking complaints come every month: a month with none between two others is never kept.
+- **1.0's scripts go out too, for now** (#152): someone who comes back with the old page still in the browser gets a working page.
 - **The site** (`.github/workflows/deploy.yml`, "Build and deploy") runs on every push to `main`. It takes the
   newest kept data, checks it, builds the pages and publishes. It asks no City server for anything, so a
   change to a page still goes out when they are down.
@@ -425,7 +428,7 @@ crash; the legend, card and Help say so.
   later. `fetch_summons.py` keeps last year's months from its last pull until Historic has them. If the
   Actions cache with that pull is lost, the data run starts from the monthly copy. A month that is in neither
   file yet does not stop the build: the site says "NYPD has not published December 2026 yet". A date that has
-  not come yet (a wrong year) is left out, for summonses and for crashes.
+  not come yet (a wrong year) is left out, for summonses and for crashes, also from a pull saved long ago.
   `pipeline/test_new_year.py` runs the real pipeline on made-up data for five nights around January 1.
 - **Nightly**: the data run keeps the raw pulls in an Actions cache, so most nights it reads only
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.

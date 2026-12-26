@@ -3,9 +3,10 @@ list), every month since the first has its crash files, and no month between two
 crashes it has; stops (exit 1) if anything is missing. scripts/data_store.sh asks before data is kept and after it
 is read back. Standard library only.
 
-With LAST, the data kept last: also stops when that has over 1% more crashes, or a month of crashes, parking
-complaints or summonses that is gone or fell by over 20%. A newest month that has just begun may do anything.
---fewer-ok: a person says fewer is right (the City took some back). Never for a month that is gone.
+With LAST, the data kept last: also stops when that has a month of crashes, parking complaints or summonses that
+this one has not, over 1% more crashes, or a month that fell by over 20% (a newest month that has just begun may
+fall). --fewer-ok: a person says that is right (the City took it back).
+A month of summonses that LAST has not either is a month NYPD has not published, and passes.
 
 Usage: python3 pipeline/check_data.py FOLDER [LAST] [--fewer-ok]
 """
@@ -61,9 +62,9 @@ def problems(data: pathlib.Path) -> list[str]:
     return out if rows > 0 else [*out, "no crashes"]
 
 
-def fell(new: pathlib.Path, last: pathlib.Path) -> tuple[list[str], list[str]]:
-    """What the data kept last has and this one has not: (months that are gone, what is only fewer)."""
-    gone, fewer = [], []
+def fell(new: pathlib.Path, last: pathlib.Path) -> list[str]:
+    """What the data kept last has and this one has not."""
+    fewer = []
     rows, before = (json.loads((d / "meta.json").read_text())["rows"] for d in (new, last))
     if rows * 100 < before * 99:
         fewer.append(f"only {rows} crashes, and {before} in the data kept last")
@@ -71,14 +72,14 @@ def fell(new: pathlib.Path, last: pathlib.Path) -> tuple[list[str], list[str]]:
     for what, was in months(last).items():
         *_, prev, newest = [None, *sorted(was)]
         for m, n in was.items():
-            if m == newest and n * 2 < was.get(prev, 0):
-                continue  # it has just begun: a day more or less is much of it
             have = now.get(what, {}).get(m, 0)
-            if not have:
-                gone.append(f"no {what} at all in {m}, and {n} in the data kept last")
+            if n and not have:
+                fewer.append(f"no {what} at all in {m}, and {n} in the data kept last")
+            elif m == newest and n * 2 < was.get(prev, 0):
+                continue  # it has just begun: a day more or less is much of it
             elif have * 5 < n * 4:
                 fewer.append(f"only {have} {what} in {m}, and {n} in the data kept last")
-    return gone, fewer
+    return fewer
 
 
 def main() -> None:
@@ -86,13 +87,12 @@ def main() -> None:
     folder = pathlib.Path(args[0])
     bad, says = problems(folder), "this data is not whole"
     if not bad and len(args) > 1:
-        gone, fewer = fell(folder, pathlib.Path(args[1]))
+        bad = fell(folder, pathlib.Path(args[1]))
         if "--fewer-ok" in sys.argv:
-            for f in fewer:
-                print(f"{f}; a person said that is right", file=sys.stderr)
-            fewer = []
-        bad = gone + fewer
-        says = "this data is not kept" + ("" if gone else ". If the City really took these back: gh workflow run data.yml -f fewer_ok=true")
+            for b in bad:
+                print(f"{b}; a person said that is right", file=sys.stderr)
+            bad = []
+        says = "this data is not kept. If the City really took these back: gh workflow run data.yml -f fewer_ok=true"
     for b in bad[:8]:
         print(b, file=sys.stderr)
     if bad:

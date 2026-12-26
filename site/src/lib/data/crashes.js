@@ -1,6 +1,7 @@
 // The crash map's counting, in memory: which crashes the filters keep, the dots, the totals, the
 // contributing factors and the CSV. It answers what the site's old SQL answered (tests/old/sql.js);
 // tests/same_numbers.py compares the two on thousands of random questions.
+import { boxOf } from '../core/shapes.js';
 import { inside } from '../drawn.js';
 import { monthNumber, monthName } from './plan.js';
 
@@ -45,10 +46,7 @@ export function placeTest(pack, p, k) {
 	if (p.geo === 'custom') {
 		if (!p.lngLats?.length) return () => true;
 		const off = new Set(pack.columns.off ?? []);
-		const rings = p.lngLats.map((ring) => {
-			const xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
-			return { ring, w: Math.min(...xs), e: Math.max(...xs), s: Math.min(...ys), n: Math.max(...ys) };
-		});
+		const rings = p.lngLats.map((ring) => { const [[w, s], [e, n]] = boxOf(ring); return { ring, w, s, e, n }; });
 		return (i) => {
 			if (off.has(i)) return false;
 			const x = lon[i] / k, y = lat[i] / k;

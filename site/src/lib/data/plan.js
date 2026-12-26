@@ -2,14 +2,11 @@
 // Every pack holds whole rows and each row carries its month, so any mix of packs gives the same count
 // as long as no row is in two of them: months and years never overlap, and neither do boards.
 
+import { boxOf } from '../core/shapes.js';
+
 /** Months are counted from year 0, so two months subtract. '2026-11' -> 24322 */
 export const monthNumber = (ym) => +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1;
 export const monthName = (n) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
-
-const boxOf = (ring) => {
-	const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
-	return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-};
 
 /** Does the question name an area? A drawn area with no shape yet counts the whole city. */
 export const hasArea = (p) => (p.geo === 'custom' ? p.lngLats?.length > 0 : p.geo !== 'citywide' && !!p.identifier);
@@ -19,7 +16,7 @@ export function boardsFor(index, p) {
 	if (p.geo === 'custom')
 		return Object.keys(index.boards).filter((b) => {
 			const [w, s, e, n] = index.boards[b];
-			return p.lngLats.map(boxOf).some(([x0, y0, x1, y1]) => x0 <= e && x1 >= w && y0 <= n && y1 >= s);
+			return p.lngLats.map(boxOf).some(([[x0, y0], [x1, y1]]) => x0 <= e && x1 >= w && y0 <= n && y1 >= s);
 		});
 	const list = index.areas[p.geo] ?? {};
 	// a borough matches part of its name, any case, as the original's ILIKE did

@@ -74,24 +74,11 @@ const COS_NYC = Math.cos((40.7 * Math.PI) / 180);
 // a fill-extrusion layer draws Polygons, so each disc is a small polygon) and GL JS 6.19 (the map
 // fires pitchstart / pitch / pitchend while it tilts; getPitch() is in degrees, 0 = straight down).
 
-/** Tilt (degrees) above which chips stand up as 3D discs, and below which they lie flat again. Two
- * numbers so a map held near the line does not flicker between the two. MapLibre tilts to 60. */
-export const TILT_ON = 10;
-export const TILT_OFF = 5;
+// The tilt limits, disc sizes and meters per pixel are the maps' shared ones (core/piles.js).
+export { TILT_ON, TILT_OFF, chipView, metersPerPixel, DISC_RADIUS_PX, DISC_HEIGHT_PX, DISC_GAP_PX, DISC_REBUILD_ZOOM, discSize } from './core/piles.js';
+import { metersPerPixel, discSize } from './core/piles.js';
 /** The 3D button's tilt (#121), as BikeStat's. */
 export const TILT_3D = 60;
-
-/** '3d' or 'flat' for a pitch, given what is shown now. */
-export function chipView(pitch, now = 'flat') {
-	if (pitch >= TILT_ON) return '3d';
-	if (pitch <= TILT_OFF) return 'flat';
-	return now;
-}
-
-/** Meters per screen pixel at a zoom, in NYC: MapLibre's world is 512 px wide at zoom 0. */
-export function metersPerPixel(zoom) {
-	return (40075016.686 * COS_NYC) / (512 * 2 ** zoom);
-}
 
 /**
  * Disc sizes, given in screen pixels at the zoom they are built for and turned into meters, so a
@@ -102,19 +89,9 @@ export function metersPerPixel(zoom) {
  * 16. At zoom 16 (0.9 m a pixel) a disc is 9 m across, about a parked car, and 1.8 m thick, and
  * a full column is 38 m tall; at 15, twice that; at 18, a quarter. A fixed 8 m disc would be 2 px wide at 14 and 70 px at 19,
  * so the sizes follow the zoom instead. The discs are rebuilt when
- * the zoom moves by DISC_REBUILD_ZOOM, so they never drift far from that size.
+ * the zoom moves by DISC_REBUILD_ZOOM, so they never drift far from that size (discSize, core/piles.js).
  */
-export const DISC_RADIUS_PX = 5;
-export const DISC_HEIGHT_PX = 2;
-export const DISC_GAP_PX = 1.5;
 export const DISC_SIDES = 16;
-export const DISC_REBUILD_ZOOM = 0.5;
-
-/** {r, h, gap, step} in meters for discs built at `zoom`. */
-export function discSize(zoom) {
-	const m = metersPerPixel(zoom);
-	return { r: DISC_RADIUS_PX * m, h: DISC_HEIGHT_PX * m, gap: DISC_GAP_PX * m, step: (DISC_HEIGHT_PX + DISC_GAP_PX) * m };
-}
 
 /** A closed ring of `sides` points, radius `r` meters around [lon, lat]. */
 export function discRing(lon, lat, r, sides = DISC_SIDES) {

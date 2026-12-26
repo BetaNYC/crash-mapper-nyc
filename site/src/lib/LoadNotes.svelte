@@ -19,6 +19,8 @@
 	:global(.app:not(.phone)) .notes { left: calc((100vw - 310px) / 2); max-width: min(420px, calc(100vw - 342px)); }
 	/* a phone: under the Legend button, left of the map's own buttons */
 	:global(.app.phone) .notes { top: 116px; left: 12px; transform: none; justify-items: start; max-width: calc(100vw - 84px); }
+	/* and over an open sheet, above its title: a press in the sheet can fail too */
+	:global(.app.phone:has(.sheet)) .notes { top: 4px; z-index: 11; }
 	p { margin: 0; padding: 7px 12px; border-radius: 4px; background: var(--ui-grey); color: var(--off-white); font-size: 14px; line-height: 1.4;
 		box-shadow: 0 1px 4px rgba(0, 0, 0, .3); font-variant-numeric: tabular-nums; pointer-events: auto; }
 	/* a quick answer never flashes a note */

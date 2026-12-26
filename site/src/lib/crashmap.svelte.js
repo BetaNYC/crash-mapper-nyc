@@ -64,8 +64,9 @@ export function createCrashMap() {
 
 	/** What did not load, by what it was; "Try again" runs `retry`. */
 	const fails = (key, text, retry) => (e) => { console.error(e); s.failed[key] = { text, retry: () => { delete s.failed[key]; retry(); } }; };
-	// newer data came out while this page was open: nothing more can be read of the old. The link keeps every choice.
-	onNewData(() => (s.failed.fresh = { text: 'New data came out while this page was open.', button: 'Load it', retry: () => { writeLink(); location.reload(); } }));
+	// newer data, or another version of the site, came out while this page was open: nothing more can be read of the old. The link keeps every choice.
+	onNewData((what) => (s.failed.fresh = { ...(what === 'data' ? { text: 'New data came out while this page was open.', button: 'Load it' } : { text: 'This page changed.', button: 'Load it again' }),
+		retry: () => { writeLink(); location.reload(); } }));
 	/** The same, for what only a fresh page can load. "Try again" first asks for `url`, so nobody lands on the browser's own error page. */
 	const failsUntil = (key, text, url) => function failed(e) {
 		fails(key, text, () => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => {

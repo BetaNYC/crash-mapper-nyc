@@ -22,8 +22,8 @@ export async function readAhead(year) {
 
 /** The totals file for a question, or '' when it needs the crashes themselves. */
 function totalsFor(index, p) {
-	if (!hasArea(p)) return 'packs/totals/citywide.json';
-	return p.geo === 'borough' && index.areas.borough[p.identifier] ? `packs/totals/${p.identifier}.json` : '';
+	if (!hasArea(p)) return 'totals/citywide.json';
+	return p.geo === 'borough' && index.areas.borough[p.identifier] ? `totals/${p.identifier}.json` : '';
 }
 
 /**
@@ -83,14 +83,14 @@ function chart(q, index, read) {
 	const names = Object.keys(areas).filter((id) => seen(areas[id][0])).map((id) => areaKey(q.geo, id));
 	const none = { geo: q.geo, names, entities: [], citywide: [], primary: [], secondary: [], reference: [], drawn: [] };
 	if (q.view === 'rank') {
-		const [rank] = read([{ path: `packs/rank/${q.geo}.json` }]);
+		const [rank] = read([{ path: `rank/${q.geo}.json` }]);
 		if (!rank) return none;
 		// by month, then name: the newest month last, as the old query gave them
 		const entities = rankMonths(rank, q.vehicles).flatMap(({ id, rows }) => rows.map((r) => ({ ...r, [q.geo]: areaKey(q.geo, id) })))
 			.sort((a, b) => (a.year_month < b.year_month ? -1 : a.year_month > b.year_month ? 1 : a[q.geo] < b[q.geo] ? -1 : 1));
 		return { ...none, entities };
 	}
-	const total = (name) => { const [t] = read([{ path: `packs/totals/${name}.json` }]); return t ? totalsMonths(t, q.vehicles) : []; };
+	const total = (name) => { const [t] = read([{ path: `totals/${name}.json` }]); return t ? totalsMonths(t, q.vehicles) : []; };
 	const months = (a) => { const packs = read(areaFiles(index, a)); return packs.includes(undefined) ? [] : areaMonths(packs, a, q.vehicles); };
 	const area = (key) => {
 		const id = key && Object.keys(areas).find((i) => areaKey(q.geo, i) === key);

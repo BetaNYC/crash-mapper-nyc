@@ -2,15 +2,17 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crashPack } from './sample.mjs';
+import { buildDir, crashPack } from './sample.mjs';
 import { unpack } from '../src/lib/core/packed.js';
 import { checkCore } from '../src/lib/core/check_core.mjs';
 import { csvParts, mapAnswer, sourcesFor, totalsAnswer } from '../src/lib/data/crashes.js';
 import { boardsFor, monthName, monthNumber, needsIndex, plan } from '../src/lib/data/plan.js';
 import { areaMonths, blame, rankMonths } from '../src/lib/data/months.js';
+import { askCsv, askMap, openParking } from '../src/lib/data/ask.js';
+import { NewData, getOne, isHere, onNewData } from '../src/lib/data/store.js';
 import { addressFile, parse, searchAddresses, typedNumber } from '../src/lib/address.js';
 
 const each = (v) => ({ cyclist: v, motorist: v, pedestrian: v });
@@ -128,8 +130,8 @@ test('address: the number is known before the street is typed', () => {
 
 // ---- the real builder on the fixture crashes, then every question both ways
 let dir = '';
-const read = (path) => unpack(new Uint8Array(readFileSync(join(dir, 'packs', `${path}.bin`))));
-const json = (path) => JSON.parse(readFileSync(join(dir, 'packs', path), 'utf8'));
+const read = (path) => unpack(new Uint8Array(readFileSync(join(buildDir(dir), `${path}.bin`))));
+const json = (path) => JSON.parse(readFileSync(join(buildDir(dir), path), 'utf8'));
 before(() => {
 	dir = mkdtempSync(join(tmpdir(), 'packs-'));
 	execFileSync('uv', ['run', '-q', 'tests/old/fixture.py', dir]);
@@ -148,6 +150,42 @@ test('build_packs: Council 22 from the files matches the live site of 2026-11-19
 	assert.ok(rankMonths(json('rank/city_council.json'), VEH).find((a) => a.id === '22').rows.length > 10);
 });
 
+test('a page left open over a new night never mixes the two: it says so instead', async () => {
+	const next = `${dir}-next`, p = { ...NOV, startDate: '2026-09', endDate: '2026-10' };
+	cpSync(dir, next, { recursive: true });
+	// the new night has one more crash, first in its month, so every row of the old files is one off
+	execFileSync('uv', ['run', '-q', '--with', 'duckdb', 'python', '-c', `import duckdb, glob
+con = duckdb.connect(); f = glob.glob('${next}/crashes/2026.parquet')[0]
+con.execute(f"CREATE TABLE c AS SELECT * FROM read_parquet('{f}')")
+con.execute("INSERT INTO c SELECT * REPLACE (0 AS cartodb_id, 'ffffffffffffffffffffffffffffffff' AS socrata_id) FROM c WHERE month = 9 LIMIT 1")
+con.execute(f"COPY c TO '{f}'")`]);
+	execFileSync('uv', ['run', '-q', '../pipeline/build_packs.py', next]);
+	let night = dir, told = 0;
+	const asked = [], real = globalThis.fetch;
+	globalThis.fetch = async (u, init) => {
+		asked.push(u);
+		if (u.endsWith('meta.json')) assert.equal(init.cache, 'no-cache', 'never an old copy the browser kept');
+		const f = night + decodeURIComponent(u.slice('/data'.length));
+		return existsSync(f) ? new Response(readFileSync(f)) : new Response(null, { status: 404 });
+	};
+	onNewData(() => told++);
+	try {
+		const first = await askMap(p), csv = (await askCsv({ ...p, startDate: '2026-10' })).join('').split('\n').length - 1;
+		assert.ok(first.stats.total_crashes > csv && csv > 0);
+		assert.equal(asked[0], '/data/meta.json');
+		night = next;
+		await assert.rejects(askCsv(p), NewData);
+		assert.equal(told, 1, 'the page is told once');
+		await assert.rejects(askMap({ ...p, startDate: '2025-10' }), NewData);
+		await assert.rejects(openParking(p, []), NewData);
+		await assert.rejects(getOne('boundaries/borough.geojson'), NewData);
+		assert.equal((await askMap(p)).stats.total_crashes, first.stats.total_crashes, 'what is here still counts');
+		night = dir; // the same night: a file that is really missing is only that
+		await assert.rejects(getOne('nothing.json'), (e) => !(e instanceof NewData));
+		assert.ok(!isHere('nothing.json'));
+	} finally { globalThis.fetch = real; rmSync(next, { recursive: true, force: true }); }
+});
+
 test('build_packs: an address is in the file its number names', () => {
 	const file = read(addressFile('250'));
 	assert.deepEqual(searchAddresses(file, parse('250 broadw')).map((r) => [r.label, r.boro]), [['250 BROADWAY', '1'], ['250 BROADWAY', '3']]);
@@ -160,7 +198,7 @@ test('build_packs: an address is in the file its number names', () => {
 test('no license plate in the packs (pipeline/check_no_plates.py reads them too)', () => {
 	const r = spawnSync('uv', ['run', '-q', '../pipeline/check_no_plates.py', dir], { encoding: 'utf8' });
 	assert.equal(r.status, 0, r.stdout + r.stderr);
-	assert.ok(readdirSync(join(dir, 'packs')).includes('summons'));
+	assert.ok(readdirSync(buildDir(dir)).includes('summons'));
 });
 
 test('the same numbers as the old SQL: 300 random questions on the fixture', () => {
@@ -169,7 +207,7 @@ test('the same numbers as the old SQL: 300 random questions on the fixture', () 
 	assert.match(r.stdout, / 0 answers differ/);
 });
 
-test('the same numbers as the old SQL, on the real data', { skip: !existsSync('static/data/packs/index.json') || !existsSync('static/data/chart.parquet') }, () => {
+test('the same numbers as the old SQL, on the real data', { skip: !existsSync('static/data/packs') || !existsSync('static/data/chart.parquet') }, () => {
 	const r = spawnSync(process.execPath, ['tests/same_numbers.mjs', '200', '11'], { encoding: 'utf8' });
 	assert.equal(r.status, 0, r.stdout + r.stderr);
 });

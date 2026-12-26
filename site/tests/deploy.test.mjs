@@ -116,7 +116,13 @@ test('data store: a month that is gone or far smaller than in the last data is n
 	const s = store(), before = () => readdirSync(join(s.at, 'data')).length;
 	const last = { crashes: { '2026-10': 7831, '2026-11': 7105, '2026-12': 4998 }, parking: { '2026-10': 59307, '2026-11': 56941, '2026-12': 41088 }, summons: { '2026-08': 54030, '2026-09': 49477 } };
 	const rows = 2_315_159, change = (kind, months) => ({ ...last, [kind]: Object.fromEntries(Object.entries({ ...last[kind], ...months }).filter(([, n]) => n !== null)) });
-	const save = (by, n = rows, ...more) => s.run('save', s.data('new', n, by), ...more);
+	let night = 0;
+	const save = (by, n = rows, ...more) => {
+		const r = s.run('save', s.data('new', n, by), ...more), name = r.stdout.trim();
+		// one a night: two saves in one second would have the same time in their names
+		if (name) renameSync(join(s.at, 'data', name), join(s.at, 'data', name.replace(/\d{8}T/, `202601${10 + night++}T`)));
+		return r;
+	};
 	assert.equal(save(last).status, 0, 'the first one');
 	const no = (r, says) => { assert.equal(r.status, 1, says); assert.match(r.stderr, new RegExp(says)); assert.equal(before(), 1, says); };
 	// November is 0.31% of all crashes: far under the 1%

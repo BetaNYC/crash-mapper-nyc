@@ -1,16 +1,18 @@
 <script>
 	// What is still loading, and what did not load, over the map. One line each; "Try again" asks again.
-	/** @type {{ notes: { text: string, retry?: () => void }[] }} */
+	/** @type {{ notes: { text: string, retry?: () => void, button?: string }[] }} */
 	let { notes } = $props();
 </script>
 
 <div class="notes" role="status">
 	{#each notes as n, i (i)}
-		<p class:failed={n.retry}>{n.text}{#if n.retry}{' '}<button onclick={n.retry}>Try again</button>{/if}</p>
+		<p class:failed={n.retry}>{n.text}{#if n.retry}{' '}<button onclick={n.retry}>{n.button ?? 'Try again'}</button>{/if}</p>
 	{/each}
 </div>
 
 <style>
+	/* over a chart page too: new data can come out there */
+	:global(.app:has(.chart-app)) .notes { z-index: 11; }
 	.notes { position: absolute; z-index: 5; top: 66px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center;
 		width: max-content; max-width: min(420px, calc(100vw - 32px)); pointer-events: none; }
 	/* clear of the Map Options panel */

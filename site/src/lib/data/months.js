@@ -22,19 +22,18 @@ export function blame(veh) {
 }
 const BLAME = Array.from({ length: 256 }, (_, v) => blame(v));
 
-/** Months of sums: add(month, vehicles, eight counts, crashes), then rows(). */
+/** Months of sums: add(month, vehicles, eight counts), then rows(). */
 function book() {
 	const months = new Map();
 	return {
-		add(m, veh, h, crashes) {
+		add(m, veh, h) {
 			let row = months.get(m);
-			if (!row) months.set(m, (row = { crashes: 0, h: HARM.map(() => 0), by: BY.map(() => HARM.map(() => 0)) }));
-			row.crashes += crashes;
+			if (!row) months.set(m, (row = { h: HARM.map(() => 0), by: BY.map(() => HARM.map(() => 0)) }));
 			for (let i = 0; i < 8; i++) row.h[i] += h[i];
 			BLAME[veh].forEach((share, v) => { if (share) for (let i = 2; i < 8; i++) row.by[v][i] += h[i] * share; });
 		},
-		rows: () => [...months].sort((a, b) => a[0] - b[0]).map(([m, { crashes, h, by }]) => {
-			const out = { year_month: monthName(m), total_crashes: crashes };
+		rows: () => [...months].sort((a, b) => a[0] - b[0]).map(([m, { h, by }]) => {
+			const out = { year_month: monthName(m) };
 			for (let i = 2; i < 8; i++) {
 				out[HARM[i]] = h[i];
 				BY.forEach((v, k) => (out[`${HARM[i]}_by${v}`] = by[k][i] / WHOLE));
@@ -52,7 +51,7 @@ function book() {
 /** The city or a borough, from its totals file. */
 export function totalsMonths(t, vehicles) {
 	const ok = vehicleTest(vehicles), base = monthNumber(t.from), b = book();
-	t.month.forEach((m, i) => { if (ok(t.veh[i])) b.add(base + m, t.veh[i], t.sums.map((s) => s[i]), t.crashes[i]); });
+	t.month.forEach((m, i) => { if (ok(t.veh[i])) b.add(base + m, t.veh[i], t.sums.map((s) => s[i])); });
 	return b.rows();
 }
 
@@ -66,7 +65,7 @@ export function areaMonths(packs, area, vehicles) {
 		const out = area.geo === 'neighborhood' ? pack.meta.areas.map((a) => !a[0]) : [];
 		for (let i = 0, r = 0; i < n.length; i++) {
 			const end = r + n[i];
-			if (place(i) && !out[pack.columns.area[i]]) for (; r < end; r++) if (ok(veh[r])) b.add(base + month[r], veh[r], pack.meta.harms[harm[r]], 1);
+			if (place(i) && !out[pack.columns.area[i]]) for (; r < end; r++) if (ok(veh[r])) b.add(base + month[r], veh[r], pack.meta.harms[harm[r]]);
 			r = end;
 		}
 	}
@@ -79,11 +78,11 @@ export function rankMonths(t, vehicles) {
 	const ok = vehicleTest(vehicles), base = monthNumber(t.from), books = t.ids.map(book);
 	const [areas, months, bits] = t.seen;
 	const newest = Math.max(...months.filter((_, i) => seenTest(vehicles)(bits[i])));
-	areas.forEach((a, i) => { if (seenTest(vehicles)(bits[i]) && months[i] >= newest - 24) books[a].add(base + months[i], 0, HARM.map(() => 0), 0); });
+	areas.forEach((a, i) => { if (seenTest(vehicles)(bits[i]) && months[i] >= newest - 24) books[a].add(base + months[i], 0, HARM.map(() => 0)); });
 	let a = 0;
 	t.area.forEach((d, i) => {
 		a += d;
-		if (t.month[i] >= newest - 24 && ok(t.veh[i])) books[a].add(base + t.month[i], t.veh[i], t.sums.map((s) => s[i]), 0);
+		if (t.month[i] >= newest - 24 && ok(t.veh[i])) books[a].add(base + t.month[i], t.veh[i], t.sums.map((s) => s[i]));
 	});
 	return t.ids.map((id, i) => ({ id, rows: books[i].rows() }));
 }

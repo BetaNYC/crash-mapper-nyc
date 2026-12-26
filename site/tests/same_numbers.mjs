@@ -23,6 +23,7 @@ import { addressFile, parse, searchAddresses } from '../src/lib/address.js';
 import { areaKey } from '../src/lib/chart/names.js';
 import { parkingWords } from '../src/lib/parking.js';
 import { summonsWords } from '../src/lib/summons.js';
+import { buildDir } from './sample.mjs';
 import { STACK_CAP, cellSize } from '../src/lib/parking.js';
 
 const VEH = ['car', 'truck', 'motorcycle', 'bicycle', 'suv', 'busvan', 'scooter', 'other'];
@@ -30,9 +31,9 @@ const me = fileURLToPath(import.meta.url);
 
 /** The packs, from disk. */
 export function reader(data) {
-	const kept = new Map();
+	const kept = new Map(), at = buildDir(data);
 	const read = (path) => {
-		if (!kept.has(path)) kept.set(path, path.endsWith('.json') ? JSON.parse(readFileSync(join(data, 'packs', path), 'utf8')) : unpack(new Uint8Array(readFileSync(join(data, 'packs', `${path}.bin`)))));
+		if (!kept.has(path)) kept.set(path, path.endsWith('.json') ? JSON.parse(readFileSync(join(at, path), 'utf8')) : unpack(new Uint8Array(readFileSync(join(at, `${path}.bin`)))));
 		return kept.get(path);
 	};
 	return read;
@@ -42,7 +43,7 @@ function questions(count, seed, data) {
 	let s = seed >>> 0;
 	const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 	const int = (n) => Math.floor(rnd() * n), pick = (a) => a[int(a.length)];
-	const index = JSON.parse(readFileSync(join(data, 'packs/index.json'), 'utf8')), meta = JSON.parse(readFileSync(join(data, 'meta.json'), 'utf8'));
+	const index = JSON.parse(readFileSync(join(buildDir(data), 'index.json'), 'utf8')), meta = JSON.parse(readFileSync(join(data, 'meta.json'), 'utf8'));
 	const first = monthNumber(meta.min_month), last = monthNumber(meta.max_month);
 	const layers = Object.keys(index.size).filter((k) => k === 'parking' || k === 'summons');
 	const dates = () => {
@@ -122,7 +123,7 @@ function now(q, read) {
 			const a = mapAnswer(each.flatMap((list) => list[w].map((f) => read(f.path))), p);
 			return { stats: [a.stats], factors: a.factors, '#dots': sum(a.rows.map((r) => [i1(r.latitude, 1e7), i1(r.longitude, 1e7), r.on_street_name, r.cross_street_name, ...COUNTS.map((c) => r[c])])) };
 		});
-		if (p.geo === 'citywide' || (p.geo === 'borough' && existsSync(join(DATA, 'packs/totals', `${p.identifier}.json`)))) {
+		if (p.geo === 'citywide' || (p.geo === 'borough' && existsSync(join(buildDir(DATA), 'totals', `${p.identifier}.json`)))) {
 			const a = totalsAnswer(read(`totals/${p.geo === 'citywide' ? 'citywide' : p.identifier}.json`), p);
 			out.push({ stats: [a.stats], factors: a.factors });
 		}

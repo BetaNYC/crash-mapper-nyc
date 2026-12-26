@@ -9,22 +9,26 @@ site loads the few files a question needs and adds them up in plain JavaScript (
 Input: the Parquet files build.py, build_parking.py, build_summons.py and build_addresses.py wrote in
 site/static/data. This script asks no server for anything, so it can run on a saved copy of the site.
 
-Output (.bin: packed columns, pipeline/packed.py; GitHub Pages gzips both kinds):
-  packs/index.json              the size of every pack, and which community boards each area touches
-  packs/<source>/m/YYYY-MM.bin one month      The same rows three times, cut three ways, so any
-  packs/<source>/y/YYYY.bin    one year       question reads few bytes: a short range reads months,
-  packs/<source>/b/<board>.bin one board      a long one years, a long one in one area its boards.
+Output, in packs/<build>/ (.bin: packed columns, pipeline/packed.py; GitHub Pages gzips both kinds).
+<build> is a checksum of the input, and meta.json gets it as "build": the site reads one build's folder
+only, so a page left open over a new night's data never adds up or joins files of two nights (store.js).
+  index.json              the size of every pack, and which community boards each area touches
+  <source>/m/YYYY-MM.bin one month      The same rows three times, cut three ways, so any
+  <source>/y/YYYY.bin    one year       question reads few bytes: a short range reads months,
+  <source>/b/<board>.bin one board      a long one years, a long one in one area its boards.
       sources: hurt (crashes that hurt or killed someone, a quarter of them: all the map's first
       view needs), none (the other crashes), parking (311), summons (NYPD). hurtx, nonex and
       parkingx hold, row for row, what only the CSV download or a pile's card needs
-  packs/totals/<borough|citywide>.json   sums per month, vehicles and harm: the totals and the
+  totals/<borough|citywide>.json   sums per month, vehicles and harm: the totals and the
       contributing factors for any dates and filters, without one crash
-  packs/rank/<boundary>.json    the Rank page's 24 months, per area
-  packs/address/<000-3ff>.bin  the City's addresses, by house number
+  rank/<boundary>.json    the Rank page's 24 months, per area
+  address/<000-3ff>.bin  the City's addresses, by house number
+  boundaries/, context/, ix_*.json, parking/meta.json, summons/meta.json   copies, so they are the same night's
 
 Usage: uv run pipeline/build_packs.py [DATA_FOLDER]
 """
 import collections
+import hashlib
 import json
 import os
 import pathlib
@@ -111,10 +115,10 @@ CRASH_COLS = """lon7, lat7, geom, on_street_name, cross_street_name, area, ix, y
   cartodb_id, socrata_id, minute, zip_code, vehicle_type"""
 
 
-def crash_pack(rows: list) -> tuple[bytes, bytes]:
-    """The pack the map reads, and the columns only the CSV needs, in the same row order."""
+def crash_pack(rows: list, month: int = 0) -> tuple[bytes, bytes]:
+    """The pack the map reads, and the columns only the CSV needs, in the same row order. month: for a pack with no rows."""
     streets, factors, areas, harms, lists = Index(), Index(), Index(), Index(), Index()
-    first = min(r[7] for r in rows)
+    first = min((r[7] for r in rows), default=month)
     places = [g[0] for g in groups([r[:5] for r in rows])]
     at = {r[:5]: areas((*r[5], tuple(r[6] or ()))) for r in rows}
     if len(at) != len(places):
@@ -166,9 +170,12 @@ def write_pack(job: tuple) -> list[tuple]:
         rows = con.execute(f"""SELECT lon5, lat5, area, ix, ym, kind, n, addr FROM {source} WHERE {where}
             ORDER BY area[2], lon5, lat5, ym, kind""", [key]).fetchall()
     con.close()
-    if not rows:
+    if source in ("hurt", "none") and cut == "m":  # every month has both files, also when one is empty: the first days of a year
+        main, extra = crash_pack(rows, key)
+    elif not rows:
         return []
-    main, extra = (crash_pack if source in ("hurt", "none") else point_pack)(rows)
+    else:
+        main, extra = (crash_pack if source in ("hurt", "none") else point_pack)(rows)
     done = [(source, main)]
     # A download reads months or boards, never years, and only months for the crashes that hurt nobody
     # (a rare download, 43 MB more in the site): site/src/lib/data/plan.js.
@@ -201,12 +208,21 @@ def load_tables(con: duckdb.DuckDBPyConnection, data: pathlib.Path) -> list[str]
     for col, n in zip([d[0] for d in bad.description], bad.fetchone()):
         if n:
             sys.exit(f"build_packs.py: {n} crashes have {col}")
+    # The dates the site offers must be the dates of these rows (a year's file left from an older build).
+    meta, n = json.loads((data / "meta.json").read_text()) if (data / "meta.json").exists() else {}, con.execute("SELECT count(*) FROM crash").fetchone()[0]
+    if meta.get("rows", n) != n:
+        sys.exit(f"build_packs.py: meta.json says {meta['rows']:,} crashes, the files have {n:,}")
     sources = ["hurt", "none"]
     for src, kind, addr in (("parking", "[descriptor]", "addr"),
                             ("summons", "[veh_category, coalesce(chg_law_cd, ''), coalesce(violation_code, '')]", "NULL")):
         if not (data / src / "meta.json").exists():
             print(f"no {src} data; the site says so when the layer is turned on")
             continue
+        # A month the layer's list names must be whole: a missing one would show as a month with none.
+        listed = {m["month"]: m.get("complaints", m.get("summonses")) for m in json.loads((data / src / "meta.json").read_text())["months"]}
+        found = {f"{y}-{m:02d}": n for y, m, n in con.execute(f"SELECT year, month, sum(n)::INT FROM read_parquet('{data}/{src}/*.parquet') GROUP BY 1, 2").fetchall()}
+        if wrong := sorted(m for m in {**listed, **found} if listed.get(m) != found.get(m)):
+            sys.exit(f"build_packs.py: {src}: its list and its files differ in {len(wrong)} month(s): {', '.join(wrong[:6])}")
         con.execute(f"""CREATE TABLE {src} AS SELECT lon5, lat5, {AREA} AS area, CASE WHEN intersection IS NOT NULL THEN [intersection] END AS ix,
             coalesce(community_board::INT::VARCHAR, '{NO_BOARD}') AS board, year * 12 + month - 1 AS ym, {kind} AS kind,
             n, {addr} AS addr, TRUE AS geom
@@ -272,7 +288,8 @@ def write_rank(con: duckdb.DuckDBPyConnection, out: pathlib.Path) -> None:
             rows = f"SELECT area[{i + 1}] AS id, ym, veh, harm FROM crash WHERE geom" + (" AND area[1] <> ''" if geo == "neighborhood" else "")
         con.execute(f"CREATE OR REPLACE TEMP TABLE r AS SELECT id, ym, CASE WHEN veh = 0 THEN 128 ELSE veh END AS seen, veh, harm FROM ({rows}) WHERE id <> ''")
         newest = [con.execute(f"SELECT max(ym) FROM r WHERE seen & {1 << b} > 0").fetchone()[0] for b in range(8)]
-        first = min(n for n in newest if n is not None) - 24
+        # no crash in any of these areas (a new list of intersections): an empty file, not a stop
+        first = min((n for n in newest if n is not None), default=con.execute("SELECT max(ym) FROM crash").fetchone()[0]) - 24
         ids = [r[0] for r in con.execute("SELECT DISTINCT id FROM r WHERE ym >= ? ORDER BY 1", [first]).fetchall()]
         at = {a: k for k, a in enumerate(ids)}
         # every month an area had a crash, hurt or not: a month with nobody hurt is a 0 on its small line
@@ -314,14 +331,30 @@ def write_addresses(data: pathlib.Path, out: pathlib.Path) -> None:
             place=[places((r[2], r[4], r[7], r[8], r[9])) for r in rs], lon_=[r[5] for r in rs], lat_=[r[6] for r in rs]))
 
 
+def build_id(data: pathlib.Path) -> str:
+    """A checksum of everything the packs are made from, this code included: the same input, the same id."""
+    h = hashlib.sha256()
+    here = pathlib.Path(__file__).resolve().parent
+    for f in [here / "build_packs.py", here / "packed.py", *sorted(f for f in data.rglob("*") if f.is_file())]:
+        name = f.relative_to(data).as_posix() if data in f.parents else f.name
+        if name.split("/")[0].startswith((".", "packs")):
+            continue
+        text = f.read_bytes()
+        if name == "meta.json":  # less the id this script put there last time
+            text = json.dumps({k: v for k, v in json.loads(text).items() if k != "build"}).encode()
+        h.update(f"{name} {hashlib.sha256(text).hexdigest()}\n".encode())
+    return h.hexdigest()[:12]
+
+
 def main() -> None:
     data = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "site/static/data"
     # built beside the old packs and swapped in whole, so a stopped run never leaves half a set
+    build = build_id(data)
     out, tmp = data / "packs", pathlib.Path(tempfile.mkdtemp(prefix=".packs-", dir=data))
     db = str(tmp / "rows.duckdb")
     con = duckdb.connect(db)
     sources = load_tables(con, data)
-    new = tmp / "packs"
+    new = tmp / "packs" / build
     areas, boards = area_index(con, sources)
     write_totals(con, new)
     write_rank(con, new)
@@ -329,7 +362,10 @@ def main() -> None:
     for s in sources:
         t = "crash" if s in ("hurt", "none") else s
         for cut, col in (("m", "ym"), ("y", "ym // 12"), ("b", "board")):
-            jobs += [(db, str(new), s, cut, r[0]) for r in con.execute(f"SELECT DISTINCT {col} FROM {t} ORDER BY 1").fetchall()]
+            keys = [r[0] for r in con.execute(f"SELECT DISTINCT {col} FROM {t} ORDER BY 1").fetchall()]
+            if t == "crash" and cut == "m":
+                keys = range(keys[0], keys[-1] + 1)
+            jobs += [(db, str(new), s, cut, k) for k in keys]
     con.close()
     size = collections.defaultdict(dict)
     with ProcessPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
@@ -339,12 +375,17 @@ def main() -> None:
     if (data / "addresses.parquet").exists():
         write_addresses(data, new)
     dump(new / "index.json", {"size": size, "boards": boards, "areas": areas})
+    for f in [*data.glob("boundaries/*"), *data.glob("context/*"), *data.glob("ix_*.json"), *(data / s / "meta.json" for s in sources[2:])]:
+        dump(new / f.relative_to(data), f.read_bytes())
     os.remove(db)
     if out.exists():
         shutil.rmtree(out)
-    new.rename(out)
+    new.parent.rename(out)
+    meta = data / "meta.json"
+    dump(meta, json.dumps({**(json.loads(meta.read_text()) if meta.exists() else {}), "build": build}, indent=2).encode())
     shutil.rmtree(tmp)
-    for d in sorted(out.iterdir()):
+    print(f"  build {build}")
+    for d in sorted((out / build).iterdir()):
         files = [f for f in d.rglob("*.*")] if d.is_dir() else [d]
         print(f"  {d.name}: {len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.1f} MB before gzip")
 

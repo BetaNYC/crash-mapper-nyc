@@ -1,5 +1,10 @@
 // Small packs for the tests, in the shape core/packed.js gives (pipeline/build_packs.py writes the real ones).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { monthName, monthNumber } from '../src/lib/data/plan.js';
+
+/** The folder of the build that a data folder's meta.json names. */
+export const buildDir = (data) => join(data, 'packs', JSON.parse(readFileSync(join(data, 'meta.json'), 'utf8')).build);
 
 const list = () => { const a = []; return Object.assign((v) => { const k = JSON.stringify(v); let i = a.findIndex((x) => JSON.stringify(x) === k); if (i < 0) i = a.push(v) - 1; return i; }, { all: a }); };
 

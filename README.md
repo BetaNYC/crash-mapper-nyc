@@ -254,10 +254,14 @@ Their numbers come from the small files below. `chart.parquet`, `chart_ix.parque
 (monthly sums per area, per intersection circle, and the blame columns per crash) are still built: the
 tests check the new counting against them.
 
-## The small files the site reads (`site/static/data/packs/`)
+## The small files the site reads (`site/static/data/packs/<build>/`)
 
 `pipeline/build_packs.py` cuts them from the Parquet files the other build scripts write. It asks no
 server, so it also runs on a saved copy of the site: `uv run pipeline/build_packs.py [data folder]`.
+
+Every build gets a folder of its own, named by a checksum of its input, and `meta.json` says which one is out.
+A page reads `meta.json` once and stays with that build, so files of two nights are never added up or joined.
+A page left open past a new night says "New data came out while this page was open" and offers to load it.
 
 - **Crashes** are cut three ways: one file per month, per year, and per community board. The site picks
   the fewest new bytes (`site/src/lib/data/plan.js`): a short range reads months, a long one years, a long

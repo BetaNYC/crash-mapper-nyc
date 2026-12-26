@@ -5,7 +5,7 @@
 	// MapLibre 6 runs its worker as a separate module; same fix as SLAM-v2's map page.
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import { asset } from '$app/paths';
-	import { getOne, setDataDir } from '#lib/data/store.js';
+	import { getOne, onNewData, setDataDir } from '#lib/data/store.js';
 	import { askCsv, askMap, openInjuries, openParking, openSummons, readAhead } from '#lib/data/ask.js';
 	import LoadNotes from '#lib/LoadNotes.svelte';
 	import * as P from '#lib/parking.js';
@@ -53,8 +53,10 @@
 	}
 
 	/** What did not load, by what it was: one line each, with "Try again" (LoadNotes). */
-	let failed = $state(/** @type {Record<string, { text: string, retry: () => void }>} */ ({}));
+	let failed = $state(/** @type {Record<string, { text: string, retry: () => void, button?: string }>} */ ({}));
 	const fails = (key, text, retry) => (e) => { console.error(e); failed[key] = { text, retry: () => { delete failed[key]; retry(); } }; };
+	// newer data came out while this page was open: nothing more can be read of the old. The link keeps every choice.
+	onNewData(() => (failed.fresh = { text: 'New data came out while this page was open.', button: 'Load it', retry: () => { writeHash(); location.reload(); } }));
 	// a page's own code: the link already says what to open, so loading the page again is the surest retry
 	const codeFailed = fails('code', 'This page did not load.', () => location.reload());
 
@@ -262,6 +264,7 @@
 		const p = params();
 		loading.crashes = 0;
 		delete failed.crashes;
+		status = 'Loading crashes…'; stats = null; factors = []; // never the last dates' numbers under these dates
 		try {
 			// a long range's numbers come first, its dots after (data/ask.js)
 			const a = await askMap(p, { onProgress: part('crashes', isMine), onTotals: (t) => { if (isMine()) { stats = t.stats; factors = t.factors; } } });
@@ -271,8 +274,7 @@
 			status = `${crashRows.length.toLocaleString()} locations`;
 		} catch (e) {
 			if (!isMine()) return;
-			// never the last dates' numbers and dots under these dates
-			stats = null; factors = []; crashRows = [];
+			stats = null; factors = []; crashRows = []; // nor the last dates' dots, nor numbers with no dots
 			status = 'The crashes for these dates did not load.';
 			fails('crashes', status, refresh)(e);
 		}
@@ -299,7 +301,7 @@
 	}
 
 	/** Everything still loading or not loaded, for LoadNotes. */
-	let notes = $derived([
+	let notes = $derived(failed.fresh ? [failed.fresh] : [
 		...Object.values(failed),
 		...OVERLAYS.filter((o) => o.s.on && o.s.failed).map((o) => ({ text: o.cfg.failText, retry: () => o.refresh(true) })),
 		...(loading.crashes !== null ? [{ text: `Loading crashes…${percent(loading.crashes)}` }] : []),
@@ -422,12 +424,11 @@
 		if (geo !== f.geo || !identifiers.length) {
 			f.geo = geo;
 			showDraw(); // takes the drawn areas off the map; they stay in the list
-			f.identifier = id; // not the old type's area while the new file loads
-			if (geo === 'citywide') {
-				identifiers = [];
-				src.setData(/** @type {any} */ (EMPTY));
-			} else {
-				if (id) refresh(); // count while the lines load
+			f.identifier = id; // not the old type's area while the new file loads, nor its list, nor its shapes to click on
+			identifiers = [];
+			src.setData(/** @type {any} */ (EMPTY));
+			if (geo !== 'citywide') {
+				refresh(); // count while the lines load: the old area's numbers are not this one's
 				let fc;
 				try {
 					fc = await getOne(`boundaries/${geo}.geojson`);
@@ -856,7 +857,7 @@
 		await uiP;
 		if (isChart) return writeHash(); // the full link, as when the map loaded behind it
 		startMap(h);
-		map.once('idle', () => readAhead(maxMonth.slice(0, 4)).catch(() => {})); // after everything on screen
+		map.once('idle', () => readAhead(def.slice(0, 4)).catch(() => {})); // after everything on screen; last month's year, also in January
 	}
 
 	let note = $derived(`${status} · ${ms} ms in your browser, no server`);
@@ -940,7 +941,7 @@
 		</aside>{/if}
 		{#if showStats}
 			<section class="ui app-stats-legend" aria-label="Stats">
-				{#if stats}<StatsBar {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else if view === 'map'}<p class="loading">{status}</p>{/if}
+				{#if stats || loading.crashes !== null}<StatsBar {stats} {factors} loading={percent(loading.crashes)} startDate={f.startDate} endDate={f.endDate} {maxDate} />{:else if view === 'map'}<p class="loading">{status}</p>{/if}
 				<button class="fold-stats" aria-expanded="true" title="Fold the stats bar" onclick={() => setPanel('stats', false)}>Hide stats ▾</button>
 			</section>
 		{:else if !pn.full}
@@ -1033,11 +1034,11 @@
 				<button class="show-stats" aria-expanded="false" onclick={() => setPanel('stats', true)}>Show stats ▴</button>
 			{:else}
 			<button class="statsbar" aria-expanded={statsOpen} onclick={() => (statsOpen = true)}>
-				{#if stats}
+				{#if stats || loading.crashes !== null}
 					<span class="txt">
 						<span class="t1">From {R.dayRange(f.startDate, f.endDate, maxDate).join(' – ')}</span>
-						<span class="t2">{n(stats.total_crashes)} Total Crashes</span>
-						<span class="t3">Fatalities {n(stats.persons_killed)} · Injuries {n(stats.persons_injured)}</span>
+						<span class="t2">{stats ? `${n(stats.total_crashes)} Total Crashes` : `Loading…${percent(loading.crashes)}`}</span>
+						<span class="t3">Fatalities {stats ? n(stats.persons_killed) : '–'} · Injuries {stats ? n(stats.persons_injured) : '–'}</span>
 					</span>
 					<span class="chev" aria-hidden="true">▲</span>
 				{:else}<span class="txt">{status}</span>{/if}
@@ -1061,9 +1062,9 @@
 		</Sheet>
 	{/if}
 
-	{#if phone && statsOpen && stats}
+	{#if phone && statsOpen && (stats || loading.crashes !== null)}
 		<Sheet title="Stats" onclose={() => (statsOpen = false)}>
-			<Stats {stats} {factors} startDate={f.startDate} endDate={f.endDate} {maxDate} {note} />
+			<Stats {stats} {factors} loading={percent(loading.crashes)} startDate={f.startDate} endDate={f.endDate} {maxDate} {note} />
 		</Sheet>
 	{/if}
 
@@ -1111,7 +1112,7 @@
 			{/snippet}
 		</ChartView>
 	{/if}
-	{#if view === 'map' || failed.code}<LoadNotes {notes} />{/if}
+	{#if view === 'map' || failed.code || failed.fresh}<LoadNotes {notes} />{/if}
 	{#if modal && ModalCmp}<ModalCmp type={modal} minDate={minMonth} onclose={() => (modal = '')} />{/if}
 </div>
 

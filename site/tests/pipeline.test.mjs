@@ -37,3 +37,9 @@ test('traffic summonses, crashes and PAD fetchers (pipeline/test_summons.py)', (
 		'pipeline/test_summons.py'], { cwd: root, encoding: 'utf8' });
 	assert.equal(r.status, 0, r.stderr || r.stdout);
 });
+
+test('the history joined once and kept is the same table (pipeline/test_build_history.py)', () => {
+	const r = spawnSync('uv', ['run', '--quiet', '--with', 'duckdb', 'python', '-m', 'unittest', '-v',
+		'pipeline/test_build_history.py'], { cwd: root, encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stderr || r.stdout);
+});

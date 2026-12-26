@@ -2,7 +2,8 @@
 # Actions tab > "Put back a saved version" > Run workflow > type the version (release-1.0).
 #
 # It first turns OFF the build workflow, so the next push or scheduled run cannot replace the old site.
-# While it is off, the data does not refresh. To go back to normal updates (after fixing or
+# Only that workflow publishes. While it is off the live data does not refresh; data.yml still builds and
+# keeps new data each night, but cannot publish it. To go back to normal updates (after fixing or
 # reverting the code): Actions tab > the build workflow > Enable workflow, then Run workflow.
 #
 # To save the version that is live now, before a big change (the file lives a day or more):

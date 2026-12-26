@@ -214,19 +214,25 @@ Open http://localhost:4317/.
 Tests (also run on every pull request by `.github/workflows/pr-check.yml`):
 
 ```bash
-cd site && npm test          # unit tests of the SQL helpers
-uv run tests/parity.py       # the site's SQL on a sample of real crashes vs the live site's numbers
+cd site && npm test          # unit tests
+uv run tests/parity.py       # the counting, new and old, on a sample of real crashes vs the live site's numbers
 ```
 
 ## Where it runs
 
-GitHub Actions (`.github/workflows/deploy.yml`) rebuilds the data every night and when run by
-hand, then publishes the site to GitHub Pages:
-https://betanyc.github.io/crash-mapper-nyc/. The data is built there and published with the
-site; it is never committed. A push to `main` reuses the data already built that day (UTC) by
-the same pipeline code and rebuilds only the site, so a code change does not ask the City for
-the crashes again; with no such data it builds in full (#60). To force fresh data, run the
-workflow by hand.
+GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site go out apart (#142):
+
+- **The data** (`.github/workflows/data.yml`, "Refresh the data") is built every night and when run by hand,
+  then kept in the GitHub release `data` (the last four, `scripts/data_store.sh`), never committed. It then
+  starts the next one. If a source is down the run stops and the last good data stays.
+- **The site** (`.github/workflows/deploy.yml`, "Build and deploy") runs on every push to `main`. It takes the
+  newest kept data, checks it, builds the pages and publishes. It asks no City server for anything, so a
+  change to a page still goes out when they are down.
+- **A change to the pipeline or the reference tables** needs new data first. The push then starts "Refresh
+  the data" by itself, and the change is live when that is done. The live site stays as it is until then.
+- **To force fresh data**, run "Refresh the data" by hand.
+- **To undo**, run "Put back a saved version" (`put-back.yml`). It turns off "Build and deploy", the only workflow that
+  publishes. "Refresh the data" keeps running but cannot publish until someone turns the other on again.
 
 **Prototype, not launched.** The page carries a `noindex` tag and there is no custom domain
 (a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
@@ -287,7 +293,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   `count(*)` (#96). `fetch_soda.sh` is a one-line shim that runs it.
 - `pipeline/fetch_summons.py`, `build_summons.py`: traffic summonses (#84); see below.
 - `pipeline/build_stations.py`: NYPD station houses (#99); see below.
-- `pipeline/check_no_plates.py`: the deploy's last guard against license plate columns.
+- `pipeline/check_no_plates.py`: the last guard against license plate columns, before the data is kept and before it goes out.
 - `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
 - `pipeline/fetch_boundaries.py`: the district lines from NYC Planning's Bytes of the Big Apple
@@ -302,7 +308,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   one crossing takes one spot; the rule is written at the top of the script. Also the top 50 in
   each community district (#83), the top 20 in every other area (#123), every place for drawn areas (#124), and the counts by mode for them.
 - `.github/workflows/rebuild-intersections.yml`: the yearly rebuild of the 500 and the top 50 per board (#64, #83).
-- `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
+- `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data. The crashes up to
+  the history's cutoff are joined to their districts once and kept (`data/cache/joined/`).
 - `pipeline/build_parking.py`: illegal parking complaints to 311 for the map layer (#36), read
   from BoardStat's published files; writes `site/static/data/parking/`.
 - `pipeline/validate.py`: compares with the live CARTO table.
@@ -351,7 +358,7 @@ Help say so.
   boundaries. One file per month in `site/static/data/parking/` (20-380 KB, 21 MB for all 83
   months; 3,013,623 complaints through 2026-11-15) plus `meta.json`. Its community board
   matches BoardStat's own for 99.5% of complaints (different boundary versions).
-- **Nightly**: the deploy runs at 12:17 UTC (7:17 AM EST, 8:17 AM EDT), after BoardStat's
+- **Nightly**: the data run starts at 12:17 UTC (7:17 AM EST, 8:17 AM EDT), after BoardStat's
   nightly publishes (it starts at 5:30 AM New York time and swapped its data in by 6:16 AM on
   every night 2026-11-06 to 11-20). It keeps the months built last time in an Actions cache and
   reads again only the months that can still change (`pipeline/parking_months.py`): the three
@@ -399,10 +406,10 @@ crash; the legend, card and Help say so.
   (`summons-pulls.tgz`). Nothing leaves GitHub. Run it any time from the Actions tab.
 - **New year** (#136): NYPD's Year to Date file starts over, and last year reaches the Historic file
   later. `fetch_summons.py` keeps last year's months from its last pull until Historic has them. If the
-  Actions cache with that pull is lost, the deploy starts from the monthly copy.
-- **Nightly**: the deploy keeps the raw pulls in an Actions cache, so most nights it reads only
+  Actions cache with that pull is lost, the data run starts from the monthly copy.
+- **Nightly**: the data run keeps the raw pulls in an Actions cache, so most nights it reads only
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.
-  `check_no_plates.py` stops the deploy if a plate column name is anywhere in the built data.
+  `check_no_plates.py` stops the run if a plate column name is anywhere in the built data.
 - **Drawing**: the same engine as parking (`overlay.svelte.js`, thresholds in `parking.js`).
   Summons chips are small squares colored by vehicle group, with a dark outline (BikeStat's
   approach, palettes.js set 8): car or SUV teal, truck or bus purple, bicycle light blue,

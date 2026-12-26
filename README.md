@@ -359,7 +359,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
   - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
-    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, and opens the page on the nights around New Year (run by hand); `tests/fixtures/council22.parquet` is
+    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, and opens 1.0's old page on the new site (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)

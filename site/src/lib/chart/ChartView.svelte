@@ -11,6 +11,7 @@
 	import Sheet from '../Sheet.svelte';
 	import Timeline from './Timeline.svelte';
 	import { askChart, peekChart } from '../data/ask.js';
+	import { NewData } from '../data/store.js';
 	import { typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 	import { canonicalKey, nextPicks, selectPrompt, areaHint } from './names.js';
 	import AreaCombo from '../AreaCombo.svelte';
@@ -32,7 +33,7 @@
 	];
 	const COLORS = { primary: '#FDB462', secondary: '#F08273', reference: '#AFE2CE', drawn: ['#80B1D3', '#FCCDE5'] };
 
-	let loading = $state(true), failed = $state(false), progress = $state(0);
+	let loading = $state(true), failed = $state(''), progress = $state(0);
 	let data = $state.raw(/** @type {any} */ ({ geo: '', names: [], entities: [], citywide: [], primary: [], secondary: [], reference: [], drawn: [] }));
 	let seq = 0;
 
@@ -42,7 +43,7 @@
 	let asked = $derived(JSON.stringify(ask)); // the same words: the same question
 	async function fetchData() {
 		const mine = ++seq, q = JSON.parse(asked);
-		failed = false;
+		failed = '';
 		const now = peekChart(q);
 		if (now) data = now.missing.length ? { ...data, geo: q.geo, names: now.answer.names } : now.answer; // the picking box works while the numbers load
 		loading = !now || now.missing.length > 0;
@@ -56,7 +57,7 @@
 		} catch (e) {
 			if (mine !== seq) return;
 			console.error(e);
-			failed = true;
+			failed = e instanceof NewData ? 'gone' : 'yes';
 		}
 	}
 	$effect(() => { asked; untrack(fetchData); });
@@ -186,7 +187,9 @@
 			{/if}
 		</div>
 		<div class="detailchart">
-			{#if failed}
+			{#if failed === 'gone'}
+				<!-- the note over the page says it; trying again here never helps -->
+			{:else if failed}
 				<p class="message" role="status">The chart's data did not load. <button class="again" onclick={fetchData}>Try again</button></p>
 			{:else if loading}
 				<p class="message"><span class="spinner"></span>Loading data...{progress ? ` ${Math.floor(progress * 100)}%` : ''}</p>

@@ -360,7 +360,7 @@ def main() -> None:
     # Built beside the old packs and put next to them whole. meta.json then names the new ones, and the old go last:
     # wherever a run is stopped, meta.json names packs that are whole. What a stopped run left goes first.
     for left in data.glob(".packs-*"):
-        shutil.rmtree(left)
+        shutil.rmtree(left, ignore_errors=True)  # its workers may still be writing; then the next run gets the rest
     build = build_id(data)
     out, tmp = data / "packs", pathlib.Path(tempfile.mkdtemp(prefix=".packs-", dir=data))
     db = str(tmp / "rows.duckdb")

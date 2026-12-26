@@ -129,6 +129,14 @@ class Packs(unittest.TestCase):
                 continue
             break
         self.assertGreater(cuts, 2)
+        stuck = d / ".packs-stuck"  # a stopped run's worker still writes in it: no reason to stop this one
+        (stuck / "packs").mkdir(parents=True)
+        stuck.chmod(0o500)
+        try:
+            self.built(d)
+        finally:
+            stuck.chmod(0o700)
+        shutil.rmtree(stuck)
         self.assertEqual([p.name for p in d.glob(".packs-*")], [], "what the stopped runs left is gone")
         self.assertEqual([p.name for p in (d / "packs").iterdir()], [json.loads((d / "meta.json").read_text())["build"]])
 

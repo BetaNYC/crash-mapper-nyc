@@ -1,6 +1,7 @@
 <script>
 	// Phone (approved mockups 2026-11-18): app bar, stats bar, the Map Options and Stats sheets, the menu.
 	// On the chart pages the chart's own app bar takes over (#30); the menu opens over them too.
+	import { tick } from 'svelte';
 	import Sheet from '../Sheet.svelte';
 	import Stats from '../Stats.svelte';
 	import { dayRange } from '../range.js';
@@ -10,10 +11,14 @@
 	let { m, logo, views, openModal, filters, note } = $props();
 	const s = $derived(m.s);
 	const n = (v) => (v ?? 0).toLocaleString();
-	/** A native dialog: Escape closes it, Tab stays in it, and the focus goes back to the menu button. */
+	/** A native dialog: Escape closes it, Tab stays in it. However it closes, the focus goes back to the menu button:
+	 * the browser does that only when it closes the dialog itself, not when the dialog goes away. */
 	function modal(/** @type {HTMLDialogElement} */ node) {
 		node.showModal();
-		return { destroy: () => node.close() };
+		return { destroy() {
+			node.close();
+			tick().then(() => { if (document.activeElement === document.body) /** @type {HTMLElement | null} */ (document.querySelector('button[aria-label="Menu"]'))?.focus({ preventScroll: true }); });
+		} };
 	}
 	/** A click beside the menu closes it. */
 	const beside = (e) => { if (e.target === e.currentTarget && e.clientX > e.currentTarget.getBoundingClientRect().right) s.menuOpen = false; };

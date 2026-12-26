@@ -11,6 +11,15 @@ import { areaKey } from '../chart/names.js';
 /** Past this many bytes (before gzip) of crashes, the totals come first, from their own small file. */
 const TOTALS_FIRST = 1.5e6;
 
+/** The list of files, when the question needs it or it is here anyway: a year that is here holds its months. */
+const indexFor = (p) => (needsIndex(p) || isHere(INDEX) ? getIndex() : null);
+
+/** Quietly fetch the newest year (about 330 KB), so changing dates or areas in it takes no wait. */
+export async function readAhead(year) {
+	const index = await getIndex(), path = `hurt/y/${year}`;
+	if (index.size.hurt.y[year] && !(/** @type {any} */ (navigator).connection?.saveData)) await get([{ path, size: index.size.hurt.y[year] }]);
+}
+
 /** The totals file for a question, or '' when it needs the crashes themselves. */
 function totalsFor(index, p) {
 	if (!hasArea(p)) return 'packs/totals/citywide.json';
@@ -24,7 +33,7 @@ function totalsFor(index, p) {
  *   while the dots of a long range are still on their way
  */
 export async function askMap(p, { onProgress, onTotals } = {}) {
-	const index = needsIndex(p) ? await getIndex() : null;
+	const index = await indexFor(p);
 	const files = sourcesFor(p.filterType).flatMap((s) => plan(index, p, s, { here: isHere }));
 	const missing = files.reduce((n, f) => n + (isHere(f.path) ? 0 : f.size), 0);
 	const totals = missing > TOTALS_FIRST && onTotals && totalsFor(index, p);
@@ -34,7 +43,7 @@ export async function askMap(p, { onProgress, onTotals } = {}) {
 
 /** The CSV of the crashes the map counts, in pieces; [] when there are none. */
 export async function askCsv(p, onProgress) {
-	const index = needsIndex(p) ? await getIndex() : null;
+	const index = await indexFor(p);
 	const files = sourcesFor(p.filterType).flatMap((s) => plan(index, p, s, { here: isHere, with: `${s}x` }).map((f) => ({ ...f, source: s })));
 	const extras = files.map((f) => {
 		const path = f.path.replace(f.source, `${f.source}x`), [source, cut, key] = path.split('/');
@@ -57,7 +66,7 @@ const openLayer = (source, words, extra = '') => async (p, off, onProgress) => {
 export const openParking = openLayer('parking', parkingWords, 'parkingx');
 export const openSummons = openLayer('summons', summonsWords);
 export async function openInjuries(p, _off, onProgress) {
-	const index = needsIndex(p) ? await getIndex() : null;
+	const index = await indexFor(p);
 	return { answer: injuryAnswer(await get(plan(index, p, 'hurt', { here: isHere }), onProgress), p) };
 }
 

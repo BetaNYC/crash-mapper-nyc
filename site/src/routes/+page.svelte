@@ -6,7 +6,7 @@
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import { asset } from '$app/paths';
 	import { getOne, setDataDir } from '#lib/data/store.js';
-	import { askCsv, askMap, openInjuries, openParking, openSummons } from '#lib/data/ask.js';
+	import { askCsv, askMap, openInjuries, openParking, openSummons, readAhead } from '#lib/data/ask.js';
 	import LoadNotes from '#lib/LoadNotes.svelte';
 	import * as P from '#lib/parking.js';
 	import * as SM from '#lib/summons.js';
@@ -856,6 +856,7 @@
 		await uiP;
 		if (isChart) return writeHash(); // the full link, as when the map loaded behind it
 		startMap(h);
+		map.once('idle', () => readAhead(maxMonth.slice(0, 4)).catch(() => {})); // after everything on screen
 	}
 
 	let note = $derived(`${status} · ${ms} ms in your browser, no server`);

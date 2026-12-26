@@ -318,6 +318,12 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/data/`: the data. `store.js` loads files, `plan.js` picks them, `crashes.js` counts the map and
     the CSV, `points.js` the layers, `months.js` the charts; `ask.js` puts them together for the pages.
   - `src/lib/core/`: a pinned copy of the core BetaNYC's maps share (`CORE.json` names the commit). Do not edit it here.
+  - `src/routes/+page.svelte`: the page; it only puts the parts together. `src/lib/ui/`: `Desktop`, `Phone`, `Legend`,
+    `SpotCard` (what a tap shows on a phone; `popups.js` on a desktop) and `ChartPages` (loaded when first opened).
+  - `src/lib/crashmap.svelte.js`: the map's state and what each choice does.
+  - `src/lib/state/link.js`: everything a shared link keeps, read and written in one place.
+  - `src/lib/layers/`: one file per map layer (`dots`, `areas`, `drawing`, `houses`, `rings`, `piles`), each with `add` and
+    `update`; `basemap.js` stacks them. `overlay.svelte.js` draws parking, summonses and disks: circles, piles, 3D, side by side.
   - `src/lib/LoadNotes.svelte`: what is loading, and what did not load, with "Try again".
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
@@ -325,8 +331,6 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
   - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
   - `src/lib/drawn.js`, `drawn.svelte.js`, `DrawnAreas.svelte`: the areas people draw: the link, the list, the buttons (#86).
-  - `src/lib/overlay.svelte.js`: one engine for the map overlays (parking, summons): grid,
-    piles, 3D, side by side when both are on.
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
   - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors by vehicle group.
   - `src/lib/piles.js`: summons piles colored by group, and 3D columns as tall as their count (from BikeStat).

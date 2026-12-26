@@ -63,7 +63,7 @@ async def settle(page, limit=60):
     last, still = "", 0
     for _ in range(limit * 4):
         t = await page.evaluate("document.querySelector('.app')?.innerText.replace(/\\d+ ms in your browser/, '') ?? ''")
-        ready = t and not re.search(r"Loading|Getting", t) and (await page.evaluate("location.hash.length > 3"))
+        ready = t and not re.search(r"Loading|Getting", t) and (await page.evaluate("/geo=/.test(location.hash)"))
         still = still + 1 if ready and t == last else 0
         last = t
         if still >= 5:

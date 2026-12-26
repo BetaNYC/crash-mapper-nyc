@@ -13,12 +13,12 @@ from playwright.async_api import async_playwright
 SIZES = [(377, 580), (390, 844), (466, 678), (669, 820), (820, 1180), (951, 537), (1440, 900)]
 PAGES = {"map": "", "layers": "#/?startDate=2026-08&endDate=2026-08&lat=40.72&lng=-73.99&zoom=12&parking=true&summons=true", "trend": "#/?view=trend&geo=city_council&primary=City%20Council%2022",
          "compare": "#/?view=compare&geo=community_board&primary=Brooklyn,%20Community%20Board%20306", "vehicle": "#/?view=vehicle", "rank": "#/?view=rank&geo=borough"}
-OVERLAP = """() => { // fixed controls a person can press: none may sit on another
+OVERLAP = """() => { // fixed controls a person can press: none may sit on another (the stats bar's fold button is meant to)
   const r = [...document.querySelectorAll('.app > button, .app > .zoom-controls, .app-header, .appbar, .app-options-filters, .app-stats-legend, .statsbar, .fab, .notes p')]
     .filter((e) => e.offsetParent !== null && !e.closest('.chart-app') && getComputedStyle(e).visibility === 'visible').map((e) => [e.className.toString().slice(0, 30), e.getBoundingClientRect()]).filter(([, b]) => b.width && b.height);
   const out = [];
   if (document.querySelector('.chart-app')) return out;
-  r.forEach(([a, x], i) => r.slice(i + 1).forEach(([b, y]) => { const w = Math.min(x.right, y.right) - Math.max(x.left, y.left), h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top); if (w > 2 && h > 2 && a !== b) out.push(`${a} on ${b} (${Math.round(w)}x${Math.round(h)})`); }));
+  r.forEach(([a, x], i) => r.slice(i + 1).forEach(([b, y]) => { const w = Math.min(x.right, y.right) - Math.max(x.left, y.left), h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top); if (w > 2 && h > 2 && a !== b && !/fold-bar/.test(b)) out.push(`${a} on ${b} (${Math.round(w)}x${Math.round(h)})`); }));
   return out; }"""
 
 

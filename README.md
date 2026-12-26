@@ -273,6 +273,7 @@ A page reads `meta.json` once and stays with that build, so files of two nights 
 A page left open past a new night says "New data came out while this page was open" and offers to load it.
 When another version of the site was put back, it says "This page changed" and offers to load it again.
 A month with nothing in it between two others stops the build: it was lost on the way, it is not a 0.
+(Not for a month of summonses NYPD itself has not published, see "New year" below.)
 
 - **Crashes** are cut three ways: one file per month, per year, and per community board. The site picks
   the fewest new bytes (`site/src/lib/data/plan.js`): a short range reads months, a long one years, a long
@@ -355,7 +356,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
   - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
-    `tests/browser/` compares two builds link by link, blocks each file, and times a slow phone (run by hand); `tests/fixtures/council22.parquet` is
+    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, and opens the page on the nights around New Year (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)
@@ -422,7 +423,10 @@ crash; the legend, card and Help say so.
   (`summons-pulls.tgz`). Nothing leaves GitHub. Run it any time from the Actions tab.
 - **New year** (#136): NYPD's Year to Date file starts over, and last year reaches the Historic file
   later. `fetch_summons.py` keeps last year's months from its last pull until Historic has them. If the
-  Actions cache with that pull is lost, the data run starts from the monthly copy.
+  Actions cache with that pull is lost, the data run starts from the monthly copy. A month that is in neither
+  file yet does not stop the build: the site says "NYPD has not published December 2026 yet". A date that has
+  not come yet (a wrong year) is left out, for summonses and for crashes.
+  `pipeline/test_new_year.py` runs the real pipeline on made-up data for five nights around January 1.
 - **Nightly**: the data run keeps the raw pulls in an Actions cache, so most nights it reads only
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.
   `check_no_plates.py` stops the run if a plate column name is anywhere in the built data.

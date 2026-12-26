@@ -434,6 +434,9 @@ export function createCrashMap() {
 		try { meta = await getOne('meta.json'); }
 		catch (e) { s.status = 'The crash data did not load.'; return fails('meta', s.status, start)(e); }
 		s.minMonth = meta.min_month; s.maxMonth = meta.max_month; s.maxDate = meta.max_date.slice(0, 10);
+		// The first days of a month have no crashes yet: the chart pages' own dates then end at the newest month that has some.
+		// A date the link names stays.
+		if (thisMonth() > s.maxMonth) for (const [k, v] of Object.entries(readLink(location, s.maxMonth).c)) if (/^p[12]/.test(k)) s.c[k] = v;
 		ix.m = meta.intersections ?? null; // #65
 		ix.b = meta.boundaries ?? null; // #82
 		const clamp = (v) => (v < s.minMonth ? s.minMonth : v > s.maxMonth ? s.maxMonth : v);

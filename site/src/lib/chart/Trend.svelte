@@ -25,10 +25,10 @@
 		return out.reverse();
 	}
 
-	/** Fill months with no rows so lines don't skip over them. */
+	/** Fill months with no rows so lines don't skip over them. Not after the newest month: that is no 0, its crashes are not out yet. */
 	function fill(rows, a, b) {
 		const by = new Map(rows.map((d) => [d.year_month, d]));
-		return monthsBetween(a, b).map((m) => by.get(m) ?? { year_month: m, count: 0 });
+		return monthsBetween(a, b < ctx.maxMonth ? b : ctx.maxMonth).map((m) => by.get(m) ?? { year_month: m, count: 0 });
 	}
 
 	const mk = (rows) => aggregate(fill(byType(inRange(rows, c.p1start, c.p1end), ctx.fields), c.p1start, c.p1end), +c.trendAggMonths);

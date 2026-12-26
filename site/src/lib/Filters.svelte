@@ -59,6 +59,9 @@
 	const ym = (s) => (s ? [+s.slice(0, 4), +s.slice(5, 7)] : [0, 0]);
 	const pad = (m) => String(m).padStart(2, '0');
 
+	/** A month the data does not have cannot be picked: the menu would show it over another month's numbers. */
+	const inData = (y, m) => { const v = `${y}-${pad(m)}`; return v >= minMonth && v <= maxMonth; };
+
 	/** MonthYearSelector: change the year or month of the start or end date, kept inside the data. */
 	function setDate(which, part, value) {
 		let [y, m] = ym(f[which]);
@@ -114,7 +117,7 @@
 				</label>
 				<label>{prefix} Month
 					<select value={m} onchange={(e) => setDate(which, 'month', e.currentTarget.value)}>
-						{#each MONTHS as name, i}<option value={i + 1}>{name}</option>{/each}
+						{#each MONTHS as name, i}<option value={i + 1} disabled={!inData(y, i + 1)}>{name}</option>{/each}
 					</select>
 				</label>
 			{/each}

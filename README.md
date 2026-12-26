@@ -419,7 +419,7 @@ crash; the legend, card and Help say so.
   later. `fetch_summons.py` keeps last year's months from its last pull until Historic has them. If the
   Actions cache with that pull is lost, the data run starts from the monthly copy. A month that is in neither
   file yet does not stop the build: the site says "NYPD has not published December 2026 yet". A date that has
-  not come yet (a wrong year) is left out, for summonses and for crashes.
+  not come yet (a wrong year) is left out, for summonses and for crashes, also from a pull saved long ago.
   `pipeline/test_new_year.py` runs the real pipeline on made-up data for five nights around January 1.
 - **Nightly**: the data run keeps the raw pulls in an Actions cache, so most nights it reads only
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.

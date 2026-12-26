@@ -157,12 +157,18 @@ export function popupHTML(r) {
 }
 
 const ymInt = (s) => +s.replace('-', '');
+const ymMonths = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + +b.slice(5) - +a.slice(5) + 1;
 /** The plain-language line under the switch, with the dates the data covers. */
-export function statusLine({ mode, total, shown, firstMonth, lastMonth, startDate, endDate, capNote }) {
+export function statusLine({ mode, total, shown, firstMonth, lastMonth, gone = [], startDate, endDate, capNote }) {
 	const span = monthSpan(ymInt(firstMonth), ymInt(lastMonth));
 	if (endDate < firstMonth || startDate > lastMonth) return `Summons data covers ${span}. Pick dates in that range to see summonses.`;
 	const n = total.toLocaleString('en-US');
-	const part = startDate < firstMonth || endDate > lastMonth ? ` (summons data covers ${span})` : '';
+	// months NYPD has put in neither of its files, after a new year (#136): never "no summonses"
+	const holes = gone.filter((m) => m >= startDate && m <= endDate);
+	const skips = holes.length ? `NYPD has not published ${monthSpan(ymInt(holes[0]), ymInt(holes[holes.length - 1]))} yet` : '';
+	if (holes.length === ymMonths(startDate, endDate)) return `${skips}, so no summonses show for these dates.`;
+	const covers = [startDate < firstMonth || endDate > lastMonth ? `summons data covers ${span}` : '', skips].filter(Boolean).join('; ');
+	const part = covers ? ` (${covers})` : '';
 	if (!total) return `No summonses for these dates, area and vehicle types${part}.`;
 	if (mode === 'grid') return `${n} summonses${part}. Circles add up the summonses nearby; zoom in to see each pile.`;
 	if (mode === 'dense') return `${n} summonses${part}. Too many to pile up here (${shown.toLocaleString('en-US')} points in view), so circles add them up. Zoom in more, or pick fewer months.`;

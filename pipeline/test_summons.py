@@ -258,6 +258,13 @@ class FetchCrashes(unittest.TestCase):
             self.assertEqual([q.get("$offset") for q in p.asked[1:]], [0, 3, 6])
             self.assertTrue(all(q["$order"] == "collision_id" for q in p.asked[1:]))
 
+    def test_a_date_that_has_not_come_yet_is_never_asked_for(self):
+        """A wrong year, typed around New Year, would be the site's newest month."""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self.P(1, [1])
+            fc.fetch(p, "2023-11-01", Path(tmp) / "crashes", today=dt.date(2027, 1, 2))
+            self.assertEqual({q["$where"] for q in p.asked}, {"crash_date >= '2023-11-01' AND crash_date <= '2027-01-02'"})
+
     def test_short_pull_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "crashes"

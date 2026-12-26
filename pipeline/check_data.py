@@ -52,8 +52,12 @@ def problems(data: pathlib.Path) -> list[str]:
         is_ = (data / f).stat().st_size if (data / f).is_file() else None
         if not n or is_ != n:
             out.append(f"{f} is {'missing' if is_ is None else f'{is_:,} bytes'}, not {n:,} bytes")
+    # months of summonses in neither of NYPD's files (build_summons.py); one the data kept last does have is found by fell()
+    layer = data / packs / "summons/meta.json"
+    unpublished = json.loads(layer.read_text()).get("not_published", []) if layer.exists() else []
     for what, by in have.items():
-        out += [f"no {what} at all in {m}" for m in between(min(by), max(by)) if not by.get(m)] if by else [f"no {what}"]
+        skip = unpublished if what == "summonses" else []
+        out += [f"no {what} at all in {m}" for m in between(min(by), max(by)) if not by.get(m) and m not in skip] if by else [f"no {what}"]
     return out if rows > 0 else [*out, "no crashes"]
 
 

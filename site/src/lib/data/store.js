@@ -15,10 +15,19 @@ export function setDataDir(/** @type {string} */ dataDir) { folder = dataDir; }
 const META = 'meta.json';
 /** What a load throws when the page's build is no longer there. */
 export class NewData extends Error {}
-let tell = () => {};
-/** Call `fn` when a file is missing because newer data came out. */
-export function onNewData(/** @type {() => void} */ fn) { tell = fn; }
-const isNew = (build) => fetch(folder + META, { cache: 'no-cache' }).then((r) => r.json()).then((m) => !!m.build && m.build !== build).catch(() => false);
+let tell = /** @type {(what: 'data' | 'page') => void} */ (() => {});
+/** Call `fn` when a file is missing because the page's build is gone: 'data' when newer data came out, 'page' when
+ * another version of the site did (put-back.yml puts an old one back, which has no packs). */
+export function onNewData(/** @type {typeof tell} */ fn) { tell = fn; }
+const ask = (path) => fetch(folder + path, { cache: 'no-cache' });
+/** What came out over this build, or '' when it is still there or nobody can say (no line). */
+async function whatIsNew(build) {
+	try {
+		const now = await ask(META).then((r) => (r.ok ? r.json() : {}));
+		if (now.build && now.build !== build) return 'data';
+		return (await ask(`packs/${build}/${INDEX}`)).status === 404 ? 'page' : '';
+	} catch { return ''; }
+}
 
 /** 'totals/citywide.json' as it is; 'hurt/m/2026-11' is a pack (data/plan.js). */
 const isPack = (path) => !/\.\w+$/.test(path);
@@ -42,9 +51,10 @@ export async function get(files, onProgress) {
 				...(f.path === META ? { init: { cache: 'no-cache' } } : {}) })), onProgress);
 			missing.forEach((f, i) => here.set(f.path, got[i]));
 		} catch (e) {
-			if (!here.has(META) || !(await isNew(here.get(META).build))) throw e;
-			tell();
-			throw new NewData('new data came out', { cause: e });
+			const what = here.has(META) && (await whatIsNew(here.get(META).build));
+			if (!what) throw e;
+			tell(what);
+			throw new NewData(`new ${what} came out`, { cause: e });
 		}
 	}
 	return files.map((f) => here.get(f.path));

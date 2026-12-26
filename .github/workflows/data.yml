@@ -8,6 +8,11 @@ name: Refresh the data
 
 on:
   workflow_dispatch:
+    inputs:
+      fewer_ok:
+        description: "This once: keep the data also when it has far fewer crashes, complaints or summonses than the last (never when a month is missing)"
+        type: boolean
+        default: false
   schedule:
     # 12:17 UTC: 7:17 AM in New York in winter (EST), 8:17 AM in summer (EDT). After BoardStat's
     # nightly has published (#36): it starts at 5:30 AM New York time (launchd on the office Mac
@@ -83,9 +88,9 @@ jobs:
       # Illegal parking complaints to 311 for the map layer (#36). Read from BoardStat's published
       # files on beta.nyc (BetaNYC's own nightly copy of 311), never from the City. A typical
       # night reads the last three months, about 51 MB (measured 2026-11-20); a full read, once
-      # a week or when nothing was saved, is about 365 MB. If beta.nyc is down the site still
-      # ships; the layer then says it could not load (or shows the saved months), and the next
-      # run tries again.
+      # a week or when nothing was saved, is about 365 MB. If beta.nyc is down the saved
+      # months go out and the next run tries again; with none saved, the data is not kept (it would be
+      # less than the last) and the live site stays as it is.
       - name: Build illegal parking data (from BoardStat)
         id: parking
         continue-on-error: true
@@ -168,7 +173,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          name=$(bash scripts/data_store.sh save site/static/data)
+          name=$(bash scripts/data_store.sh save site/static/data ${{ inputs.fewer_ok && '--fewer-ok' || '' }})
           echo "Kept $name; data through $(jq -r .max_date site/static/data/meta.json)." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Publish it

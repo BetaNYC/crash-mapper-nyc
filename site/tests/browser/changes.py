@@ -113,6 +113,54 @@ async def new_data(page, base, phone):
     assert "startDate=2024-11" in page.url, page.url
 
 
+async def older_site_put_back(page, base, phone):
+    """An older version of the site was put back while the page is open: its meta.json names no build, and no packs are there."""
+    await page.goto(base + "#/?startDate=2026-11&endDate=2026-11")
+    await wait(page, r"3,328 total crashes", "the first numbers")
+    await page.wait_for_timeout(1500)
+    await page.route(BUILD, lambda r: r.fulfill(body='{"max_month": "2026-12"}', content_type="application/json"))
+    await page.route("**/packs/**", lambda r: r.fulfill(status=404, body=""))
+    if phone:
+        await page.get_by_role("button", name="Map Options").click()
+        await page.locator("summary", has_text="Filter by Date Range").click()
+    await page.get_by_label("Start Year").select_option("2024")
+    await wait(page, r"this page changed\.\s*load it again", "the note")
+    assert "try again" not in await page.evaluate(TEXT), "Try again never helps here"
+    await page.unroute(BUILD)
+    await page.unroute("**/packs/**")
+    async with page.expect_navigation():
+        await page.get_by_role("button", name="Load it again").click()
+    await wait(page, r"[\d,]{6,} total crashes", "the page, loaded again")
+    assert "startDate=2024-11" in page.url, page.url
+
+
+async def note_over_the_sheet(page, base, phone):
+    """A small phone: what a press in an open sheet could not do is said on top of the sheet, clear of its Close button."""
+    if not phone:
+        return
+    await page.set_viewport_size({"width": 377, "height": 580})
+    for build, button in ("another", "Load it"), (None, "Try again"):
+        await page.goto("about:blank")
+        await page.goto(base + "#/?startDate=2026-11&endDate=2026-11")
+        await wait(page, r"3,328 total crashes", "the first numbers")
+        await page.wait_for_timeout(1500)
+        if build:
+            await page.route(BUILD, lambda r: r.fulfill(body='{"build": "another"}', content_type="application/json"))
+        await page.route("**/packs/*/hurtx/**", lambda r: r.fulfill(status=404, body=""))
+        await page.get_by_role("button", name="Map Options").click()
+        await page.locator("summary", has_text=re.compile("^data$", re.I)).click()
+        await page.get_by_role("button", name=re.compile("Download Data")).click()
+        await page.get_by_role("button", name=button).click(trial=True, timeout=5000)  # nothing lies over it
+        await page.unroute(BUILD)
+        await page.unroute("**/packs/*/hurtx/**")
+        if build:
+            async with page.expect_navigation():
+                await page.get_by_role("button", name=button).click()
+        else:
+            await page.locator(".sheet .close").click()
+            assert await page.locator(".sheet").count() == 0
+
+
 async def new_data_on_a_chart(page, base, phone):
     await page.goto(base + "#/?view=trend")
     await wait(page, r"people injured|injured", "Trend")
@@ -126,7 +174,7 @@ async def new_data_on_a_chart(page, base, phone):
     await page.get_by_role("button", name="Load it").click(timeout=8000)  # on top, and it can be pressed
 
 
-CASES = [loading_not_old_numbers, old_list_is_gone, new_data, new_data_on_a_chart]
+CASES = [loading_not_old_numbers, old_list_is_gone, new_data, older_site_put_back, note_over_the_sheet, new_data_on_a_chart]
 
 
 async def main(a):

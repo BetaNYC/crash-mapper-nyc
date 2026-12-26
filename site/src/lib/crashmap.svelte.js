@@ -64,8 +64,9 @@ export function createCrashMap() {
 
 	/** What did not load, by what it was; "Try again" runs `retry`. */
 	const fails = (key, text, retry) => (e) => { console.error(e); s.failed[key] = { text, retry: () => { delete s.failed[key]; retry(); } }; };
-	// newer data came out while this page was open: nothing more can be read of the old. The link keeps every choice.
-	onNewData(() => (s.failed.fresh = { text: 'New data came out while this page was open.', button: 'Load it', retry: () => { writeLink(); location.reload(); } }));
+	// newer data, or another version of the site, came out while this page was open: nothing more can be read of the old. The link keeps every choice.
+	onNewData((what) => (s.failed.fresh = { ...(what === 'data' ? { text: 'New data came out while this page was open.', button: 'Load it' } : { text: 'This page changed.', button: 'Load it again' }),
+		retry: () => { writeLink(); location.reload(); } }));
 	/** The map's filters. lngLats: the drawn areas' shapes, zero to two of them (#86). */
 	const params = () => ({ ...$state.snapshot(s.f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const pad = () => (s.phone ? 12 : 3); // taps get a bigger target on phones

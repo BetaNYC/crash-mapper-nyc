@@ -80,6 +80,13 @@ def ym(i: int) -> str:
     return f"{i // 12}-{i % 12 + 1:02d}"
 
 
+def no_gap(what: str, months) -> None:
+    """A month between two others with nothing in it was lost on the way: the site would call it a 0. Only the
+    newest months may be missing (the City is late with them), so nothing here asks what day it is."""
+    if gone := [ym(m) for m in range(min(months), max(months)) if m not in months]:
+        sys.exit(f"build_packs.py: {what}: nothing at all in {len(gone)} month(s) that are over: {', '.join(gone[:6])}")
+
+
 def deltas(values) -> list[int]:
     out, last = [], 0
     for v in values:
@@ -213,6 +220,7 @@ def load_tables(con: duckdb.DuckDBPyConnection, data: pathlib.Path) -> list[str]
     meta, n = json.loads((data / "meta.json").read_text()) if (data / "meta.json").exists() else {}, con.execute("SELECT count(*) FROM crash").fetchone()[0]
     if meta.get("rows", n) != n:
         sys.exit(f"build_packs.py: meta.json says {meta['rows']:,} crashes, the files have {n:,}")
+    no_gap("crashes", {r[0] for r in con.execute("SELECT DISTINCT ym FROM crash").fetchall()})
     sources = ["hurt", "none"]
     for src, kind, addr in (("parking", "[descriptor]", "addr"),
                             ("summons", "[veh_category, coalesce(chg_law_cd, ''), coalesce(violation_code, '')]", "NULL")):
@@ -224,6 +232,7 @@ def load_tables(con: duckdb.DuckDBPyConnection, data: pathlib.Path) -> list[str]
         found = {f"{y}-{m:02d}": n for y, m, n in con.execute(f"SELECT year, month, sum(n)::INT FROM read_parquet('{data}/{src}/*.parquet') GROUP BY 1, 2").fetchall()}
         if wrong := sorted(m for m in {**listed, **found} if listed.get(m) != found.get(m)):
             sys.exit(f"build_packs.py: {src}: its list and its files differ in {len(wrong)} month(s): {', '.join(wrong[:6])}")
+        no_gap(src, {int(m[:4]) * 12 + int(m[5:]) - 1 for m in found})
         con.execute(f"""CREATE TABLE {src} AS SELECT lon5, lat5, {AREA} AS area, CASE WHEN intersection IS NOT NULL THEN [intersection] END AS ix,
             coalesce(community_board::INT::VARCHAR, '{NO_BOARD}') AS board, year * 12 + month - 1 AS ym, {kind} AS kind,
             n, {addr} AS addr, TRUE AS geom
@@ -349,7 +358,10 @@ def build_id(data: pathlib.Path) -> str:
 
 def main() -> None:
     data = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "site/static/data"
-    # built beside the old packs and swapped in whole, so a stopped run never leaves half a set
+    # Built beside the old packs and put next to them whole. meta.json then names the new ones, and the old go last:
+    # wherever a run is stopped, meta.json names packs that are whole. What a stopped run left goes first.
+    for left in data.glob(".packs-*"):
+        shutil.rmtree(left)
     build = build_id(data)
     out, tmp = data / "packs", pathlib.Path(tempfile.mkdtemp(prefix=".packs-", dir=data))
     db = str(tmp / "rows.duckdb")
@@ -383,11 +395,16 @@ def main() -> None:
                                  if f.is_file() and f.name != "meta.json" and not f.relative_to(data).parts[0].startswith((".", "packs"))},
                               **{f"packs/{f.relative_to(tmp / 'packs').as_posix()}": f.stat().st_size for f in sorted(new.rglob("*")) if f.is_file()}})
     os.remove(db)
-    if out.exists():
-        shutil.rmtree(out)
-    new.parent.rename(out)
+    out.mkdir(exist_ok=True)
+    if (out / build).exists():  # the same data built again
+        (out / build).rename(tmp / "old")
+    new.rename(out / build)
     meta = data / "meta.json"
-    dump(meta, json.dumps({**(json.loads(meta.read_text()) if meta.exists() else {}), "build": build}, indent=2).encode())
+    dump(tmp / "meta.json", json.dumps({**(json.loads(meta.read_text()) if meta.exists() else {}), "build": build}, indent=2).encode())
+    (tmp / "meta.json").replace(meta)
+    for old in out.iterdir():
+        if old.name != build:
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
     shutil.rmtree(tmp)
     print(f"  build {build}")
     for d in sorted((out / build).iterdir()):

@@ -2,6 +2,7 @@
 // Ported in part from BikeStat's tests/chips.test.mjs (BetaNYC/bikestat, origin/main 2026-12-06).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { pageSource } from './sample.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import * as PL from '../src/lib/piles.js';
 import * as P from '../src/lib/parking.js';
@@ -162,12 +163,12 @@ test('3D colors: every lit face reaches 3:1 on the basemap by itself or against 
 });
 
 test('wiring: the summons layer passes its groups; colors come from one place', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	const page = pageSource();
 	assert.match(page, /groups: \{ order: SM\.GROUP_ORDER, color: SM\.groupColor, rowGroups: \(r\) => SM\.groupCounts\(r\.cats\) \}/);
 	assert.match(page, /each SM\.GROUPS as g/, 'the map legend shows the chip colors');
 	const filters = readFileSync('src/lib/Filters.svelte', 'utf8');
 	assert.match(filters, /each SM\.GROUPS as g/);
-	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
+	const overlay = readFileSync('src/lib/layers/overlay.svelte.js', 'utf8');
 	// every overlay's 3D label sits on its own column's top (parking too, since the shared scale)
 	assert.match(overlay, /'symbol-height-offset': \['coalesce', \['get', 'top'\], 0\]/);
 	assert.match(overlay, /\['concat', id\('square-'\), \['get', 'g'\]\]/);
@@ -217,7 +218,7 @@ test('shared scale: a 1-item pile next to an 872-item column still shows (MIN_CO
 });
 
 test('shared scale: wiring: every overlay draws 3D through stackColumns with the shared max', () => {
-	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
+	const overlay = readFileSync('src/lib/layers/overlay.svelte.js', 'utf8');
 	assert.match(overlay, /PL\.sharedMax\(\[pileRows\(\), \.\.\.dep\.others\(\)\.map\(\(o\) => o\.pileRows\(\)\)\]\)/);
 	assert.match(overlay, /PL\.stackColumns\(rws, zoom, \{[^}]*maxN, dash: G\?\.dash \?\? 0, extraR: cfg\.extraR \?\? 0 \}\)/);
 	assert.doesNotMatch(overlay, /P\.stackDiscs\(/, 'parking no longer stops at 12 discs in 3D');

@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import * as IJ from '../src/lib/injuries.js';
 import * as L from './old/layers-sql.js';
 import { injuryAnswer } from '../src/lib/data/points.js';
-import { crashPack } from './sample.mjs';
+import { crashPack, pageSource } from './sample.mjs';
+import { readLink } from '../src/lib/state/link.js';
 import * as PL from '../src/lib/piles.js';
 import * as P from '../src/lib/parking.js';
 import * as SM from '../src/lib/summons.js';
@@ -97,7 +98,7 @@ test('#118 disk colors: everyone injured is one orange, apart from deaths, parki
 });
 
 test('#118 deaths are the crash dots\' red, injuries their orange; the big circles are orange too', () => {
-	const css = readFileSync('src/app.css', 'utf8'), page = readFileSync('src/routes/+page.svelte', 'utf8');
+	const css = readFileSync('src/app.css', 'utf8'), page = pageSource();
 	const v = (name) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))[1];
 	assert.equal(IJ.KILLED_COLOR, v('orange-red'));
 	assert.equal(IJ.INJ_COLOR, v('orange'));
@@ -122,13 +123,14 @@ test('#118 marks: each person type has its own, in ink that reads on its fill, a
 });
 
 test('words: never "midblock"; the honest point note and the source in the card', () => {
-	for (const f of ['src/lib/injuries.js', 'src/lib/piles.js', 'src/lib/Filters.svelte', 'src/routes/+page.svelte'])
+	for (const f of ['src/lib/injuries.js', 'src/lib/piles.js', 'src/lib/Filters.svelte'])
 		assert.doesNotMatch(readFileSync(f, 'utf8'), /mid-?block/i, f);
+	assert.doesNotMatch(pageSource(), /mid-?block/i);
 	assert.match(IJ.POINT_NOTE, /Crash points are where NYPD placed the crash/);
 	assert.match(IJ.SOURCE_LINE, /NYPD Motor Vehicle Collisions – Crashes \(h9gi-nx95\), NYC Open Data/);
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	assert.match(page, /q\.set\('inj', '1'\)/, 'kept in the share link');
-	assert.match(page, /q\.get\('inj'\) === '1'/);
+	const page = pageSource();
+	assert.match(page, /if \(disks\) q\.set\('inj', '1'\)/, 'kept in the share link');
+	assert.equal(readLink({ hash: '#/?inj=1', search: '' }, '2026-12').disks, true);
 });
 
 // ---- disks replace the crash dots (Noel, 2026-12-06)
@@ -138,11 +140,12 @@ test('dots: disks on hide the crash circles; disks off bring them back', () => {
 });
 
 test('dots: wiring: the disks toggle sets the crash layer from crashDotsVisibility; the stats bar is not touched', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	assert.match(page, /onToggle: \(\) => \{\s*map\.setLayoutProperty\('crashes', 'visibility', IJ\.crashDotsVisibility\(ij\.s\.on\)\)/);
+	const page = pageSource();
+	assert.match(page, /if \(kind === 'ij'\) dots\.show\(map, crashDotsVisibility\(on\)\)/);
+	assert.match(page, /setLayoutProperty\(LAYER, 'visibility', visibility\)/);
 	// the disks follow the crash-type buttons: they count from the map's own filters (counted below)
 	assert.match(page, /open: openInjuries/);
-	assert.doesNotMatch(page, /StatsBar[^\n]*ij\./, 'the stats bar does not read the disks');
+	assert.doesNotMatch(page, /<Stats(Bar)?\b[^\n]*ij\./, 'the stats bar does not read the disks');
 });
 
 test('switch: "Show as disks" sits in Filter by Crash Type, after the type buttons, and nowhere else', () => {
@@ -159,16 +162,16 @@ test('switch: "Show as disks" sits in Filter by Crash Type, after the type butto
 });
 
 test('tap: the page opens the nearest pile of any layer, not the first layer it asks', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	assert.match(page, /OVERLAYS\.map\(\(o\) => \(\{ o, d: o\.distance\(e\) \}\)\)/);
+	const page = pageSource();
+	assert.match(page, /all\.map\(\(o\) => \(\{ o, d: o\.distance\(e\) \}\)\)/);
 	assert.doesNotMatch(page, /sm\.click\(e\) \|\| ij\.click\(e\)/);
 });
 
 test('#118 one count: a disk is a person; the crashes / people choice is gone; old injc= links still open', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	const page = pageSource();
 	const filters = readFileSync('src/lib/Filters.svelte', 'utf8');
 	assert.match(page, /shape: 'disk'/);
-	assert.doesNotMatch(page, /injc|ijCount/);
+	assert.doesNotMatch(page.replace('Ignored on purpose: injc, sh, utm_', ''), /injc|ijCount/);
 	assert.doesNotMatch(filters, /people hurt<|ijCount/);
 	for (const f of [page, filters]) assert.match(f, /each IJ\.TYPES as t[\s\S]{0,120}\{t\.mark\}/, 'the legend shows the marks');
 });

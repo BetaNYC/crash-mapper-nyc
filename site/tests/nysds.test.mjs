@@ -2,6 +2,7 @@
 // text contrast, no State branding.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { pageSource } from './sample.mjs';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -82,7 +83,7 @@ test('head: description and social tags; visits counted with BetaNYC\'s script, 
 });
 
 test('links on the dark phone cards are readable (4.5:1), not the browser blue', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	const page = pageSource();
 	const rule = page.match(/\.crash-card a \{ color: var\(--([\w-]+)\)/);
 	assert.ok(rule, 'a .crash-card a color rule');
 	// the card is --ui-grey: #3d3d3d at 94% over the map

@@ -1,4 +1,5 @@
 // Small packs for the tests, in the shape core/packed.js gives (pipeline/build_packs.py writes the real ones).
+import { readFileSync, readdirSync } from 'node:fs';
 import { monthName, monthNumber } from '../src/lib/data/plan.js';
 
 const list = () => { const a = []; return Object.assign((v) => { const k = JSON.stringify(v); let i = a.findIndex((x) => JSON.stringify(x) === k); if (i < 0) i = a.push(v) - 1; return i; }, { all: a }); };
@@ -29,3 +30,7 @@ export function pointPack(rows) {
 	return { columns: { n: col('n'), lon: col('lon'), lat: col('lat'), area: col('area'), month: rows.map((r) => monthNumber(r[3]) - first), kind: rows.map((r) => kinds(r[4])), count: rows.map((r) => r[5]) },
 		meta: { from: monthName(first), kinds: kinds.all, areas: areas.all }, extra: { columns: { addr: rows.map((r) => addrs(r[6] ?? '')) }, meta: { addrs: addrs.all } } };
 }
+
+/** The map page's own code, wherever a part of it lives: the page, its panels, its logic and its layers. */
+export const pageSource = () => ['src/routes/+page.svelte', 'src/lib/crashmap.svelte.js',
+	...['ui', 'layers', 'state'].flatMap((d) => readdirSync(`src/lib/${d}`).map((f) => `src/lib/${d}/${f}`))].map((f) => readFileSync(f, 'utf8')).join('\n');

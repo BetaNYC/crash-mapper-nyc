@@ -1,6 +1,7 @@
 // Full-screen map and folding panels (src/lib/panels.js), #102.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { pageSource } from './sample.mjs';
 import { readFileSync } from 'node:fs';
 import * as PN from '../src/lib/panels.js';
 
@@ -37,14 +38,14 @@ test('full screen hides every panel, and folding one keeps the others', () => {
 });
 
 test('page: one full-screen button per layout, pressed state, Escape, the link, a map resize', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	assert.equal((page.match(/class="full-btn[^"]*" aria-pressed=\{pn\.full\}/g) ?? []).length, 2, 'desktop and phone');
+	const page = pageSource();
+	assert.equal((page.match(/class="full-btn[^"]*" aria-pressed=\{s\.panels\.full\}/g) ?? []).length, 2, 'desktop and phone');
 	assert.match(page, /aria-label="Full-screen map"/);
-	assert.match(page, /PN\.writePanels\(q, pn, compact\)/);
-	assert.match(page, /compact = phone \|\| innerHeight < PN\.SHORT_PX/);
-	assert.match(page, /PN\.readPanels\(/);
+	assert.match(page, /writePanels\(q, panels, compact\)/);
+	assert.match(page, /compact = s\.phone \|\| innerHeight < SHORT_PX/);
+	assert.match(page, /readPanels\(q, compact\)/);
 	assert.match(page, /tick\(\)\.then\(\(\) => map\?\.resize\(\)\)/);
-	assert.match(page, /e\.key === 'Escape' && pn\.full/);
+	assert.match(page, /e\.key === 'Escape' && s\.panels\.full/);
 	// every panel folds on its own and comes back
 	assert.match(page, /setPanel\('legend', false\)/);
 	assert.match(page, /setPanel\('legend', true\)/);

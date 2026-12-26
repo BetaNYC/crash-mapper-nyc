@@ -10,8 +10,8 @@
 // two different things; side by side, each pile is its own count, and a spot with only one kind
 // shows only one pile. Grid circles are offset the same way.
 import * as maplibregl from 'maplibre-gl';
-import * as P from './parking.js';
-import * as PL from './piles.js';
+import * as P from '../parking.js';
+import * as PL from '../piles.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 /** Screen pixels each pile moves sideways when both overlays are on: piles stand 11 px

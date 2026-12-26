@@ -6,7 +6,7 @@ import * as SM from '../src/lib/summons.js';
 import * as P from '../src/lib/parking.js';
 import * as L from './old/layers-sql.js';
 import { layerAnswer } from '../src/lib/data/points.js';
-import { pointPack } from './sample.mjs';
+import { pageSource, pointPack } from './sample.mjs';
 
 const lum = (hex) => {
 	const [r, g, b] = hex.match(/\w\w/g).map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -23,9 +23,10 @@ const BASEMAP = ['#f2f3f0', '#eaeae6', '#e6e9e5', '#dce0dc', '#c2c8ca', '#ffffff
 
 test('words: the point note, never "midblock", anywhere in the site code', () => {
 	assert.equal(SM.POINT_NOTE, "NYPD's point for the block or corner, not the exact spot.");
-	const files = ['src/lib/summons.js', 'src/lib/overlay.svelte.js', 'src/lib/stations.js', 'src/lib/Filters.svelte',
-		'src/lib/Modal.svelte', 'src/routes/+page.svelte'];
+	const files = ['src/lib/summons.js', 'src/lib/layers/overlay.svelte.js', 'src/lib/stations.js', 'src/lib/Filters.svelte',
+		'src/lib/Modal.svelte'];
 	for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /mid-?block/i, f);
+	assert.doesNotMatch(pageSource(), /mid-?block/i);
 });
 
 test('categories: plain names only where the code says what it is', () => {
@@ -140,9 +141,9 @@ test('side by side: discs move east or west by the given pixels', () => {
 	const right = P.stackDiscs(rows, 16, 12, { dxPx: 7 }).features[0].geometry.coordinates[0];
 	const meters = (right[0][0] - mid[0][0]) * 111320 * Math.cos((40.7 * Math.PI) / 180);
 	assert.ok(Math.abs(meters - 7 * P.metersPerPixel(16)) < 0.01, `${meters} m`);
-	const overlay = readFileSync('src/lib/overlay.svelte.js', 'utf8');
+	const overlay = readFileSync('src/lib/layers/overlay.svelte.js', 'utf8');
 	assert.match(overlay, /side: -1 \| 0 \| 1/);
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	const page = pageSource();
 	assert.match(page, /key: 'pk'[\s\S]*?shape: 'circle', side: -1/);
 	assert.match(page, /key: 'sm'[\s\S]*?shape: 'square', side: 1/);
 	assert.match(page, /q\.set\('summons', 'true'\)/);

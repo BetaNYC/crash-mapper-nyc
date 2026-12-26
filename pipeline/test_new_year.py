@@ -100,7 +100,7 @@ def rehearse(root: pathlib.Path, out: pathlib.Path) -> dict[str, dict]:
         boardstat(root / "boardstat", newest)
         names = [*months(*ytd[:2]), *ytd[2:]] if ytd else []
         fs.fetch(FakePortal(summonses(names), fs.DATASETS[fs.YTD], rows_updated=changed), fs.YTD, raw=raw / "summons", today=f"{today:%Y-%m}")
-        bad = {s: run(s, *a) for s, a in (("build.py", ()), ("build_parking.py", ("--source", root / "boardstat")), ("build_summons.py", ()))}
+        bad = {s: run(s, *a) for s, a in (("build.py", ()), ("build_parking.py", ("--source", root / "boardstat")), ("build_summons.py", (f"{today:%Y-%m}",)))}
         if not (site / "addresses.parquet").exists():
             duckdb.sql(f"""COPY (SELECT 'BROADWAY' AS skey, '250' AS num, '1' AS boro, '250 BROADWAY' AS label, '10007' AS zip, -74.007 AS lon, 40.713 AS lat,
                 'Manhattan' AS borough, 101 AS community_board, 1 AS city_council) TO '{site}/addresses.parquet'""")

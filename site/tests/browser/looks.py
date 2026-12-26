@@ -11,6 +11,7 @@ import pathlib
 from playwright.async_api import async_playwright
 
 SIZES = [(377, 580), (390, 844), (466, 678), (669, 820), (820, 1180), (951, 537), (1440, 900)]
+BARS = [(768, 1024), (880, 700), (1024, 768), (1180, 820)]  # and the stats bar at the widths between
 PAGES = {"map": "", "layers": "#/?startDate=2026-08&endDate=2026-08&lat=40.72&lng=-73.99&zoom=12&parking=true&summons=true", "trend": "#/?view=trend&geo=city_council&primary=City%20Council%2022",
          "compare": "#/?view=compare&geo=community_board&primary=Brooklyn,%20Community%20Board%20306", "vehicle": "#/?view=vehicle", "rank": "#/?view=rank&geo=borough"}
 OVERLAP = """() => { // fixed controls a person can press: none may sit on another (the stats bar's fold button is meant to)
@@ -18,6 +19,9 @@ OVERLAP = """() => { // fixed controls a person can press: none may sit on anoth
     .filter((e) => e.offsetParent !== null && !e.closest('.chart-app') && getComputedStyle(e).visibility === 'visible').map((e) => [e.className.toString().slice(0, 30), e.getBoundingClientRect()]).filter(([, b]) => b.width && b.height);
   const out = [];
   if (document.querySelector('.chart-app')) return out;
+  // the words in the stats bar, as wide as the words themselves
+  const words = [...document.querySelectorAll('.bar .head h6, .bar .row p, .bar .c3 h6, .bar .c3 ul, .bar .c2 h6')].map((e) => { const g = document.createRange(); g.selectNodeContents(e); return [e.innerText.slice(0, 12), e.tagName === 'UL' ? e.getBoundingClientRect() : g.getBoundingClientRect()]; });
+  words.forEach(([a, x], i) => words.slice(i + 1).forEach(([b, y]) => { if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 3) out.push(`stats: "${a}" on "${b}"`); }));
   r.forEach(([a, x], i) => r.slice(i + 1).forEach(([b, y]) => { const w = Math.min(x.right, y.right) - Math.max(x.left, y.left), h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top); if (w > 2 && h > 2 && a !== b && !/fold-bar/.test(b)) out.push(`${a} on ${b} (${Math.round(w)}x${Math.round(h)})`); }));
   return out; }"""
 
@@ -52,7 +56,7 @@ async def main(a):
                 await ctx.close()
                 return len(say)
 
-        n = sum(await asyncio.gather(*(one(k, v, *s) for k, v in PAGES.items() if a.only in k for s in SIZES)))
+        n = sum(await asyncio.gather(*(one(k, v, *s) for k, v in {**PAGES, "map, long range": "#/?startDate=2012-07&endDate=2026-12"}.items() if a.only in k for s in SIZES + (BARS if "map" in k else []))))
         await browser.close()
         print(f"{a.browser}: {n} problems")
 

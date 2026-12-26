@@ -81,7 +81,9 @@
 		{/each}
 	</svg>
 {:else}
-<div class="compare" bind:clientWidth={width}>
+<!-- it scrolls, so a keyboard must reach it (#130) -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="compare" tabindex="0" role="region" aria-label="Period A and Period B, side by side" bind:clientWidth={width}>
 	<div class="row">
 		{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
 			<div class="head">

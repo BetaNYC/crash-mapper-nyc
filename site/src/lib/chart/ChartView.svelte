@@ -246,10 +246,10 @@
 	.grid-left { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 55px 100px minmax(0, 1fr) minmax(65px, auto); overflow: hidden; background: #3d3d3d; min-width: 0; min-height: 0; }
 	.header { display: flex; align-items: center; gap: 10px; padding: 0 20px; min-width: 0; background: #f6f5f6; border-bottom: 2px solid #989898; }
 	.logo { width: 33px; height: 33px; display: block; }
-	.title { font-size: clamp(16px, 1.9vw, 26px); font-weight: 400; color: rgba(23, 131, 143, .8); text-transform: uppercase; white-space: nowrap; margin: 0; }
+	.title { font-size: clamp(16px, 1.9vw, 26px); font-weight: 400; color: var(--marine-light); text-transform: uppercase; white-space: nowrap; margin: 0; }
 	.menu { display: flex; list-style: none; margin: 0 0 0 clamp(4px, 1.4vw, 20px); padding: 0; gap: 4px; flex: 0 0 auto; }
-	.menu button { border: 0; background: none; padding: 0 10px; font: 400 14px var(--roboto); color: rgba(23, 131, 143, .9); cursor: pointer; height: auto; }
-	.menu button.active { font-weight: 700; background: none; color: rgba(23, 131, 143, .9); }
+	.menu button { border: 0; background: none; padding: 0 10px; font: 400 14px var(--roboto); color: var(--marine-light); cursor: pointer; height: auto; }
+	.menu button.active { font-weight: 700; background: none; color: var(--marine-light); }
 	.menu button:hover { background: none; color: var(--marine); }
 	/* Narrow windows: as on the map page, the title words give way so the menu fits (#46). */
 	@media (max-width: 1180px) {
@@ -306,7 +306,7 @@
 	.chart-app.phone { grid-template-columns: minmax(0, 1fr); gap: 0; }
 	.phone .grid-left { grid-template-rows: 56px auto minmax(0, 1fr) auto; }
 	.phone .timeline-row { padding-bottom: 6px; }
-	.appbar { display: flex; align-items: center; gap: 8px; padding: 0 8px; background: rgba(250, 250, 250, .96); border-bottom: 1px solid #d8d8d8; min-width: 0; }
+	.appbar { display: flex; align-items: center; gap: 8px; padding: 0 8px; background: #fafafa; border-bottom: 1px solid #d8d8d8; min-width: 0; }
 	.appbar .logo { width: 30px; height: 30px; flex: 0 0 30px; }
 	.iconbtn { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border: 0; background: transparent;
 		border-radius: 6px; color: var(--marine); font-size: 22px; padding: 0; cursor: pointer; line-height: 1; }

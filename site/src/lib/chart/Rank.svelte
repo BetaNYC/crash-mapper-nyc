@@ -123,7 +123,9 @@
 
 {#if slot === 'controls'}
 	<div class="controls">
-		<div class="copy">
+		<!-- it scrolls, so a keyboard must reach it (#130) -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="copy" tabindex="0" role="region" aria-label="How the areas are ranked">
 			{#if picked.length}
 				<p>Ranked by crashes that injured or killed someone. The filters do not change this list.
 					<button class="link" onclick={onhelp}>How this is counted</button></p>

@@ -124,7 +124,9 @@
 		{/each}
 	</div>
 {:else}
-	<div class="vehicle" role="presentation" onpointerdown={hide} onscroll={hide}>
+	<!-- it scrolls, so a keyboard must reach it (#130) -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class="vehicle" tabindex="0" role="region" aria-label="People hurt, by vehicle type" onpointerdown={hide} onscroll={hide}>
 		<div class="row">
 			{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
 				<div class="head">
@@ -174,7 +176,7 @@
 	.wrapper { display: flex; align-items: flex-end; gap: 30px; margin: 12px 0 26px; min-width: 0; }
 	.bar { flex: 0 0 auto; }
 	.pie { display: flex; flex-direction: column-reverse; align-items: center; width: 110px; flex: 0 1 110px; min-width: 0; }
-	.total { width: 100%; text-align: center; color: #3d3d3d; font-size: 13px; margin-top: 5px; border-radius: 2px; }
+	.total { width: 100%; text-align: center; color: #1b1b1b; font-size: 13px; margin-top: 5px; border-radius: 2px; }
 	.person-icon { width: 35px; height: 35px; padding: 5px; border-radius: 50%; margin-bottom: 6px; display: flex; justify-content: center; align-items: center; }
 	.person-icon img { height: 100%; }
 	path { stroke: #3d3d3d; stroke-width: .5; }

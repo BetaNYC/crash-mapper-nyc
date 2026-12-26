@@ -101,4 +101,19 @@
 		.row p { font-size: 10px; }
 		.counter:nth-child(2) { padding-left: 4px; }
 	}
+	/* narrow desktop windows (768 to 1000px, a tablet upright): the totals ran into the factors, and Total into
+	   Cyclist. The two side columns shrink to their words. A window rule: a box cannot ask about its own width. */
+	@media (max-width: 1000px) { .bar { grid-template-columns: minmax(0, 1fr) 130px 62px; gap: 0 8px; } }
+	@media (max-width: 880px) {
+		.bar { grid-template-columns: minmax(0, 1fr) 84px 58px; gap: 0 6px; padding: 6px 4px 6px 6px; }
+		.head { gap: 6px; }
+		.head h6 { font-size: 10.5px; letter-spacing: -.1px; }
+		.row { gap: 0; }
+		.row p { font-size: 9.8px; letter-spacing: -.1px; }
+		.counter:nth-child(2) { padding-left: 2px; }
+		.num { flex-basis: 34px; }
+		.legend ul { padding-left: 0; }
+		.legend i { margin-right: 3px; }
+	}
+	@media (max-width: 800px) { .bar { grid-template-columns: minmax(0, 1fr) 74px 54px; } .counters { grid-template-columns: auto auto; } .row { gap: 1px; } .row p { font-size: 9.2px; } }
 </style>

@@ -110,6 +110,12 @@ test('status line: says what the data covers when the dates go past it', () => {
 	assert.match(SM.statusLine({ ...base, startDate: '2026-08', endDate: '2026-09' }), /^1,200 summonses\. Circles/);
 	assert.match(SM.statusLine({ ...base, mode: 'stacks', startDate: '2026-08', endDate: '2026-09' }), /Each square is one summons, colored by vehicle type; a pile stops at 12, its colors in proportion/);
 	assert.match(SM.statusLine({ ...base, total: 0, startDate: '2026-08', endDate: '2026-09' }), /^No summonses/);
+	// after a new year (#136): months in neither of NYPD's files are not "no summonses"
+	const late = { ...base, lastMonth: '2027-03', gone: ['2026-10', '2026-11', '2026-12'] };
+	assert.equal(SM.statusLine({ ...late, total: 0, startDate: '2026-11', endDate: '2026-12' }), 'NYPD has not published November 2026 to December 2026 yet, so no summonses show for these dates.');
+	assert.match(SM.statusLine({ ...late, startDate: '2026-12', endDate: '2027-01' }), /^1,200 summonses \(NYPD has not published December 2026 yet\)/);
+	assert.match(SM.statusLine({ ...late, total: 0, startDate: '2026-12', endDate: '2027-01' }), /^No summonses for these dates, area and vehicle types \(NYPD has not published December 2026 yet\)/);
+	assert.match(SM.statusLine({ ...late, startDate: '2027-01', endDate: '2027-02' }), /^1,200 summonses\. /);
 });
 
 test('colors: 3:1 on every basemap fill, flat and 3D, and far from the crash colors', () => {

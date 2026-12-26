@@ -9,7 +9,7 @@ soda.py's polite client: one request at a time, at least 2 s apart, an app token
 SOCRATA_APP_TOKEN is set, Retry-After honored on 429 and 503 (Data SOP rule 10).
 
 The query is fetch_soda.sh's (https://dev.socrata.com/docs/queries, /docs/paging):
-  /resource/h9gi-nx95.csv  $where=crash_date >= 'SINCE'  $order=collision_id
+  /resource/h9gi-nx95.csv  $where=crash_date from 'SINCE' to today  $order=collision_id
                            $limit=50000  $offset=0, 50000, ...
 with every column, as before (build.py reads the columns it needs by name).
 
@@ -50,11 +50,12 @@ def rows_in(body: bytes) -> int:
     return sum(1 for _ in reader)
 
 
-def fetch(portal: soda.Portal, since: str, out: pathlib.Path) -> dict:
+def fetch(portal: soda.Portal, since: str, out: pathlib.Path, today: dt.date | None = None) -> dict:
     meta = portal.meta(DATASET)
     if NAME.lower() not in (meta.get("name") or "").lower():
         raise SystemExit(f"{DATASET} is now named {meta.get('name')!r}, expected {NAME!r}; check the portal")
-    where = f"crash_date >= '{since}'"
+    # never a date that has not come yet (a wrong year, typed around New Year): one would make it the newest month
+    where = f"crash_date >= '{since}' AND crash_date <= '{today or dt.date.today()}'"
     total = int(json.loads(portal.get(f"/resource/{DATASET}.json", {"$select": "count(*) AS n", "$where": where}))[0]["n"])
     log("count", since=since, rows=total)
     tmp = out.parent / f".{out.name}.tmp"

@@ -31,7 +31,8 @@ columns and :@computed_region_* columns are never used (rule 3).
 
 Checks (Data SOP rule 12): one count query per dataset gives each month's summonses
 (date_trunc_ym, count(*)); a month's pages must add up to it or the run stops. Summonses with
-no violation_date are counted (`no_date`) and not fetched.
+no violation_date are counted (`no_date`) and not fetched. A month that has not come yet is a typo date
+(more likely around New Year): it is logged and left out.
 
 Polite (rule 10, #96): soda.py, one request at a time, 2 s apart, Retry-After honored.
 
@@ -164,6 +165,9 @@ def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path =
             log("skip", dataset=ds, reason="rowsUpdatedAt unchanged", summonses=old["summonses"])
             return old
     counts, no_date = month_counts(portal, ds)
+    today = today or dt.date.today().strftime("%Y-%m")
+    if later := {m: counts.pop(m) for m in sorted(counts) if m > today}:  # typo dates, as the ones before 2018
+        log("later", dataset=ds, months=later, reason="a date that has not come yet; left out")
     log("counts", dataset=ds, months=len(counts), summonses=sum(counts.values()), no_date=no_date)
     if not counts and ds != YTD:  # only Year to Date can be empty, at the new year
         raise SystemExit(f"{ds}: the portal counts no summonses; keeping the last pull")
@@ -183,7 +187,7 @@ def fetch(portal: soda.Portal, ds: str, force: bool = False, raw: pathlib.Path =
         log("month", dataset=ds, month=month, summonses=want)
     prog_p.unlink(missing_ok=True)  # never written when there are no months
     # ponytail: kept months stay in the saved pull for good (about 10 MB a year), used or not.
-    kept = kept_months(old, counts, today or dt.date.today().strftime("%Y-%m")) if ds == YTD else {}
+    kept = kept_months(old, counts, today) if ds == YTD else {}
     for month in kept:
         shutil.copyfile(folder / f"{month}.csv", tmp / f"{month}.csv")
         counts.pop(month, None)

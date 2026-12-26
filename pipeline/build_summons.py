@@ -18,7 +18,8 @@ What BetaNYC changes (say so wherever this is shown):
   late rows dated in an earlier year): then the historic month stays. On 2026-12-06 they did not
   overlap. Months before 2018-01 (typo dates) are left out;
 - when Year to Date starts over in a new year, last year's months stay from the last pull until
-  Historic has them (#136; fetch_summons.py `kept`, listed in meta.json as kept_months);
+  Historic has them (#136; fetch_summons.py `kept`, listed in meta.json as kept_months); a month then in
+  neither file is listed as not_published, and the site says so;
 - points outside NYC_BOX, or at 0/0, are counted as "not on the map" and left off;
 - each point is rounded to 5 decimals (about 1 m), and points within MERGE_LAT5 / MERGE_LON5 of
   each other (about 3 m north-south, 3.4 m east-west) are joined at the busiest one, as BikeStat
@@ -48,6 +49,7 @@ import sys
 import duckdb
 
 from build import BOUNDARIES, REF, SITE  # same boundary tables and rules as the crashes
+from parking_months import months_between
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data/raw/summons"
@@ -258,6 +260,8 @@ def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.
         "points_joined": len(moved),
         "historic_months_dropped": dropped,
         "kept_months": sorted(kept),
+        # between two others, and in neither of NYPD's files (after a new year, #136): build_packs.py stops at any other hole
+        "not_published": [m for m in months_between(min(use), max(use)) if m not in use],
         "months": listed,
         "years": [{"year": int(y), "summonses": int(k)} for y, k in years],
         "categories": [{"category": c, "summonses": int(k), "on_map": int(m or 0)} for c, k, m in cats],

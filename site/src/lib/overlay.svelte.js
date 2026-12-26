@@ -203,7 +203,7 @@ export function createOverlay(cfg, dep) {
 		const zb = Math.floor(zoom);
 		if (!force && key === last.key && zb === last.zb && last.box && P.boxInside(viewBox, last.box)) { s.busy = false; return; }
 		const t1 = performance.now();
-		const lineArgs = { firstMonth: s.meta.first_month, lastMonth: s.meta.last_month, startDate: p.startDate, endDate: p.endDate, capNote: P.STACK_CAP };
+		const lineArgs = { firstMonth: s.meta.first_month, lastMonth: s.meta.last_month, gone: s.meta.not_published, startDate: p.startDate, endDate: p.endDate, capNote: P.STACK_CAP };
 		if (!months.length) {
 			for (const x of ['circles', 'chips', 'points', 'discs']) set(x, EMPTY);
 			rows = [];

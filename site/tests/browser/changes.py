@@ -67,8 +67,6 @@ async def old_list_is_gone(page, base, phone):
         await page.locator("summary", has_text="Filter by Boundary").click()
     await page.get_by_role("button", name="City Council District", exact=True).click()
     box = page.locator("details.acc", has_text="Filter by Boundary").get_by_role("combobox")
-    unfold = "document.querySelectorAll('details.acc').forEach((d) => (d.open = true))"  # a phone folds the section after a press, as 1.0 does
-    await page.evaluate(unfold)
     await box.click()
     await box.fill("Queens")
     await page.wait_for_timeout(300)
@@ -79,7 +77,6 @@ async def old_list_is_gone(page, base, phone):
         await page.wait_for_timeout(300)
     assert not re.search("identifier=[A-Z]", page.url), page.url
     go.set()
-    await page.evaluate(unfold)
     await box.fill("22")
     await page.locator("[role=option]", has_text="22").first.click()
     await wait(page, r"\b[1-9][\d,]* total crashes", "Council 22")
@@ -433,8 +430,60 @@ async def stats_button_keeps_the_focus(page, base, phone):
         assert want in await page.evaluate("document.activeElement.className"), f"no focus on {want}"
 
 
+async def sections_stay_as_left(page, base, phone):
+    """Map Options: only the person, or its own switch turning on, moves a section. A press beside it does not."""
+    is_open = "[...document.querySelectorAll('details.acc')].filter((d) => d.open).map((d) => d.querySelector('summary').textContent)"
+    date, area, crash, car, top, parking, summons = every = ["Filter by Date Range", "Filter by Boundary", "Filter by Crash Type",
+        "Filter by Vehicle Type Involved", "Top Intersections", "Illegal Parking (311)", "Traffic Summonses (NYPD)"]
+
+    async def check(want, what):
+        await page.wait_for_timeout(400)
+        got = await page.evaluate(is_open)
+        assert got == [x for x in every if x in want], f"{what}: open now {got}"
+
+    async def press(spot):
+        await (spot.tap() if phone else spot.click())
+
+    async def options(link):
+        await page.goto("about:blank")
+        await page.goto(base + "#/?startDate=2026-11&endDate=2026-11" + link)
+        await wait(page, r"3,328 total crashes", "the map")
+        if phone:
+            await press(page.get_by_role("button", name="Map Options"))
+
+    def head(name):
+        return page.locator("details.acc > summary", has_text=name)
+    await options("")
+    want = set() if phone else set(every)
+    await check(want, "at first")
+    for name, button in ((area, "City Council District"), (crash, "No Injury / Fatality"), (car, "Truck")):
+        if phone:
+            await press(head(name))
+        await press(page.get_by_role("button", name=button, exact=True))
+        await check(want := want | {name}, f"after {button}")
+    if phone:
+        await press(head(date))
+    await page.get_by_label("Start Year").select_option("2025")
+    await check(want := want | {date}, "after a new year")
+    await press(head(area))
+    await press(page.get_by_role("button", name="SUV", exact=True))
+    await check(want := want - {area}, "a closed one, after SUV")
+    for name, switch in ((top, "Top intersections"), (parking, "Illegal parking"), (summons, "Traffic summonses"), (crash, "Show as disks")):
+        flip = page.get_by_role("switch", name=re.compile(switch))
+        if name not in want:
+            await press(head(name))
+        for state in ("on", "off"):
+            await press(flip)
+            await check(want := want | {name}, f"{switch} {state}")
+        await press(head(name))
+        await page.locator("details.acc [role=switch]", has_text=switch).evaluate("(b) => b.click()")  # turned on from elsewhere
+        await check(want, f"{switch} on, with its section closed")
+    await options("&parking=true&inj=1")
+    await check({parking, crash} if phone else set(every), "a link with two switches on")
+
+
 CASES = [loading_not_old_numbers, old_list_is_gone, new_data, older_site_put_back, note_over_the_sheet, new_data_on_a_chart, chart_page_offline, chart_style_blocked, streets_blocked,
-         streets_half_blocked, streets_never_answer, phone_menu, hidden_map, zoom_buttons_follow_the_screen, stats_button_keeps_the_focus]
+         streets_half_blocked, streets_never_answer, phone_menu, hidden_map, sections_stay_as_left, zoom_buttons_follow_the_screen, stats_button_keeps_the_focus]
 
 
 async def main(a):

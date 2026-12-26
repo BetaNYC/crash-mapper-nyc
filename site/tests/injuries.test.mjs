@@ -157,8 +157,8 @@ test('switch: "Show as disks" sits in Filter by Crash Type, after the type butto
 	assert.equal(filters.match(/oninjuries/g).length, 3, 'one switch (plus the prop and its default)');
 	assert.doesNotMatch(filters, /<summary>Injuries &amp; Deaths/);
 	assert.match(filters, /class="fbtn pk-switch ij-switch" class:active=\{ij\.on\} role="switch" aria-checked=\{ij\.on\}/);
-	// the section opens on a phone (folded) while the disks are on
-	assert.match(filters, /<details class="acc" open=\{!folded \|\| ij\.on\}>\s*<summary>Filter by Crash Type/);
+	// the section opens on a phone (folded) when the disks turn on
+	assert.match(filters, /<details class="acc" \{@attach section\(\(\) => ij\.on\)\}>\s*<summary>Filter by Crash Type/);
 });
 
 test('tap: the page opens the nearest pile of any layer, not the first layer it asks', () => {

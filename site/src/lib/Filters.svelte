@@ -85,6 +85,14 @@
 			for (const g of ['injury', 'fatality']) for (const t in f.filterType[g]) f.filterType[g][t] = false;
 		onchange();
 	}
+
+	/** A section starts folded on a phone and open on a computer, and opens when its switch turns on. Else it stays as
+	 * the person left it. Not `open={…}`: Svelte writes that again when any button beside it changes. */
+	const section = (on = () => false) => (/** @type {HTMLDetailsElement} */ el) => {
+		const lit = $derived(on());
+		if (!folded) el.open = true;
+		$effect(() => { if (lit) el.open = true; });
+	};
 </script>
 
 <div class="filters">
@@ -105,7 +113,7 @@
 		</div>
 	{/if}
 
-	<details class="acc" open={!folded}>
+	<details class="acc" {@attach section()}>
 		<summary>Filter by Date Range</summary>
 		<div class="body dates">
 			{#each [['startDate', 'Start'], ['endDate', 'End']] as [which, prefix]}
@@ -124,7 +132,7 @@
 		</div>
 	</details>
 
-	<details class="acc" open={!folded}>
+	<details class="acc" {@attach section()}>
 		<summary>Filter by Boundary</summary>
 		<div class="body">
 			<p class="msg">Choose a boundary type, then click an area on the map to filter crashes within that area.</p>
@@ -157,7 +165,7 @@
 		</div>
 	</details>
 
-	<details class="acc" open={!folded || ij.on}>
+	<details class="acc" {@attach section(() => ij.on)}>
 		<summary>Filter by Crash Type</summary>
 		<div class="body cols">
 			<ul class="list">
@@ -194,7 +202,7 @@
 		</div>
 	</details>
 
-	<details class="acc" open={!folded}>
+	<details class="acc" {@attach section()}>
 		<summary>Filter by Vehicle Type Involved</summary>
 		<div class="body cols">
 			{#each VEHICLES as col}
@@ -209,7 +217,7 @@
 
 	<!-- #119: the picked board's top 50 (#83), on its own switch, off at first; the switch is always in
 	     sight, so people can find the lists (#93) -->
-	<details class="acc" open={!folded || top}>
+	<details class="acc" {@attach section(() => top)}>
 		<summary>Top Intersections</summary>
 		<div class="body">
 			<button class="fbtn pk-switch" class:active={top} role="switch" aria-checked={top} onclick={ontop}>
@@ -224,7 +232,7 @@
 	</details>
 
 	<!-- #36: one switch; the reports follow the dates and area above. -->
-	<details class="acc" open={!folded || pk.on}>
+	<details class="acc" {@attach section(() => pk.on)}>
 		<summary>Illegal Parking (311)</summary>
 		<div class="body">
 			<button class="fbtn pk-switch" class:active={pk.on} role="switch" aria-checked={pk.on} onclick={onparking}>
@@ -256,7 +264,7 @@
 	</details>
 
 	<!-- #84: NYPD traffic summonses, every vehicle type; can be on with parking (side by side). -->
-	<details class="acc" open={!folded || sm.on}>
+	<details class="acc" {@attach section(() => sm.on)}>
 		<summary>Traffic Summonses (NYPD)</summary>
 		<div class="body">
 			<button class="fbtn pk-switch sm-switch" class:active={sm.on} role="switch" aria-checked={sm.on} onclick={onsummons}>

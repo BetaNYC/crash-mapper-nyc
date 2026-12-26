@@ -20,12 +20,14 @@ no paid services. Every crash the City has published, 2012-07-01 to the latest C
 1. **Same data model.** `data/crashes_all_prod_v2.parquet` has the same 117 columns, names and
    order as CHEKPEDS's CARTO table `crashes_all_prod_v2`, rebuilt from NYC Open Data by porting
    the nightly job (`GreenInfo-Network/nyc-crash-mapper-etl-script`, `main.py`).
-2. **Same answers.** The app runs the original app's SQL (`sql_queries.js`), ported to DuckDB,
-   in the browser. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
+2. **Same answers.** The site counts in plain JavaScript (`site/src/lib/data/`). The original app's
+   SQL (`sql_queries.js`), ported to DuckDB, is the answer key (`site/tests/old/`): thousands of random
+   questions get the same numbers from both. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
    73 crashes, 74 pedestrians injured, 80 people injured: the same as the live site's query.
    (Checked with CHEKPEDS's district lines. Since #82 the districts are NYC Planning's lines (26d since #101),
    so district numbers can differ from the live site's; see Known gaps.)
-3. **No server.** Each filter change is a local query, about 0.1 to 0.3 seconds.
+3. **No server, no database in the browser.** The site loads the few small files a question needs
+   (one month of crashes is about 55 KB) and adds them up in milliseconds.
 
 ## How it matches (checked row by row against the live CARTO table)
 
@@ -248,19 +250,32 @@ crashmapper.org map links. Checked against the live site on 2026-11-18: Rank, Ci
 top four areas 2,894 / 2,830 / 2,609 / 2,531 here against 2,893 / 2,830 / 2,609 / 2,530 there.
 That check used CHEKPEDS's council lines; since #33 we use the current lines, so council numbers differ.
 
-Data files the pipeline writes for them (`site/static/data/`):
-- `crashes/<year>.parquet` (4-10 MB each, ~100 MB in all): one file per year; the browser loads
-  only the years the date filter covers (`src/lib/db.js` `loadYears`). A drawn area on the chart
-  pages loads every year.
-- `chart.parquet` (9 MB): monthly sums per area, with the vehicle flags and the `*_by<vehicle>`
-  blame columns.
-- `chart_ix.parquet` (0.5 MB): the same monthly sums for the 500 intersections, one row per crash
-  and circle, so a crash inside two overlapping circles counts for both, as on the original and in
-  the list. Kept apart so it never counts twice in any other area. Loaded only for Intersection.
-- `blame.parquet` (10 MB): the blame columns per crash, for a drawn Custom Area.
-- Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only:
-  `intersection` (the first circle) and `intersections` (every circle it is in, which the map's
-  filter uses). `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
+Their numbers come from the small files below. `chart.parquet`, `chart_ix.parquet` and `blame.parquet`
+(monthly sums per area, per intersection circle, and the blame columns per crash) are still built: the
+tests check the new counting against them.
+
+## The small files the site reads (`site/static/data/packs/`)
+
+`pipeline/build_packs.py` cuts them from the Parquet files the other build scripts write. It asks no
+server, so it also runs on a saved copy of the site: `uv run pipeline/build_packs.py [data folder]`.
+
+- **Crashes** are cut three ways: one file per month, per year, and per community board. The site picks
+  the fewest new bytes (`site/src/lib/data/plan.js`): a short range reads months, a long one years, a long
+  one in one area only the boards that area touches. Crashes that hurt or killed someone (`hurt`, about a
+  quarter) are apart from the others (`none`), since the map's first view counts only the first kind.
+- `hurtx`, `nonex` and `parkingx` hold, row for row, what only the CSV download or a pile's card needs.
+- **Totals** (`totals/citywide.json`, about 270 KB for every month since 2012, and one per borough): crashes
+  and people per month, vehicle types and harm. Any dates and filters are a sum of its rows, so a long
+  range shows its numbers first and its dots after. The chart pages' city and borough lines read them too.
+- **Rank** (`rank/<boundary>.json`), **parking** and **summons** (month, year, board), and **address**
+  (1,024 files by house number, so one search reads one file of about 50 KB).
+- `index.json`: every file's size, each board's box, and the boards each area touches.
+- The `.bin` files are packed columns (`pipeline/packed.py`, `site/src/lib/core/packed.js`, from the core
+  BetaNYC's maps share). GitHub Pages gzips them.
+
+Check the counting: `cd site && node tests/same_numbers.mjs 2400` (about a minute and a half, on built data).
+A crash inside a high-crash intersection carries its key (`BOROUGH, NAME|id`): `intersections` lists every
+circle it is in (#63). `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
 
 Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS).
 
@@ -291,16 +306,18 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/build_parking.py`: illegal parking complaints to 311 for the map layer (#36), read
   from BoardStat's published files; writes `site/static/data/parking/`.
 - `pipeline/validate.py`: compares with the live CARTO table.
-- `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.
-  - `src/lib/sql.js`: the original queries, ported. Changes are marked `CHANGED`.
-  - `src/lib/db.js`: DuckDB in the browser.
+- `pipeline/build_packs.py`: the small files the site reads; see above.
+- `site/`: SvelteKit 3, Svelte 5, MapLibre 6.
+  - `src/lib/data/`: the data. `store.js` loads files, `plan.js` picks them, `crashes.js` counts the map and
+    the CSV, `points.js` the layers, `months.js` the charts; `ask.js` puts them together for the pages.
+  - `src/lib/core/`: a pinned copy of the core BetaNYC's maps share (`CORE.json` names the commit). Do not edit it here.
+  - `src/lib/LoadNotes.svelte`: what is loading, and what did not load, with "Try again".
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
   - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
   - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
   - `src/lib/drawn.js`, `drawn.svelte.js`, `DrawnAreas.svelte`: the areas people draw: the link, the list, the buttons (#86).
-  - `src/lib/custom.js`: the crashes and overlay points inside them (`custom_ids`, with the area's number, and `<overlay>_custom`).
   - `src/lib/overlay.svelte.js`: one engine for the map overlays (parking, summons): grid,
     piles, 3D, side by side when both are on.
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
@@ -309,12 +326,13 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/panels.js`: full-screen map and folding panels, and their keys in the link.
   - `src/lib/stations.js`: the NYPD station houses layer (from BikeStat).
   - `src/app.css`, `src/routes/+layout.svelte`: NYSDS tokens with CHEKPEDS's colors (#100).
-  - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
+  - `src/lib/chart/`: the chart pages. `data.js` has the fields and labels; `ChartView.svelte` is the
     frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.
     `names.js`: each area's key and label (boards and precincts take their borough from their
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
-  - `tests/`: unit tests and the parity smoke test; `tests/fixtures/council22.parquet` is
+  - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
+    `tests/browser/` compares two builds link by link, blocks each file, and times a slow phone (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)

@@ -68,8 +68,9 @@ async def main(a):
 
             await step("first visit", lambda: page.goto(a.url, wait_until="commit"), "() => window.t?.total()")
             out["first paint"] = [round(await page.evaluate("performance.getEntriesByName('first-contentful-paint')[0]?.startTime / 1000"), 1), 0]
-            await page.goto("about:blank")
-            await step("second visit", lambda: page.goto(a.url, wait_until="commit"), "() => window.t?.total()")
+            if not a.once:
+                await page.goto("about:blank")
+                await step("second visit", lambda: page.goto(a.url, wait_until="commit"), "() => window.t?.total()")
             await page.wait_for_function("t.open()")
             await asyncio.sleep(0.5)
             if a.trip == "dates":
@@ -119,5 +120,6 @@ if __name__ == "__main__":
     q.add_argument("--runs", type=int, default=1)
     q.add_argument("--trip", default="dates", choices=["dates", "layers", "charts"], help="what to tap after the first visit; each is about a minute")
     q.add_argument("--skip-long", action="store_true")
+    q.add_argument("--once", action="store_true", help="skip the second visit")
     q.add_argument("--limit", type=int, default=40, help="give up on a step after this many seconds")
     asyncio.run(main(q.parse_args()))

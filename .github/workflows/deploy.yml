@@ -200,6 +200,11 @@ jobs:
           uv run pipeline/fetch_pad.py
           uv run pipeline/build_addresses.py data/cache/pad/pad.parquet
 
+      # The small files the site counts from, cut from everything built above; asks no server.
+      - name: Build the small files the site reads
+        if: steps.path.outputs.full == 'true'
+        run: uv run pipeline/build_packs.py
+
       # License plates must never be published (Data SOP rule 7). The pipeline never downloads
       # them; this stops the deploy if a plate column name ever shows up in the built data.
       - name: No license plates in the built data

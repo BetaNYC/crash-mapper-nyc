@@ -21,7 +21,7 @@ def build(data: str, db: str) -> None:
     pathlib.Path(db).unlink(missing_ok=True)
     con = duckdb.connect(db)
     con.execute(f"CREATE TABLE crashes_all_prod_v2 AS SELECT * FROM read_parquet('{data}/crashes/*.parquet')")
-    for t, f in [("chart", "chart"), ("chart_ix", "chart_ix"), ("blame", "blame"), ("parking", "parking/*"), ("summons", "summons/*")]:
+    for t, f in [("chart", "chart"), ("chart_ix", "chart_ix"), ("blame", "blame"), ("parking", "parking/*"), ("summons", "summons/*"), ("addresses", "addresses")]:
         if list(pathlib.Path(data).glob(f"{f}.parquet")):
             con.execute(f"CREATE TABLE {t} AS SELECT * FROM read_parquet('{data}/{f}.parquet')")
     # The layers never worked with an intersection picked: their files name the column in the singular,

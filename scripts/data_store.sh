@@ -6,8 +6,8 @@
 #   data_store.sh save FOLDER [--fewer-ok]
 #                                  keep FOLDER (site/static/data) as a new file, and the last few before it.
 #                                  Refused when a file or a month is missing, or when there is much less in it than
-#                                  in the file before it (pipeline/check_data.py). --fewer-ok, this once: a person
-#                                  says fewer is right; never for a missing month
+#                                  in the file before it, or a month less (pipeline/check_data.py). --fewer-ok, this
+#                                  once: a person says that is right
 #   data_store.sh restore FOLDER   put the newest file made by this version of the code in FOLDER (a new folder)
 #
 # restore ends with 3 when no file was made by this version: the data must be built first. GitHub not

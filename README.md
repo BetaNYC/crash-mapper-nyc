@@ -227,7 +227,10 @@ GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site
   starts the next one. If a source is down the run stops and the last good data stays. Data with a file missing
   or empty, or with a month gone, over 1% fewer crashes, or a month over 20% down from the last kept data, is not
   kept (`pipeline/check_data.py`; crashes, parking complaints and summonses).
-- **If the City really took that many back**, say so once, for one run: `gh workflow run data.yml -f fewer_ok=true`. A month that is gone still stops it.
+- **If the City really took that many back**, say so once, for one run: `gh workflow run data.yml -f fewer_ok=true`. That
+  goes for a month that is gone too. A month of summonses the last kept data did not have either is one NYPD has not
+  published, and stops nothing. Crashes and parking complaints come every month: a month with none between two others is never kept.
+- **1.0's scripts go out too, for now** (#152): someone who comes back with the old page still in the browser gets a working page.
 - **The site** (`.github/workflows/deploy.yml`, "Build and deploy") runs on every push to `main`. It takes the
   newest kept data, checks it, builds the pages and publishes. It asks no City server for anything, so a
   change to a page still goes out when they are down.

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       fewer_ok:
-        description: "This once: keep the data also when it has far fewer crashes, complaints or summonses than the last (never when a month is missing)"
+        description: "This once: keep the data also when it has far fewer crashes, complaints or summonses than the last, or a month less"
         type: boolean
         default: false
   schedule:

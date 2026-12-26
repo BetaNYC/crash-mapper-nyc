@@ -227,11 +227,13 @@ def load_tables(con: duckdb.DuckDBPyConnection, data: pathlib.Path) -> list[str]
             print(f"no {src} data; the site says so when the layer is turned on")
             continue
         # A month the layer's list names must be whole: a missing one would show as a month with none.
-        listed = {m["month"]: m.get("complaints", m.get("summonses")) for m in json.loads((data / src / "meta.json").read_text())["months"]}
+        layer = json.loads((data / src / "meta.json").read_text())
+        listed = {m["month"]: m.get("complaints", m.get("summonses")) for m in layer["months"]}
         found = {f"{y}-{m:02d}": n for y, m, n in con.execute(f"SELECT year, month, sum(n)::INT FROM read_parquet('{data}/{src}/*.parquet') GROUP BY 1, 2").fetchall()}
         if wrong := sorted(m for m in {**listed, **found} if listed.get(m) != found.get(m)):
             sys.exit(f"build_packs.py: {src}: its list and its files differ in {len(wrong)} month(s): {', '.join(wrong[:6])}")
-        no_gap(src, {int(m[:4]) * 12 + int(m[5:]) - 1 for m in found})
+        # not a hole made here: NYPD's files skip it (build_summons.py), and the page says so
+        no_gap(src, {int(m[:4]) * 12 + int(m[5:]) - 1 for m in [*found, *layer.get("not_published", [])]})
         con.execute(f"""CREATE TABLE {src} AS SELECT lon5, lat5, {AREA} AS area, CASE WHEN intersection IS NOT NULL THEN [intersection] END AS ix,
             coalesce(community_board::INT::VARCHAR, '{NO_BOARD}') AS board, year * 12 + month - 1 AS ym, {kind} AS kind,
             n, {addr} AS addr, TRUE AS geom

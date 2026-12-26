@@ -2,6 +2,7 @@
 	// Phone (approved mockups 2026-11-18): app bar, stats bar, the Map Options and Stats sheets, the menu.
 	// On the chart pages the chart's own app bar takes over (#30); the menu opens over them too.
 	import { tick } from 'svelte';
+	import { ABOUT } from '../state/place.js';
 	import Sheet from '../Sheet.svelte';
 	import Stats from '../Stats.svelte';
 	import { dayRange } from '../range.js';
@@ -82,9 +83,9 @@
 				<li><button class:active={s.view === k} aria-current={s.view === k ? 'page' : undefined} onclick={() => m.go(k)}>{label}</button></li>
 			{/each}
 			<li class="sep"></li>
-			<li><button onclick={() => openModal('about')}>About</button></li>
-			<li><button onclick={() => openModal('disclaimer')}>Disclaimer</button></li>
-			<li><button onclick={() => openModal('copyright')}>Copyright</button></li>
+			<li><a href={ABOUT} data-sveltekit-reload>About</a></li>
+			<li><a href="{ABOUT}#disclaimer" data-sveltekit-reload>Disclaimer</a></li>
+			<li><a href="{ABOUT}#copyright" data-sveltekit-reload>Copyright</a></li>
 			<li><button onclick={() => openModal('help')}>Help</button></li>
 			<li><button onclick={() => openModal('share-url')}>Share</button></li>
 		</ul>
@@ -120,7 +121,7 @@
 	.drawer::backdrop { background: rgba(0, 0, 0, .45); }
 	.dhead { position: sticky; top: 0; z-index: 1; background: #fafafa; height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid #ddd; }
 	.drawer ul { list-style: none; margin: 0; padding: 8px 0; }
-	.drawer li button { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 52px; padding: 0 20px; border: 0;
+	.drawer li :is(button, a) { text-decoration: none; display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 52px; padding: 0 20px; border: 0;
 		border-left: 4px solid transparent; background: none; text-align: left; color: var(--title); font: 17px var(--roboto); cursor: pointer; }
 	.drawer li button.active { font-weight: 700; color: var(--marine); border-left-color: var(--yellow-orange); background: #fff6d9; }
 	.drawer .sep { height: 1px; background: #e2e2e2; margin: 6px 16px; }

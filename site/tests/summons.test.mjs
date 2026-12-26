@@ -7,6 +7,10 @@ import * as P from '../src/lib/parking.js';
 import * as L from './old/layers-sql.js';
 import { layerAnswer } from '../src/lib/data/points.js';
 import { pageSource, pointPack } from './sample.mjs';
+import CODES from '../src/lib/violation-codes.json' with { type: 'json' };
+
+const alone = SM.codeLabel('NYCTRR', '403A5'); // before the words are here
+await SM.loadWords();
 
 const lum = (hex) => {
 	const [r, g, b] = hex.match(/\w\w/g).map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -43,20 +47,21 @@ test('law: NYC through 2024 and NYCTRR from 2024 are one law', () => {
 	assert.equal(SM.lawGroup('VTL'), 'VTL');
 	assert.equal(SM.codeLabel('NYCTRR', '403A5'), 'Disobeyed stop sign NYC (403A5, City rule)');
 	assert.equal(SM.codeLabel('NYC', '403A5'), SM.codeLabel('NYCTRR', '403A5'));
+	assert.equal(alone, '403A5 (City rule)');
 	assert.equal(SM.codeLabel('TBTA', '1'), '1 (TBTA)');
 	assert.match(L.summonsPointsSQL('TRUE', [[-74, 40.7], [-73.9, 40.8]]), /CASE WHEN chg_law_cd IN \('NYC', 'NYCTRR'\) THEN 'NYC'/);
 });
 
-test('#122 codes: words only for that law, the code alone with no match, and Help lists them all', () => {
+test('#122 codes: words only for that law, the code alone with no match, and About lists them all', () => {
 	assert.equal(SM.codeLabel('VTL', '4011AG'), '4011AG (State law)'); // DMV has no 4011AG
 	assert.equal(SM.codeLabel('NYC', '1110A'), '1110A (City rule)', 'a State code under City rules gets no State words');
 	assert.equal(SM.codeLabel('', ''), '(no code) (law not given)');
-	const all = SM.codeList();
+	const all = SM.codeList(CODES);
 	assert.equal(all[0].name, 'NYS Vehicle and Traffic Law');
 	assert.ok(all[0].rows.some(([c, w]) => c === '4011AG' && w === null), 'codes with no words are listed too');
-	assert.deepEqual(SM.codeList(' 1110a ')[0].rows.map(([c]) => c), ['1110A', '1110AB']);
-	assert.ok(SM.codeList('HELMET').length);
-	assert.deepEqual(SM.codeList('zzzz'), []);
+	assert.deepEqual(SM.codeList(CODES, ' 1110a ')[0].rows.map(([c]) => c), ['1110A', '1110AB']);
+	assert.ok(SM.codeList(CODES, 'HELMET').length);
+	assert.deepEqual(SM.codeList(CODES, 'zzzz'), []);
 });
 
 test('where: the crash map\'s dates and area, the categories switched off, the drawn area table', () => {

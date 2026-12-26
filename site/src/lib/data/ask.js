@@ -5,7 +5,7 @@ import { csvParts, mapAnswer, sourcesFor, totalsAnswer } from './crashes.js';
 import { injuryAnswer, layerAnswer } from './points.js';
 import { areaMonths, rankMonths, seenTest, totalsMonths } from './months.js';
 import { parkingWords } from '../parking.js';
-import { summonsWords } from '../summons.js';
+import { loadWords, summonsWords } from '../summons.js';
 import { areaKey } from '../chart/names.js';
 
 /** Past this many bytes (before gzip) of crashes, the totals come first, from their own small file. */
@@ -64,7 +64,8 @@ const openLayer = (source, words, extra = '') => async (p, off, onProgress) => {
 	};
 };
 export const openParking = openLayer('parking', parkingWords, 'parkingx');
-export const openSummons = openLayer('summons', summonsWords);
+const openRows = openLayer('summons', summonsWords);
+export const openSummons = async (...ask) => (await Promise.all([openRows(...ask), loadWords()]))[0];
 export async function openInjuries(p, _off, onProgress) {
 	const index = await indexFor(p);
 	return { answer: injuryAnswer(await get(plan(index, p, 'hurt', { here: isHere }), onProgress), p) };

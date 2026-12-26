@@ -2,6 +2,7 @@
 	// The original "Map Options" panel (nyc-crash-mapper src/components/OptionsFilters): same
 	// sections, labels, order and two-column lists. Desktop shows it in the right-hand panel;
 	// phones show it in a bottom sheet with each section folded (details).
+	import { ABOUT } from './state/place.js';
 	import AddressSearch from './AddressSearch.svelte';
 	import BoardIx from './BoardIx.svelte';
 	import { areaLabel } from './areas.js';
@@ -36,13 +37,13 @@
 	 *   onpick: (r: any) => void, ondownload: () => void, drawing?: boolean, oncancel?: () => void,
 	 *   ondraw?: (i: number) => void, ondrawn?: () => void, onrename?: () => void,
 	 *   pk?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
-	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onhelp?: () => void, onrank?: () => void,
+	 *   onparking?: () => void, onparkingtype?: (t: string) => void, onrank?: () => void,
 	 *   onfly?: (r: any) => void, sm?: { on: boolean, meta: any, off: string[], line: string, busy: boolean },
 	 *   onsummons?: () => void, onsummonstype?: (t: any) => void, sh?: { line: string },
 	 *   top?: boolean, ontop?: () => void, ij?: { on: boolean, line: string, busy: boolean }, oninjuries?: () => void }} */
 	let { f, identifiers, minMonth, maxMonth, maxDate, picked, folded = false, onchange, onarea, onpick, ondownload,
 		drawing = false, oncancel = () => {}, ondraw = () => {}, ondrawn = () => {}, onrename = () => {}, pk = { on: false, meta: null, off: [], line: '', busy: false },
-		onparking = () => {}, onparkingtype = () => {}, onhelp = () => {}, onrank = () => {}, onfly,
+		onparking = () => {}, onparkingtype = () => {}, onrank = () => {}, onfly,
 		sm = { on: false, meta: null, off: [], line: '', busy: false }, onsummons = () => {}, onsummonstype = () => {},
 		sh = { line: '' }, top = false, ontop = () => {}, ij = { on: false, line: '', busy: false }, oninjuries = () => {} } = $props();
 	const fmt = (v) => (v ?? 0).toLocaleString('en-US');
@@ -147,7 +148,7 @@
 				<p class="msg small ix-note">The 500 intersections with the most crashes that injured or killed someone, {w.start} to {w.end}.
 					Each one covers the street within 90 feet of the corner; zoom in to see the circles. The crash numbers shown are for the
 					dates you pick above, not for the dates used to pick the list. List built {w.built}, rebuilt every year.
-					<button class="linkish" onclick={onhelp}>About this list</button>
+					<a href="{ABOUT}#the-500" data-sveltekit-reload>About this list</a>
 					<!-- #108: the 500 are already ranked as cards on Rank; a tester could not find them -->
 					<button class="linkish" onclick={onrank}>See them ranked</button></p>
 			{/if}

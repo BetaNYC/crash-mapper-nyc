@@ -20,6 +20,7 @@ import { TILT_3D, TILT_OFF } from './parking.js';
 import { GEOS } from './range.js';
 import { popup as housePopup } from './stations.js';
 import { CHART_VIEWS, carryToChart, chartDefaults, chartLink, mapDefaults, mapLink, readLink } from './state/link.js';
+import { keepPlace, keptPlace } from './state/place.js';
 import { crashHTML } from './ui/popups.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -100,12 +101,23 @@ export function createCrashMap() {
 		return Math.max(100, Math.min(c.bottom, bar && bar.height ? bar.top : c.bottom) - top);
 	}
 
+	const mapHash = () => mapLink({ f: s.f, drawn: drawn.list, panels: s.panels, compact, center: map.getCenter(), zoom: map.getZoom(),
+		pitch: map.getPitch(), bearing: map.getBearing(), top: s.top,
+		...Object.fromEntries(Object.entries({ parking: pk, summons: sm, disks: ij }).map(([k, o]) => [k, o.s.on || (!mapStarted && link[k])])) }); // the link's layers go on when the map starts
 	function writeLink() {
 		if (!ready) return;
 		if (s.view !== 'map') return history.replaceState(null, '', location.pathname + chartLink(s.c, drawn.list));
 		if (!s.mapReady) return;
-		history.replaceState(null, '', mapLink({ f: s.f, drawn: drawn.list, panels: s.panels, compact, center: map.getCenter(), zoom: map.getZoom(),
-			pitch: map.getPitch(), bearing: map.getBearing(), parking: pk.s.on, summons: sm.s.on, disks: ij.s.on, top: s.top }));
+		history.replaceState(null, '', mapHash());
+	}
+	/** About is a page of its own (#154): before it opens, put every choice in the link, so Back returns to it. The street
+	 * map may still be loading, and a chart page's link does not hold the map's choices, so those are kept beside it. */
+	let mapPlace = '';
+	function leave() {
+		if (map && ready) mapPlace = mapHash();
+		if (ready) history.replaceState(null, '', location.pathname + (s.view === 'map' ? mapPlace : chartLink(s.c, drawn.list)));
+		keepPlace({ here: location.search + location.hash, map: mapPlace });
+		s.menuOpen = false;
 	}
 
 	// ---- counting
@@ -419,6 +431,12 @@ export function createCrashMap() {
 		// a phone, or a phone turned sideways (short), starts with the legend folded (#102)
 		compact = s.phone || innerHeight < SHORT_PX;
 		link = readLink(location, thisMonth(), compact);
+		// back from About on a chart page: the map's own choices too
+		const kept = link.view === 'map' ? null : keptPlace();
+		if (kept?.map && kept.here === location.search + location.hash) {
+			mapPlace = kept.map;
+			link = { ...readLink({ hash: kept.map, search: '' }, thisMonth(), compact), view: link.view, c: link.c, drawn: link.drawn };
+		}
 		Object.assign(s, { view: link.view, f: link.f, c: link.c, panels: link.panels, top: link.top });
 		drawn.list = link.drawn;
 		// A link to another view on this page (a board's link, an edited address) only changes the hash, so the
@@ -457,7 +475,7 @@ export function createCrashMap() {
 	}
 
 	return {
-		s, pk: pk.s, sm: sm.s, ij: ij.s, get notes() { return notes; }, get loading() { return percent(s.loading.crashes); }, failsUntil, open, go, setPanel, toggle3d, writeLink, refresh, download,
+		s, pk: pk.s, sm: sm.s, ij: ij.s, get notes() { return notes; }, get loading() { return percent(s.loading.crashes); }, failsUntil, open, go, setPanel, toggle3d, writeLink, leave, refresh, download,
 		pickArea, pickAddress, flyToIx, toggleTop, startDrawing: onMap(startDrawing), cancelDrawing, drawnChanged, renamed, drawForChart,
 		zoomIn: () => map.zoomIn(), zoomOut: () => map.zoomOut(),
 		toggleParking: onMap(pk.toggle), parkingTypes: pk.setType, toggleSummons: onMap(sm.toggle), summonsTypes: sm.setType, toggleDisks: onMap(ij.toggle)

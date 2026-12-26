@@ -27,7 +27,7 @@
 	const codeFailed = m.failsUntil('code', 'This page did not load.', location.pathname);
 	const code = (load, use) => loadCode(load).then((x) => { delete s.failed.code; use(x.default); }).catch((e) => { modal = ''; codeFailed(e); });
 	let ChartPages = $state.raw(/** @type {any} */ (null)), ModalCmp = $state.raw(/** @type {any} */ (null));
-	let modal = $state(''); // about, help, disclaimer, copyright, share-url, share-fb, share-tw
+	let modal = $state(''); // help, share-url, share-fb, share-tw
 	$effect(() => {
 		if (CHART_VIEWS.includes(s.view) && !ChartPages) code(() => import('#lib/ui/ChartPages.svelte'), (x) => (ChartPages = x));
 	});
@@ -44,22 +44,21 @@
 		s.menuOpen = false;
 		if (!ModalCmp) code(() => import('#lib/Modal.svelte'), (x) => (ModalCmp = x));
 	}
-	// [About this list] under Intersection (#65): Help, scrolled to the entry on the 500.
-	const helpIx = () => { openModal('help'); setTimeout(() => document.getElementById('help-intersections')?.scrollIntoView(), 50); };
 	const toRank = () => { if (s.phone) s.sheetOpen = false; m.go('rank'); };
 	const note = $derived(`${s.status} · ${s.ms} ms in your browser, no server`);
 </script>
 
 <svelte:head><title>NYC Crash Mapper (open source prototype)</title></svelte:head>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && s.panels.full && !modal) m.setPanel('full', false); }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && s.panels.full && !modal) m.setPanel('full', false); }}
+	onclick={(e) => { if (/** @type {Element} */ (e.target).closest?.('a[href*="/about/"]')) m.leave(); }} />
 
 {#snippet filters(folded)}
 	<Filters f={s.f} identifiers={s.identifiers} minMonth={s.minMonth} maxMonth={s.maxMonth} maxDate={s.maxDate} picked={s.picked} {folded}
 		drawing={s.drawing} oncancel={m.cancelDrawing} ondraw={m.startDrawing} ondrawn={m.drawnChanged} onrename={m.renamed}
 		onchange={m.refresh} onarea={m.pickArea} onpick={m.pickAddress} ondownload={m.download}
 		pk={m.pk} onparking={m.toggleParking} onparkingtype={m.parkingTypes} sm={m.sm} onsummons={m.toggleSummons} onsummonstype={m.summonsTypes}
-		ij={m.ij} oninjuries={m.toggleDisks} sh={s.houses} top={s.top} ontop={m.toggleTop} onhelp={helpIx} onrank={toRank} onfly={m.flyToIx} />
+		ij={m.ij} oninjuries={m.toggleDisks} sh={s.houses} top={s.top} ontop={m.toggleTop} onrank={toRank} onfly={m.flyToIx} />
 {/snippet}
 
 <div class="app" class:phone={s.phone} class:full={s.panels.full} class:nostats={!shown(s.panels, 'stats')}>
@@ -68,9 +67,9 @@
 	<Legend {m} onmore={() => openModal('help')} />
 	{#if s.phone}<Phone {m} logo={LOGO} views={VIEWS} {openModal} {filters} {note} />
 	{:else}<div class="behind" inert={onChart}><Desktop {m} logo={LOGO} views={VIEWS} {openModal} {filters} {note} /></div>{/if}
-	{#if onChart}<ChartPages {m} logo={LOGO} views={VIEWS} {openModal} onhelp={helpIx} />{/if}
+	{#if onChart}<ChartPages {m} logo={LOGO} views={VIEWS} {openModal} />{/if}
 	{#if s.view === 'map' || s.failed.code || s.failed.fresh}<LoadNotes notes={m.notes} />{/if}
-	{#if modal && ModalCmp}<ModalCmp type={modal} minDate={s.minMonth} onclose={() => (modal = '')} />{/if}
+	{#if modal && ModalCmp}<ModalCmp type={modal} onclose={() => (modal = '')} />{/if}
 </div>
 
 <style>

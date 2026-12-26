@@ -17,7 +17,11 @@
 // summonses on the right) instead of one hiding the other. Contrast is tested in
 // tests/summons.test.mjs.
 import { countList, monthSpan } from './parking.js';
-import CODES from './violation-codes.json' with { type: 'json' }; // pipeline/build_codes.py (#122)
+
+/** Words for the codes (#122, pipeline/build_codes.py). 7 KB that only a summons card needs, so they come with the first
+ * summonses, not with the map (#154). Without them a card shows the code alone, as for a code that has no words. */
+let laws = /** @type {Record<string, Record<string, string | null>>} */ ({});
+export const loadWords = () => import('./violation-codes.json', { with: { type: 'json' } }).then((m) => { laws = m.default.laws; }).catch((e) => console.error(e));
 
 
 /** CHEKPEDS's marine, for the grid circles (which add up every vehicle type) and the switch: at
@@ -86,19 +90,19 @@ export const LAW = { VTL: 'NYS Vehicle and Traffic Law', NYC: 'NYC Traffic Rules
 export const lawName = (law) => LAW[lawGroup(law)] ?? (lawGroup(law) || 'law not given');
 /** Where the words come from: NYPD publishes none, NYS DMV does (#122). */
 export const WORDS_NOTE = 'Words for the codes: NYS DMV, matched by BetaNYC.';
-/** The law in a card, short so the words fit; Help has the full names (LAW). */
+/** The law in a card, short so the words fit; About has the full names (LAW). */
 const LAW_SHORT = { VTL: 'State law', NYC: 'City rule' };
 /** "Disobeyed traffic device (1110A, State law)", or with no match the code alone,
  * "4011AG (State law)". Never a guess. */
 export function codeLabel(law, code) {
-	const words = CODES.laws[lawGroup(law)]?.[code], short = LAW_SHORT[lawGroup(law)] ?? lawName(law);
+	const words = laws[lawGroup(law)]?.[code], short = LAW_SHORT[lawGroup(law)] ?? lawName(law);
 	return words ? `${words} (${code}, ${short})` : `${code || '(no code)'} (${short})`;
 }
-/** Every law and code on the map for Help: [{ name, rows: [[code, words or null]] }], the ones whose code
+/** Every law and code on the map for About: [{ name, rows: [[code, words or null]] }], the ones whose code
  * or words hold `find`, biggest law first. */
-export function codeList(find = '') {
+export function codeList(codes, find = '') {
 	const f = find.trim().toLowerCase();
-	return Object.entries(CODES.laws)
+	return Object.entries(codes.laws)
 		.map(([law, codes]) => ({ name: lawName(law), rows: Object.entries(codes)
 			.filter(([c, w]) => `${c} ${w ?? ''}`.toLowerCase().includes(f))
 			.sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })) }))

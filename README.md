@@ -92,7 +92,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   and rebuilt every year by pull request (#64; every two years until #83). The list is modified by BetaNYC, not an
   official City list. NYPD crashes: https://data.cityofnewyork.us/d/h9gi-nx95. LION:
   https://www.nyc.gov/content/planning/pages/resources/datasets/lion. The site explains the list
-  under Intersection on the map, on the chart pages, in About and in Help (#65), with dates and
+  under Intersection on the map, on the chart pages, in the glossary and in What BetaNYC changed (#65), with dates and
   counts read from the list's `.json` through `meta.json`, so they change at each rebuild. Written to
   `data/reference/boundaries_wkb/nyc_highcrash_intersections.csv` (+ `.json`: window, sources,
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
@@ -344,8 +344,11 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
-  - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
-  - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
+  - `src/routes/about/`: About, a page of its own (#154): CHEKPEDS's text word for word (`tests/about.test.mjs` compares it), and
+    the one glossary. `about/changes/`: **what BetaNYC changed**, by dataset; when a pipeline script changes what it does to
+    the data, change that page too. `src/lib/ui/AboutShell.svelte` is their frame. `src/lib/state/place.js` keeps the way back.
+  - `src/lib/Modal.svelte`: Help (videos and how-to steps only) and Share.
+  - `src/lib/NavExtras.svelte`: About ▾ and Share in the top menu. `src/lib/areas.js`: area names in the lists.
   - `src/lib/drawn.js`, `drawn.svelte.js`, `DrawnAreas.svelte`: the areas people draw: the link, the list, the buttons (#86).
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
   - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors by vehicle group.
@@ -359,7 +362,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
   - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
-    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, and opens 1.0's old page on the new site (run by hand); `tests/fixtures/council22.parquet` is
+    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, and checks About (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)
@@ -368,7 +371,7 @@ Map Options > **Illegal parking (311)** puts complaints to 311 about illegal par
 map, to compare by eye (#36; Noel's decisions, 2026-11-20). One switch: the complaints follow the
 map's dates and area. Every complaint type is on; a list lets you switch types off. No scores or
 correlation numbers. A 311 complaint is a report, not a proven violation; the legend, popups and
-Help say so.
+About say so.
 
 - **Data**: `pipeline/build_parking.py` reads BoardStat's published files
   (https://www.beta.nyc/boardstat/data/: `manifest.json`, then `detail/cd/<id>.parquet` with HTTP
@@ -402,7 +405,7 @@ follows the map's dates and area; a list switches vehicle types on and off (All 
 Bike types only, with a link to BikeStat). No scores or correlation numbers. A point is
 "NYPD's point for the block or corner, not the exact spot" (a LION 26D check put 85% of
 bike-type summons points on a street corner), and a summons is an enforcement record, not a
-crash; the legend, card and Help say so.
+crash; the legend, card and About say so.
 
 - **Data**: `pipeline/fetch_summons.py` asks NYC Open Data to count the summonses per point,
   vehicle category, law and code, one month at a time (`$group`; about 21,000 rows a month
@@ -418,7 +421,7 @@ crash; the legend, card and Help say so.
   codes to NYS DMV's [Traffic Tickets Issued: Four Year Window](https://data.ny.gov/d/q4hy-kbtf)
   and writes `site/src/lib/violation-codes.json`. Exact matches only, by law; a code with no match
   shows alone. As of 2026-12-23, 99.7% of the summonses have words. A code already in the file
-  keeps its words when DMV's four years no longer list it. Cards show the words first; Help lists every code.
+  keeps its words when DMV's four years no longer list it. Cards show the words first; About lists every code. The words load with the first summonses, not with the map.
 - **Once a month** (`.github/workflows/check-summons.yml`, #136), on the 3rd: runs `build_codes.py` and
   opens a pull request if the words changed (a person reads the "check by hand" list and merges;
   run "PR check" by hand first), and runs `check_summons.py`, which opens an issue if the site is

@@ -39,6 +39,18 @@ test('the guards are all there: plates checked before the data is kept and again
 	assert.match(data, /summons-pulls\.tgz/);
 });
 
+test('the site does not go out without one of its pages (#154)', () => {
+	const deploy = does('deploy.yml'), line = deploy.split('\n').find((l) => l.includes('for page in'))?.trim() ?? '';
+	assert.ok(deploy.indexOf('for page in') > deploy.indexOf('npm run build') && deploy.indexOf('for page in') < deploy.indexOf('upload-pages-artifact'));
+	const at = mkdtempSync(join(tmpdir(), 'pages-')), run = () => spawnSync('bash', ['-e', '-c', line], { cwd: at }).status;
+	mkdirSync(join(at, 'build/about/changes'), { recursive: true });
+	for (const page of ['index.html', 'about/index.html', 'about/changes/index.html']) {
+		assert.notEqual(run(), 0, `without ${page}`);
+		writeFileSync(join(at, 'build', page), 'x');
+	}
+	assert.equal(run(), 0);
+});
+
 // ---- scripts/data_store.sh against a stand-in for gh that keeps the release in a folder
 const GH = `#!/usr/bin/env bash
 echo "$*" >> "$STORE/calls"

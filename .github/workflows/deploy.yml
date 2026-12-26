@@ -78,6 +78,7 @@ jobs:
           npm ci
           npm run build
           touch build/.nojekyll
+          for page in index about/index about/changes/index; do test -s build/$page.html; done
 
       # Someone who had 1.0 open or in the browser's memory comes back to a page that asks for 1.0's scripts and its
       # DuckDB; without them it stays on "Loading crashes…" or blank. Its data files are still built (static/data).

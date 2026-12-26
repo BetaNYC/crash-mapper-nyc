@@ -8,8 +8,8 @@
 	import Trend from '../chart/Trend.svelte';
 	import Vehicle from '../chart/Vehicle.svelte';
 
-	/** @type {{ m: any, logo: string, views: string[][], openModal: (t: string) => void, onhelp: () => void }} */
-	let { m, logo, views, openModal, onhelp } = $props();
+	/** @type {{ m: any, logo: string, views: string[][], openModal: (t: string) => void }} */
+	let { m, logo, views, openModal } = $props();
 	const s = $derived(m.s), c = $derived(m.s.c);
 </script>
 
@@ -17,7 +17,7 @@
 	onmenu={() => (s.menuOpen = true)} ondraw={m.drawForChart}>
 	{#snippet chart(ctx)}
 		{#if c.view === 'rank'}
-			<Rank {ctx} {c} slot={ctx.slot} {onhelp} />
+			<Rank {ctx} {c} slot={ctx.slot} />
 		{:else if ctx.slot === 'main' && c.view === 'trend'}
 			<Trend {ctx} {c} onstate={m.writeLink} />
 		{:else if c.view === 'compare' && ctx.slot !== 'controls'}

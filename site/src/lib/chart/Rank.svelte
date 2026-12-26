@@ -15,6 +15,7 @@
 	import { untrack } from 'svelte';
 	import { asset } from '$app/paths';
 	import { scaleLinear, line, max, format } from 'd3';
+	import { ABOUT } from '../state/place.js';
 	import { ixWords, monthYear } from '../ixlist.js';
 	import { ix } from '../ixstate.svelte.js';
 	import { areaTitle, boardRows, ixAreaId, ixFile, loadBoardIx, modes, rowsInside } from '../boardix.js';
@@ -22,8 +23,8 @@
 	import { typeName } from './names.js';
 	import { fmtMonth, addMonths, label } from './data.js';
 
-	/** @type {{ ctx: any, c: any, slot: 'controls' | 'main', onhelp: () => void }} */
-	let { ctx, c, slot, onhelp } = $props();
+	/** @type {{ ctx: any, c: any, slot: 'controls' | 'main' }} */
+	let { ctx, c, slot } = $props();
 	const fmtN = format(',');
 
 	const TOP = 20;
@@ -128,7 +129,7 @@
 		<div class="copy" tabindex="0" role="region" aria-label="How the areas are ranked">
 			{#if picked.length}
 				<p>Ranked by crashes that injured or killed someone. The filters do not change this list.
-					<button class="link" onclick={onhelp}>How this is counted</button></p>
+					<a class="link" href="{ABOUT}#top-20" data-sveltekit-reload>How this is counted</a></p>
 			{:else}
 			<p>{#if c.geo !== 'intersection'}<strong>Pick an area to see its {TOP} worst intersections{months ? `, counted ${months}` : ''}.</strong>{' '}{/if}{#if ctx.drawn.length}The lists for the areas you drew come first; the filters do not change them.{' '}{/if}We calculate rank by adding up the crashes based on the settings in the "Filter by Type" menu at right. Then we sort on the
 				number of injuries, then the number of fatalities, for each geographic area over the past 24 months, ending with the most

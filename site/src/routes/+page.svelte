@@ -55,9 +55,18 @@
 	/** What did not load, by what it was: one line each, with "Try again" (LoadNotes). */
 	let failed = $state(/** @type {Record<string, { text: string, retry: () => void, button?: string }>} */ ({}));
 	const fails = (key, text, retry) => (e) => { console.error(e); failed[key] = { text, retry: () => { delete failed[key]; retry(); } }; };
+	/** Load the page again once the site answers, so nobody lands on the browser's own error page. */
+	const loadAgain = (url, ifNot) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => {
+		if (!r.ok) throw new Error(`HTTP ${r.status}`);
+		writeHash();
+		location.reload();
+	}).catch(ifNot);
 	// newer data, or another version of the site, came out while this page was open: nothing more can be read of the old. The link keeps every choice.
-	onNewData((what) => (failed.fresh = { ...(what === 'data' ? { text: 'New data came out while this page was open.', button: 'Load it' } : { text: 'This page changed.', button: 'Load it again' }),
-		retry: () => { writeHash(); location.reload(); } }));
+	onNewData((what) => {
+		const [text, button] = what === 'data' ? ['New data came out while this page was open.', 'Load it'] : ['This page changed.', 'Load it again'];
+		const say = (more = '') => (failed.fresh = { text: text + more, button, retry: () => loadAgain(location.pathname, (e) => { console.error(e); say(' The site does not answer now.'); }) });
+		say();
+	});
 	// a page's own code: the link already says what to open, so loading the page again is the surest retry
 	const codeFailed = fails('code', 'This page did not load.', () => location.reload());
 

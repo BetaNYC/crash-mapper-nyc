@@ -108,7 +108,8 @@ async def new_data(page, base, phone):
     await wait(page, r"new data came out while this page was open", "the note")
     assert not re.search(r"[\d,]+ total crashes", await page.evaluate(TEXT)), "numbers of a build that is gone"
     out = False
-    await page.get_by_role("button", name="Load it").click()
+    async with page.expect_event("load"):
+        await page.get_by_role("button", name="Load it").click()
     await wait(page, r"[\d,]{6,} total crashes", "the new data")
     assert "startDate=2024-11" in page.url, page.url
 
@@ -128,7 +129,7 @@ async def older_site_put_back(page, base, phone):
     assert "try again" not in await page.evaluate(TEXT), "Try again never helps here"
     await page.unroute(BUILD)
     await page.unroute("**/packs/**")
-    async with page.expect_navigation():
+    async with page.expect_event("load"):
         await page.get_by_role("button", name="Load it again").click()
     await wait(page, r"[\d,]{6,} total crashes", "the page, loaded again")
     assert "startDate=2024-11" in page.url, page.url
@@ -154,7 +155,7 @@ async def note_over_the_sheet(page, base, phone):
         await page.unroute(BUILD)
         await page.unroute("**/packs/*/hurtx/**")
         if build:
-            async with page.expect_navigation():
+            async with page.expect_event("load"):
                 await page.get_by_role("button", name=button).click()
         else:
             await page.locator(".sheet .close").click()
@@ -171,7 +172,21 @@ async def new_data_on_a_chart(page, base, phone):
         await page.locator(".drawer").get_by_role("button", name="Rank").click()
     else:
         await page.locator(".chart-app").get_by_role("button", name="Rank", exact=True).first.click()
-    await page.get_by_role("button", name="Load it").click(timeout=8000)  # on top, and it can be pressed
+    load = page.get_by_role("button", name="Load it")
+    await load.click(timeout=8000, trial=True)  # on top, and it can be pressed
+    text = await page.evaluate(TEXT)
+    assert "try again" not in text and "did not load" not in text and "loading data" not in text, f"the chart says more than the note: {text[-300:]!r}"
+    await page.unroute(BUILD)
+    await page.unroute("**/packs/**")
+    # the line is gone: it stays, and says so, instead of the browser's own error page
+    await page.context.set_offline(True)
+    await load.click()
+    await wait(page, r"new data came out while this page was open\. the site does not answer now\.", "offline")
+    await page.context.set_offline(False)
+    async with page.expect_event("load"):
+        await load.click()
+    await wait(page, r"\d injuries", "the page, loaded again")
+    assert "view=rank" in page.url, page.url
 
 
 CASES = [loading_not_old_numbers, old_list_is_gone, new_data, older_site_put_back, note_over_the_sheet, new_data_on_a_chart]

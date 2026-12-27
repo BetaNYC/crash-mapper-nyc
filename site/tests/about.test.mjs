@@ -10,9 +10,10 @@ const ids = (page) => [...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
 
 test("CHEKPEDS's text is word for word, links too (tests/fixtures/chekpeds-about.html: the pop-ups before #154)", () => {
 	const words = (html) => html.replace(/<a [^>]*?href="([^"]*)"[^>]*>/g, ' [$1] ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-	const part = about.slice(about.indexOf('from crashmapper.org.</p>') + 'from crashmapper.org.</p>'.length, about.indexOf('</section>', about.indexOf('id="copyright"'))).replaceAll('{@render up()}', '');
+	const part = about.slice(about.indexOf('from crashmapper.org.</p>') + 'from crashmapper.org.</p>'.length, about.indexOf('</section>', about.indexOf('id="copyright"'))).replaceAll('{@render up()}', '').replaceAll("{' '}", ' ');
 	assert.equal(words(part), words(read('tests/fixtures/chekpeds-about.html')));
-	assert.match(about, /Everything in this part is CHEKPEDS's text from crashmapper\.org/);
+	assert.match(about, /The words in this part are CHEKPEDS's, from crashmapper\.org\./);
+	assert.match(about, /The words in this part are BetaNYC's\./);
 });
 
 test('every line of both contents boxes, and every link to About on the site, names a heading or a word that is there', () => {
@@ -20,7 +21,7 @@ test('every line of both contents boxes, and every link to About on the site, na
 		const all = ids(page), toc = [...page.slice(page.indexOf('const TOC'), page.indexOf('</script>')).matchAll(/\['([a-z0-9-]+)', /g)].map((m) => m[1]);
 		assert.equal(new Set(all).size, all.length, 'an id twice');
 		assert.ok(toc.length >= 8);
-		assert.deepEqual(toc, [...page.matchAll(/<h[23] id="([^"]+)"/g)].map((m) => m[1]), 'the headings, in order');
+		assert.deepEqual(toc, [...page.matchAll(/<h[2-4] id="([^"]+)"/g)].map((m) => m[1]), 'the headings, in order');
 	}
 	let n = 0;
 	for (const f of readdirSync('src', { recursive: true }).map((f) => join('src', String(f))).filter((f) => f.endsWith('.svelte')))
@@ -53,4 +54,13 @@ test('About names every server the site asks for files', () => {
 	const asked = new Set([...src.matchAll(/(?:<link(?![^>]*rel="canonical")[^>]*?href|<iframe[^>]*?src|STREETS =)\s*=?\s*["'](https:\/\/[^/"']+)/g)].map((m) => new URL(m[1]).hostname));
 	assert.ok(asked.size >= 4, [...asked].join());
 	for (const host of asked) assert.ok(about.includes(`(${host}`) || about.includes(`and ${host})`), host);
+});
+
+test('two organizations, each by its name: no "we", "us" or "our" in BetaNYC\'s words (CHEKPEDS\'s own text and videos keep theirs)', () => {
+	const said = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<[^>]+>/g, '');
+	const ours = said(about.replace(/<h2 id="chekpeds"[\s\S]*?<\/section>/, ''));
+	assert.ok(!ours.includes('In our experience') && ours.includes('From BetaNYC'));
+	for (const page of [ours, said(changes), said(read('src/lib/Modal.svelte')), said(read('src/lib/Filters.svelte')), read('src/app.html').match(/<meta name="description"[^>]*>/)[0]])
+		assert.doesNotMatch(page, /\b(we|us|our|ours)\b/i);
+	assert.doesNotMatch(ours + said(changes), /BetaNYC (owns|runs)|partner|BetaNYC's (version|tool|site)|by BetaNYC with CHEKPEDS/i);
 });

@@ -55,8 +55,8 @@
 				(<a href="{ABOUT}#all-lists" data-sveltekit-reload>which months, and when the lists are rebuilt</a>).</li>
 			<li>Keep the 500 with the most. On a tie, the place with more people injured or killed comes first.</li>
 		</ol>
-		<p>This is the original Crash Mapper's method, but for the joined corners and the ties, which are BetaNYC's. GreenInfo Network,
-			which built it for CHEKPEDS, planned to refresh the list by hand every year or two.</p>
+		<p>The method is the original Crash Mapper's. GreenInfo Network built it for CHEKPEDS, and planned to refresh the list by hand every
+			year or two. BetaNYC added two things: joining the corners that are close together, and the rule for a tie.</p>
 		<p><strong>The top 50 in each community board, and the top 20 in every other area.</strong> The same places, counted the same way
 			over the same months, with the people injured and killed (pedestrians, cyclists, motorists).</p>
 		<ul>

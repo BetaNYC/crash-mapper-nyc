@@ -6,6 +6,8 @@ same bar, menu and look as the map and chart pages.
 """
 import argparse
 import asyncio
+import datetime
+import html
 import pathlib
 import re
 
@@ -16,6 +18,9 @@ VIEW = "#/?lat=40.72000&lng=-73.99000&zoom=13&startDate=2026-08&endDate=2026-09&
 VIEWS = ["Map", "Trend", "Vehicle", "Compare", "Rank"]
 TEXT = "document.querySelector('.app')?.innerText ?? ''"
 SPOT = "(id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), h = document.querySelector('.bars').getBoundingClientRect().bottom, p = document.documentElement; return { top: r.top - h, bottom: r.bottom, end: p.scrollTop + innerHeight >= p.scrollHeight - 2 }; }"
+
+
+OPEN = "document.querySelectorAll('details.fold').forEach((d) => (d.open = true))"
 
 
 async def page_ok(page, a, path, w, h, touch):
@@ -29,7 +34,10 @@ async def page_ok(page, a, path, w, h, touch):
     assert (wide := await page.evaluate("document.documentElement.scrollWidth - innerWidth")) <= 0, f"{wide} px too wide"
     await page.screenshot(path=f"{a.shots}/{path.strip('/').replace('/', '-')}-{w}x{h}-{a.browser}.png")
     assert await page.evaluate("new Set([...document.querySelectorAll('main a')].map((a) => getComputedStyle(a).color)).size") == 1, "links in more than one color"
-    toc = page.locator(".toc a")
+    toc = page.locator(".toc a:visible")
+    if w < 600:  # one column: each line under the one before it
+        tops = await toc.evaluate_all("(all) => all.map((e) => e.getBoundingClientRect().top)")
+        assert all(b - t >= 43 for t, b in zip(tops, tops[1:])), f"the contents are not one column: {tops}"
     beside = (await page.locator(".toc").bounding_box())["x"] + (await page.locator(".toc").bounding_box())["width"] <= (await page.locator(".text").bounding_box())["x"]
     assert beside == (w >= 1024), "the contents box: beside the text on a computer, above it on a phone"
     for i in range(await toc.count()):
@@ -43,6 +51,10 @@ async def page_ok(page, a, path, w, h, touch):
         assert s["top"] >= -1 and s["bottom"] <= h and (s["top"] < 60 or s["end"]), f"{at}: {s}"
         if beside:
             assert await link.evaluate("(e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }"), "the box left the screen"
+    await page.evaluate(OPEN)  # the folded parts are looked at too
+    assert (wide := await page.evaluate("document.documentElement.scrollWidth - innerWidth")) <= 0, f"{wide} px too wide, unfolded"
+    near = await page.evaluate("""[...document.querySelectorAll('.text :is(h2, h3, h4)')].filter((e) => !e.closest('summary')).map((e) => { const s = getComputedStyle(e); return [e.innerText, parseFloat(s.marginTop), parseFloat(s.marginBottom)]; }).filter(([, above, under]) => above < under * 2 || under < 8)""")
+    assert not near, f"a heading not nearer its own text: {near}"
     for i in range(await page.locator(".to-top a").count()):  # the way back to the contents, from every section, with the focus
         up = page.locator(".to-top a").nth(i)
         await (up.tap() if touch else up.click())
@@ -50,14 +62,18 @@ async def page_ok(page, a, path, w, h, touch):
         assert await page.evaluate("document.activeElement.id") == "contents", "the focus is not on the contents"
         assert await page.evaluate("(() => { const r = document.querySelector('.toc').getBoundingClientRect(), h = document.querySelector('.bars').getBoundingClientRect().bottom; return r.top >= h - 1 && r.top < h + 60; })()"), "the contents are not at the top"
     assert await page.locator("h1 + .dates").count() == 1, "no dates under the title"
-    if path.endswith("about/"):  # the code list
+    if path.endswith("about/"):  # CHEKPEDS's words as a person sees them, spaces too; then the code list
+        want = re.sub(r"<[^>]+>", " ", pathlib.Path(__file__).parent.parent.joinpath("fixtures/chekpeds-about.html").read_text().replace("{new Date().getFullYear()}", str(datetime.date.today().year)).replace("><", "> <"))
+        got = await page.evaluate("(() => { const s = document.getElementById('chekpeds').closest('section').cloneNode(true); s.querySelectorAll('h2, .by, .to-top').forEach((e) => e.remove()); s.querySelectorAll('h3, p, li').forEach((e) => e.append(' ')); return s.textContent; })()")
+        flat = lambda t: re.sub(r"\s+([.,:;)])", r"\1", re.sub(r"\s+", " ", html.unescape(t))).strip()  # noqa: E731
+        assert flat(got) == flat(want), "CHEKPEDS's words are not the same"
         await page.get_by_label("Find a code or word").fill("helmet")
         assert await page.locator(".codes li:visible").count() > 0
         assert await page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
         await page.get_by_label("Find a code or word").fill("")
         await page.locator("dd details").evaluate_all("(all) => all.forEach((d) => (d.open = true))")
     # small tap targets outside running text
-    small = await page.evaluate("[...document.querySelectorAll('.toc a, .back, .up a, .to-top a, summary, input')].map((e) => [e.innerText, e.getBoundingClientRect().height]).filter(([, x]) => x < (innerWidth >= 1024 ? 24 : 44))")
+    small = await page.evaluate("[...document.querySelectorAll('.toc a, .back, .up a, .to-top a, summary, input')].filter((e) => e.offsetParent).map((e) => [e.innerText, e.getBoundingClientRect().height]).filter(([, x]) => x < (innerWidth >= 1024 ? 24 : 44))")
     assert not small, small
     await page.evaluate(pathlib.Path(a.axe).read_text())
     bad = await page.evaluate("axe.run(document).then((r) => r.violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.length}, ${v.nodes[0].target}`))")
@@ -75,8 +91,8 @@ async def keyboard(page, a, touch):
         assert await page.evaluate("getComputedStyle(document.activeElement).outlineStyle") == "solid", f"no ring on {seen[-1]}"
         if seen[-1] == "Glossary":
             break
-    assert seen[:10] == ["CHEKPEDS logo", "Map", "Trend", "Vehicle", "Compare", "Rank", "About ▾", "Share", "← Back to the map", "About this prototype"] if not touch \
-        else seen[:4] == ["☰", "← Back to the map", "About this prototype", "CHEKPEDS's text"], seen
+    assert seen[:10] == ["CHEKPEDS logo", "Map", "Trend", "Vehicle", "Compare", "Rank", "About ▾", "Share", "← Back to the map", "Who makes Crash Mapper"] if not touch \
+        else seen[:4] == ["☰", "← Back to the map", "Who makes Crash Mapper", "From CHEKPEDS"], seen
     assert seen[-1] == "Glossary", seen
     await page.keyboard.press("Enter")
     await page.wait_for_timeout(200)
@@ -88,7 +104,7 @@ async def keyboard(page, a, touch):
     await page.wait_for_timeout(200)
     assert await page.evaluate("getComputedStyle(document.querySelector('.contents .toc')).outlineStyle") == "solid", "no ring on the contents"
     await page.keyboard.press(key)
-    assert await page.evaluate("document.activeElement.innerText") == "About this prototype", "Tab does not go on to the first link"
+    assert await page.evaluate("document.activeElement.innerText") == "Who makes Crash Mapper", "Tab does not go on to the first link"
 
 
 async def numbers(page):
@@ -198,7 +214,8 @@ async def words_from_the_map(page, a, phone):
     await page.get_by_role("link", name="About this list").click()
     await page.wait_for_url("**/about/#the-500")
     await page.wait_for_timeout(300)
-    assert 0 <= (await page.evaluate(SPOT, "the-500"))["top"] < 60
+    await page.evaluate("document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 100)))")
+    assert 0 <= (s := await page.evaluate(SPOT, "the-500"))["top"] < 60, s
     await page.goto(a.url + "#/?view=rank&geo=borough&primary=Queens")
     await page.get_by_role("link", name="How this is counted").click()
     await page.wait_for_url("**/about/#top-20")
@@ -308,11 +325,48 @@ async def help_and_share(page, a, phone):
     assert -1 <= (await page.evaluate(SPOT, "disclaimer"))["top"] < 60
 
 
+async def folds(page, a, phone):
+    """The glossary's groups: folded on a phone, open on a computer; the keyboard opens one, and so does a link to a word in it."""
+    shown = "[...document.querySelectorAll('details.fold')].map((d) => d.open)"
+    await page.goto(a.url + "about/")
+    await page.wait_for_load_state("networkidle")
+    assert await page.evaluate(shown) == [not phone] * 5
+    if phone:
+        await page.screenshot(path=f"{a.shots}/folded-{a.browser}.png", full_page=True)
+        await page.evaluate(pathlib.Path(a.axe).read_text())
+        assert not (bad := await page.evaluate("axe.run(document).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes[0].target}`))")), bad
+        await page.locator(".fold > summary").first.focus()
+        await page.keyboard.press("Enter")
+        assert await page.evaluate(shown) == [True, False, False, False, False]
+        assert await page.get_by_role("term").filter(has_text="No Injury").is_visible()
+        await page.evaluate("location.hash = '#codes'")  # a link followed on the page itself
+        await page.wait_for_timeout(300)
+        assert (await page.evaluate(shown))[4] and -1 <= (await page.evaluate(SPOT, "codes"))["top"] < 60
+    for at in ("the-500", "top-20", "all-lists", "g-areas", "codes", "prototype", "changes", "visits", "outside-servers", "ai", "glossary", "chekpeds", "disclaimer"):  # every old address, opened new
+        await page.goto("about:blank")
+        await page.goto(a.url + "about/#" + at)
+        await page.wait_for_load_state("networkidle")
+        await page.wait_for_timeout(200)
+        s = await page.evaluate(SPOT, at)
+        assert -1 <= s["top"] and (s["top"] < 60 or s["end"]), f"#{at}: {s}"
+
+    async def late(r):
+        await asyncio.sleep(1)
+        await r.continue_()
+    await page.route("**/fonts.gstatic.com/**", late)  # the font comes after the page went to the word, and moves the text
+    await page.goto("about:blank")
+    await page.goto(a.url + "about/#the-500")
+    await page.evaluate("document.fonts.ready")
+    await page.wait_for_timeout(300)
+    assert -1 <= (s := await page.evaluate(SPOT, "the-500"))["top"] < 60, f"a late font: {s}"
+
+
 async def big_text(page, a, phone):
     """Text at 200%: nothing is cut off sideways, and the menu can still be used."""
     for path in ("about/", "about/changes/"):
         await page.goto(a.url + path)
         await page.wait_for_load_state("networkidle")
+        await page.evaluate(OPEN)
         await page.evaluate("[...document.querySelectorAll('body *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)]).forEach(([e, s]) => (e.style.fontSize = s * 2 + 'px'))")
         await page.wait_for_timeout(200)
         assert (wide := await page.evaluate("document.documentElement.scrollWidth - innerWidth")) <= 0, f"{path}: {wide} px too wide"
@@ -344,7 +398,7 @@ async def main(a):
                     await ctx.close()
 
         jobs = [run(path, *s, page_ok, path) for path in ("about/", "about/changes/") for s in SIZES if a.only in path]
-        jobs += [run(c.__name__, *s, c) for c in (one_look, help_and_share, big_text, menu_like_the_maps, chart_choices_stay, keyboard, there_and_back, chart_and_back, before_the_streets, words_from_the_map) for s in ((1440, 900), (390, 844)) if a.only in c.__name__]
+        jobs += [run(c.__name__, *s, c) for c in (folds, one_look, help_and_share, big_text, menu_like_the_maps, chart_choices_stay, keyboard, there_and_back, chart_and_back, before_the_streets, words_from_the_map) for s in ((1440, 900), (390, 844)) if a.only in c.__name__]
         bad = sum(await asyncio.gather(*jobs))
         await browser.close()
         print(f"{a.browser}: {bad} failed of {len(jobs)}")

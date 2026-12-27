@@ -8,8 +8,8 @@ tags: [crash-mapper, chekpeds, prototype]
 
 # Crash Mapper: open source prototype
 
-A working prototype of NYC Crash Mapper (crashmapper.org, run by CHEKPEDS) with no CARTO and
-no paid services. Every crash the City has published, 2012-07-01 to the latest City data (#33).
+CHEKPEDS owns and runs NYC Crash Mapper (crashmapper.org). BetaNYC is the development team helping CHEKPEDS: in 2026 it
+rebuilt the tool with no CARTO and no paid services, and it helps CHEKPEDS maintain it. This is that rebuild. Every crash the City has published, 2012-07-01 to the latest City data (#33).
 
 **Report generated:** 2026-11-18
 **Last revised:** 2026-12-06 (summonses, station houses, district release 26d, NYSDS; epic #102)
@@ -36,17 +36,17 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - 2024-03: 7,861 of 7,861 rows match on 110 of 114 columns. 13 rows differ only on community
   board or precinct.
 - 2026-10: 7,810 of 7,810 rows match. 72 rows (0.9%) differ because the City edited the record
-  after CARTO loaded it. We read today's data. Example: the City now counts **25** deaths in
+  after CARTO loaded it. The rebuild reads today's data. Example: the City now counts **25** deaths in
   October 2026; the live site shows **21**.
 - Where every City field is the same, only 7 rows (2026-10) and 13 rows (2024-03) differ. All
   are places where two polygons in CHEKPEDS's own district tables overlap, and the database
-  picked the other one. We pick the lowest `cartodb_id`, which matches most of the time.
+  picked the other one. The rebuild picks the lowest `cartodb_id`, which matches most of the time.
 
 ## Known gaps
 
 - `businessdistrict` is empty: CARTO refuses to share the `nyc_businessdistrict` table
   (permission denied). Needs an export from CHEKPEDS.
-- `cartodb_id` is our own row number, not CARTO's.
+- `cartodb_id` is the rebuild's own row number, not CARTO's.
 - `city_council_2015` and `assembly_2015` are empty (legacy columns, also empty in recent CARTO rows).
   The old 2015 council lines cannot be rebuilt from the City's data.
 - **District lines are NYC Planning's release 26d** (#101; 26c from #82 until 2026-12-06), from
@@ -83,7 +83,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - All of crashmapper.org's pages are built (epic #1): Map, Trend, Vehicle, Compare, Rank, About,
   Help, Disclaimer, Copyright, Share, Intersection and Custom Area. The original's chart pages
   were desktop-only; here phones get the same chart pages too (#30, below).
-- The charts hold only the months we hold (now from November 2023). They read the data's own
+- The charts hold only the months it holds (now from November 2023). They read the data's own
   range, so adding history shows up in every view with no code change.
 - Intersection: the 500 intersections with the most crashes that injured or killed someone,
   2024-11-01 to 2026-10-31, inside 90-foot circles around NYC Planning's LION street corners
@@ -260,7 +260,7 @@ Ported from [GreenInfo-Network/nyc-crash-mapper-chart-view](https://github.com/G
 (vis.crashmapper.org). Its links (`?view=trend&geo=...&primary=...&p1start=...`) open here, and so do
 crashmapper.org map links. Checked against the live site on 2026-11-18: Rank, City Council, injuries,
 top four areas 2,894 / 2,830 / 2,609 / 2,531 here against 2,893 / 2,830 / 2,609 / 2,530 there.
-That check used CHEKPEDS's council lines; since #33 we use the current lines, so council numbers differ.
+That check used CHEKPEDS's council lines; since #33 the site uses the current lines, so council numbers differ.
 
 Their numbers come from the small files below. `chart.parquet`, `chart_ix.parquet` and `blame.parquet`
 (monthly sums per area, per intersection circle, and the blame columns per crash) are still built: the

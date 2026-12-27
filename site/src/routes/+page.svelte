@@ -47,7 +47,7 @@
 	const note = $derived(`${s.status} · ${s.ms} ms in your browser, no server`);
 </script>
 
-<svelte:head><title>NYC Crash Mapper (open source prototype)</title></svelte:head>
+<svelte:head><title>NYC Crash Mapper</title></svelte:head>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && s.panels.full && !modal) m.setPanel('full', false); }}
 	onclick={(e) => { if (/** @type {Element} */ (e.target).closest?.('a[href*="/about/"]')) m.leave(); }} />

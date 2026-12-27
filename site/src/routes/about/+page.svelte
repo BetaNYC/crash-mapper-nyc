@@ -168,8 +168,8 @@
 			<dd>
 				<p>A blue shield on the map: one of NYPD's 78 precinct station houses (the 77 numbered precincts and Central Park). The map
 					shows no numbers about the houses.</p>
-				<p>Some summons piles sit on a station house's block, so they may show where summonses were written up. The data does not say
-					which.</p>
+				<p>Some summons piles sit on a station house's block, so they may show where summonses were written up rather than where people were
+					stopped. The data does not say which.</p>
 			</dd>
 			<dt>State law, City rule</dt>
 			<dd>On the map's cards, “State law” is the NYS Vehicle and Traffic Law and “City rule” is the NYC Traffic Rules.</dd>
@@ -177,7 +177,8 @@
 			<dd>
 				<p>The law or rule on a summons, as a code.</p>
 				<p>NYPD publishes the codes without words. The words here are the NYS Department of Motor Vehicles' own, so some are short or
-					clipped. “No words” means DMV's list does not have that code.</p>
+					clipped. “No words” means one of three things: DMV's list does not have that code, DMV gives it two meanings, or NYPD uses
+					it under two laws.</p>
 				<p>This is not legal advice. The law itself is the official record.</p>
 				<label class="find">Find a code or word<input type="search" bind:value={find} placeholder="1110A or helmet" /></label>
 				{#each codeList(CODES, find) as l (l.name)}
@@ -241,7 +242,7 @@
 		<p>We are telling you this under <a href="https://beta.nyc/about/ai-policy">BetaNYC's AI policy</a>.</p>
 		<p>BetaNYC staff built this version of Crash Mapper with the help of Claude, an AI coding assistant made by Anthropic.</p>
 		<ul>
-			<li><strong>BetaNYC staff</strong> set the goals, chose the data and the design, and decide what to publish.</li>
+			<li><strong>BetaNYC staff</strong> set the goals, chose what to add, and decide what to publish.</li>
 			<li><strong>The AI tool</strong> read the original Crash Mapper's open source code, drafted the code, tests and documentation
 				(including BetaNYC's words on this page), and checked the site in a headless browser (one with no window).</li>
 		</ul>

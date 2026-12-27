@@ -2,9 +2,9 @@
 // crash map to compare by eye (#84). Noel's decisions (2026-12-06): every vehicle type; parking
 // and summons can be on together, stacked, and both must stay readable; no correlation numbers.
 //
-// Data: site/static/data/summons/YYYY-MM.parquet (pipeline/build_summons.py), one row per point,
-// month, vehicle category, law and code, with `n` summonses. Points are whole numbers like the
-// parking layer's (lat5, lon5), and each row carries the crash map's own boundary ids.
+// Data: data/packs/summons/ (pipeline/build_summons.py, then build_packs.py), one row per point, month,
+// vehicle category, law and code, with the number of summonses. Points are whole numbers like the
+// parking layer's, and each carries the crash map's own boundary ids.
 //
 // Drawn by the same overlay as illegal parking (overlay.svelte.js, thresholds in parking.js):
 // a grid zoomed out, piles of chips zoomed in, 3D columns when tilted. Two things set the
@@ -16,12 +16,13 @@
 // and when both are on, the two piles at one spot stand side by side (parking on the left,
 // summonses on the right) instead of one hiding the other. Contrast is tested in
 // tests/summons.test.mjs.
-import { dateWhere, areaWhere } from './sql.js';
-import { POINT_KEY, monthSpan } from './parking.js';
-import CODES from './violation-codes.json' with { type: 'json' }; // pipeline/build_codes.py (#122)
+import { countList, monthSpan } from './parking.js';
 
-export const TABLE = 'summons';
-export const FOLDER = 'summons';
+/** Words for the codes (#122, pipeline/build_codes.py). 7 KB that only a summons card needs, so they come with the first
+ * summonses, not with the map (#154). Without them a card shows the code alone, as for a code that has no words. */
+let laws = /** @type {Record<string, Record<string, string | null>>} */ ({});
+export const loadWords = () => import('./violation-codes.json', { with: { type: 'json' } }).then((m) => { laws = m.default.laws; }).catch((e) => console.error(e));
+
 
 /** CHEKPEDS's marine, for the grid circles (which add up every vehicle type) and the switch: at
  * least 3:1 on every basemap fill (WCAG 2.2 SC 1.4.11), never one of the crash colors. */
@@ -89,59 +90,39 @@ export const LAW = { VTL: 'NYS Vehicle and Traffic Law', NYC: 'NYC Traffic Rules
 export const lawName = (law) => LAW[lawGroup(law)] ?? (lawGroup(law) || 'law not given');
 /** Where the words come from: NYPD publishes none, NYS DMV does (#122). */
 export const WORDS_NOTE = 'Words for the codes: NYS DMV, matched by BetaNYC.';
-/** The law in a card, short so the words fit; Help has the full names (LAW). */
+/** The law in a card, short so the words fit; About has the full names (LAW). */
 const LAW_SHORT = { VTL: 'State law', NYC: 'City rule' };
 /** "Disobeyed traffic device (1110A, State law)", or with no match the code alone,
  * "4011AG (State law)". Never a guess. */
 export function codeLabel(law, code) {
-	const words = CODES.laws[lawGroup(law)]?.[code], short = LAW_SHORT[lawGroup(law)] ?? lawName(law);
+	const words = laws[lawGroup(law)]?.[code], short = LAW_SHORT[lawGroup(law)] ?? lawName(law);
 	return words ? `${words} (${code}, ${short})` : `${code || '(no code)'} (${short})`;
 }
-/** Every law and code on the map for Help: [{ name, rows: [[code, words or null]] }], the ones whose code
+/** Every law and code on the map for About: [{ name, rows: [[code, words or null]] }], the ones whose code
  * or words hold `find`, biggest law first. */
-export function codeList(find = '') {
+export function codeList(codes, find = '') {
 	const f = find.trim().toLowerCase();
-	return Object.entries(CODES.laws)
+	return Object.entries(codes.laws)
 		.map(([law, codes]) => ({ name: lawName(law), rows: Object.entries(codes)
 			.filter(([c, w]) => `${c} ${w ?? ''}`.toLowerCase().includes(f))
 			.sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })) }))
 		.filter((l) => l.rows.length)
 		.sort((a, b) => b.rows.length - a.rows.length);
 }
-const LAW_SQL = `CASE WHEN chg_law_cd IN (${NYC_RULES.map((l) => `'${l}'`).join(', ')}) THEN 'NYC' ELSE coalesce(chg_law_cd, '') END`;
-
-const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-
-/** The map's dates and area, and the categories still on (`off` is switched off). */
-export function summonsWhere(p, off = []) {
-	const area = p.geo === 'custom'
-		? (p.lngLats?.length ? `AND ${POINT_KEY} IN (SELECT k FROM ${TABLE}_custom)` : '')
-		: areaWhere(p.geo, p.identifier);
-	const cats = off.length ? `AND veh_category NOT IN (${off.map(q).join(', ')})` : '';
-	return `${dateWhere(p.startDate, p.endDate)} ${area} ${cats}`;
+/** What a pile's card lists, from its rows: "CATEGORY: n; ..." and "LAW|CODE: n; ...", biggest first, with
+ * NYC and NYCTRR as one law. */
+export function summonsWords(rows) {
+	const cats = new Map(), codes = new Map();
+	for (const { kind: [cat, law, code], n } of rows) {
+		const key = `${NYC_RULES.includes(law) ? 'NYC' : law}|${code}`;
+		cats.set(cat, (cats.get(cat) ?? 0) + n);
+		codes.set(key, (codes.get(key) ?? 0) + n);
+	}
+	return { cats: countList(cats), codes: countList(codes) };
 }
 
 /** Categories to switch off so only `on` stay on. */
 export const onlyThese = (all, on) => all.filter((c) => !on.includes(c));
-
-/**
- * One row per point in a box: the total, months, and two lists for the card, "CATEGORY: n" and
- * "LAW|CODE: n" (top codes first, NYC and NYCTRR as one law).
- */
-export function pointsSQL(where, box) {
-	const [[w, s], [e, n]] = box;
-	const bb = `AND lon5 BETWEEN ${Math.floor(w * 1e5)} AND ${Math.ceil(e * 1e5)} AND lat5 BETWEEN ${Math.floor(s * 1e5)} AND ${Math.ceil(n * 1e5)}`;
-	return `WITH b AS (SELECT * FROM ${TABLE} WHERE ${where} ${bb}),
-    c AS (SELECT lat5, lon5, veh_category, sum(n) AS k FROM b GROUP BY ALL),
-    d AS (SELECT lat5, lon5, ${LAW_SQL} || '|' || coalesce(violation_code, '') AS code, sum(n) AS k FROM b GROUP BY ALL),
-    t AS (SELECT lat5, lon5, sum(n) AS n, MIN(year * 100 + month) AS first, MAX(year * 100 + month) AS last FROM b GROUP BY ALL)
-    SELECT t.lat5 / 1e5 AS lat, t.lon5 / 1e5 AS lon, CAST(t.n AS DOUBLE) AS n, t.first, t.last,
-      (SELECT STRING_AGG(veh_category || ': ' || k, '; ' ORDER BY k DESC, veh_category) FROM c
-        WHERE c.lat5 = t.lat5 AND c.lon5 = t.lon5) AS cats,
-      (SELECT STRING_AGG(code || ': ' || k, '; ' ORDER BY k DESC, code) FROM d
-        WHERE d.lat5 = t.lat5 AND d.lon5 = t.lon5) AS codes
-    FROM t`;
-}
 
 /** "CAR/SUV: 3; BIKE: 1" -> [['CAR/SUV', 3], ['BIKE', 1]]. */
 export function splitCounts(s) {
@@ -180,12 +161,18 @@ export function popupHTML(r) {
 }
 
 const ymInt = (s) => +s.replace('-', '');
+const ymMonths = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + +b.slice(5) - +a.slice(5) + 1;
 /** The plain-language line under the switch, with the dates the data covers. */
-export function statusLine({ mode, total, shown, firstMonth, lastMonth, startDate, endDate, capNote }) {
+export function statusLine({ mode, total, shown, firstMonth, lastMonth, gone = [], startDate, endDate, capNote }) {
 	const span = monthSpan(ymInt(firstMonth), ymInt(lastMonth));
 	if (endDate < firstMonth || startDate > lastMonth) return `Summons data covers ${span}. Pick dates in that range to see summonses.`;
 	const n = total.toLocaleString('en-US');
-	const part = startDate < firstMonth || endDate > lastMonth ? ` (summons data covers ${span})` : '';
+	// months NYPD has put in neither of its files, after a new year (#136): never "no summonses"
+	const holes = gone.filter((m) => m >= startDate && m <= endDate);
+	const skips = holes.length ? `NYPD has not published ${monthSpan(ymInt(holes[0]), ymInt(holes[holes.length - 1]))} yet` : '';
+	if (holes.length === ymMonths(startDate, endDate)) return `${skips}, so no summonses show for these dates.`;
+	const covers = [startDate < firstMonth || endDate > lastMonth ? `summons data covers ${span}` : '', skips].filter(Boolean).join('; ');
+	const part = covers ? ` (${covers})` : '';
 	if (!total) return `No summonses for these dates, area and vehicle types${part}.`;
 	if (mode === 'grid') return `${n} summonses${part}. Circles add up the summonses nearby; zoom in to see each pile.`;
 	if (mode === 'dense') return `${n} summonses${part}. Too many to pile up here (${shown.toLocaleString('en-US')} points in view), so circles add them up. Zoom in more, or pick fewer months.`;

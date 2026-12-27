@@ -1,15 +1,15 @@
 ---
-title: Crash Mapper open source prototype
+title: NYC Crash Mapper
 created: 2026-11-18
 type: readme
-status: prototype
-tags: [crash-mapper, chekpeds, prototype]
+status: active
+tags: [crash-mapper, chekpeds]
 ---
 
-# Crash Mapper: open source prototype
+# NYC Crash Mapper
 
-A working prototype of NYC Crash Mapper (crashmapper.org, run by CHEKPEDS) with no CARTO and
-no paid services. Every crash the City has published, 2012-07-01 to the latest City data (#33).
+CHEKPEDS owns and runs NYC Crash Mapper (crashmapper.org). BetaNYC is the development team helping CHEKPEDS: in 2026 it
+rebuilt the tool with no CARTO and no paid services, and it helps CHEKPEDS maintain it. This is that rebuild. Every crash the City has published, 2012-07-01 to the latest City data (#33).
 
 **Report generated:** 2026-11-18
 **Last revised:** 2026-12-06 (summonses, station houses, district release 26d, NYSDS; epic #102)
@@ -20,12 +20,14 @@ no paid services. Every crash the City has published, 2012-07-01 to the latest C
 1. **Same data model.** `data/crashes_all_prod_v2.parquet` has the same 117 columns, names and
    order as CHEKPEDS's CARTO table `crashes_all_prod_v2`, rebuilt from NYC Open Data by porting
    the nightly job (`GreenInfo-Network/nyc-crash-mapper-etl-script`, `main.py`).
-2. **Same answers.** The app runs the original app's SQL (`sql_queries.js`), ported to DuckDB,
-   in the browser. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
+2. **Same answers.** The site counts in plain JavaScript (`site/src/lib/data/`). The original app's
+   SQL (`sql_queries.js`), ported to DuckDB, is the answer key (`site/tests/old/`): thousands of random
+   questions get the same numbers from both. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
    73 crashes, 74 pedestrians injured, 80 people injured: the same as the live site's query.
    (Checked with CHEKPEDS's district lines. Since #82 the districts are NYC Planning's lines (26d since #101),
    so district numbers can differ from the live site's; see Known gaps.)
-3. **No server.** Each filter change is a local query, about 0.1 to 0.3 seconds.
+3. **No server, no database in the browser.** The site loads the few small files a question needs
+   (one month of crashes is about 55 KB) and adds them up in milliseconds.
 
 ## How it matches (checked row by row against the live CARTO table)
 
@@ -34,17 +36,17 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - 2024-03: 7,861 of 7,861 rows match on 110 of 114 columns. 13 rows differ only on community
   board or precinct.
 - 2026-10: 7,810 of 7,810 rows match. 72 rows (0.9%) differ because the City edited the record
-  after CARTO loaded it. We read today's data. Example: the City now counts **25** deaths in
+  after CARTO loaded it. The rebuild reads today's data. Example: the City now counts **25** deaths in
   October 2026; the live site shows **21**.
 - Where every City field is the same, only 7 rows (2026-10) and 13 rows (2024-03) differ. All
   are places where two polygons in CHEKPEDS's own district tables overlap, and the database
-  picked the other one. We pick the lowest `cartodb_id`, which matches most of the time.
+  picked the other one. The rebuild picks the lowest `cartodb_id`, which matches most of the time.
 
 ## Known gaps
 
 - `businessdistrict` is empty: CARTO refuses to share the `nyc_businessdistrict` table
   (permission denied). Needs an export from CHEKPEDS.
-- `cartodb_id` is our own row number, not CARTO's.
+- `cartodb_id` is the rebuild's own row number, not CARTO's.
 - `city_council_2015` and `assembly_2015` are empty (legacy columns, also empty in recent CARTO rows).
   The old 2015 council lines cannot be rebuilt from the City's data.
 - **District lines are NYC Planning's release 26d** (#101; 26c from #82 until 2026-12-06), from
@@ -81,7 +83,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - All of crashmapper.org's pages are built (epic #1): Map, Trend, Vehicle, Compare, Rank, About,
   Help, Disclaimer, Copyright, Share, Intersection and Custom Area. The original's chart pages
   were desktop-only; here phones get the same chart pages too (#30, below).
-- The charts hold only the months we hold (now from November 2023). They read the data's own
+- The charts hold only the months it holds (now from November 2023). They read the data's own
   range, so adding history shows up in every view with no code change.
 - Intersection: the 500 intersections with the most crashes that injured or killed someone,
   2024-11-01 to 2026-10-31, inside 90-foot circles around NYC Planning's LION street corners
@@ -90,7 +92,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   and rebuilt every year by pull request (#64; every two years until #83). The list is modified by BetaNYC, not an
   official City list. NYPD crashes: https://data.cityofnewyork.us/d/h9gi-nx95. LION:
   https://www.nyc.gov/content/planning/pages/resources/datasets/lion. The site explains the list
-  under Intersection on the map, on the chart pages, in About and in Help (#65), with dates and
+  under Intersection on the map, on the chart pages, in the glossary and in What BetaNYC changed (#65), with dates and
   counts read from the list's `.json` through `meta.json`, so they change at each rebuild. Written to
   `data/reference/boundaries_wkb/nyc_highcrash_intersections.csv` (+ `.json`: window, sources,
   tie rule). CHEKPEDS's CARTO copy is kept in `data/reference/chekpeds/` for comparison;
@@ -212,23 +214,35 @@ Open http://localhost:4317/.
 Tests (also run on every pull request by `.github/workflows/pr-check.yml`):
 
 ```bash
-cd site && npm test          # unit tests of the SQL helpers
-uv run tests/parity.py       # the site's SQL on a sample of real crashes vs the live site's numbers
+cd site && npm test          # unit tests
+uv run tests/parity.py       # the counting, new and old, on a sample of real crashes vs the live site's numbers
 ```
 
 ## Where it runs
 
-GitHub Actions (`.github/workflows/deploy.yml`) rebuilds the data every night and when run by
-hand, then publishes the site to GitHub Pages:
-https://betanyc.github.io/crash-mapper-nyc/. The data is built there and published with the
-site; it is never committed. A push to `main` reuses the data already built that day (UTC) by
-the same pipeline code and rebuilds only the site, so a code change does not ask the City for
-the crashes again; with no such data it builds in full (#60). To force fresh data, run the
-workflow by hand.
+GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site go out apart (#142):
 
-**Prototype, not launched.** The page carries a `noindex` tag and there is no custom domain
-(a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
-day: remove the tag in `site/src/app.html` and add the domain.
+- **The data** (`.github/workflows/data.yml`, "Refresh the data") is built every night and when run by hand,
+  then kept in the GitHub release `data` (the last four, `scripts/data_store.sh`), never committed. It then
+  starts the next one. If a source is down the run stops and the last good data stays. Data with a file missing
+  or empty, or with a month gone, over 1% fewer crashes, or a month over 20% down from the last kept data, is not
+  kept (`pipeline/check_data.py`; crashes, parking complaints and summonses).
+- **If the City really took that many back**, say so once, for one run: `gh workflow run data.yml -f fewer_ok=true`. That
+  goes for a month that is gone too. A month of summonses the last kept data did not have either is one NYPD has not
+  published, and stops nothing. Crashes and parking complaints come every month: a month with none between two others is never kept.
+- **1.0's scripts go out too, for now** (#152): someone who comes back with the old page still in the browser gets a working page.
+- **The site** (`.github/workflows/deploy.yml`, "Build and deploy") runs on every push to `main`. It takes the
+  newest kept data, checks it, builds the pages and publishes. It asks no City server for anything, so a
+  change to a page still goes out when they are down.
+- **A change to the pipeline or the reference tables** needs new data first. The push then starts "Refresh
+  the data" by itself, and the change is live when that is done. The live site stays as it is until then.
+- **To force fresh data**, run "Refresh the data" by hand.
+- **To undo**, run "Put back a saved version" (`put-back.yml`). It turns off "Build and deploy", the only workflow that
+  publishes, and stops its runs. "Refresh the data" keeps running but cannot publish until someone turns the other on again.
+
+**Not in Google, on purpose.** Every page carries a `noindex` tag (`site/src/app.html`), which asks search engines to
+leave the site out. It stays on after launch: BetaNYC wants the site kept out of Google. Do not remove it. There is no
+custom domain (a new domain's certificate is logged publicly). Anyone with the link can open the site.
 
 **Every year, the top 500 intersections, the top 50 per community board and the top 20 per area are rebuilt**
 (`.github/workflows/rebuild-intersections.yml`, #64, #83; every two years until #83). It checks on the
@@ -246,21 +260,41 @@ Ported from [GreenInfo-Network/nyc-crash-mapper-chart-view](https://github.com/G
 (vis.crashmapper.org). Its links (`?view=trend&geo=...&primary=...&p1start=...`) open here, and so do
 crashmapper.org map links. Checked against the live site on 2026-11-18: Rank, City Council, injuries,
 top four areas 2,894 / 2,830 / 2,609 / 2,531 here against 2,893 / 2,830 / 2,609 / 2,530 there.
-That check used CHEKPEDS's council lines; since #33 we use the current lines, so council numbers differ.
+That check used CHEKPEDS's council lines; since #33 the site uses the current lines, so council numbers differ.
 
-Data files the pipeline writes for them (`site/static/data/`):
-- `crashes/<year>.parquet` (4-10 MB each, ~100 MB in all): one file per year; the browser loads
-  only the years the date filter covers (`src/lib/db.js` `loadYears`). A drawn area on the chart
-  pages loads every year.
-- `chart.parquet` (9 MB): monthly sums per area, with the vehicle flags and the `*_by<vehicle>`
-  blame columns.
-- `chart_ix.parquet` (0.5 MB): the same monthly sums for the 500 intersections, one row per crash
-  and circle, so a crash inside two overlapping circles counts for both, as on the original and in
-  the list. Kept apart so it never counts twice in any other area. Loaded only for Intersection.
-- `blame.parquet` (10 MB): the blame columns per crash, for a drawn Custom Area.
-- Crashes inside a high-crash intersection carry its key (`BOROUGH, NAME|id`) in the web files only:
-  `intersection` (the first circle) and `intersections` (every circle it is in, which the map's
-  filter uses). `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
+Their numbers come from the small files below. `chart.parquet`, `chart_ix.parquet` and `blame.parquet`
+(monthly sums per area, per intersection circle, and the blame columns per crash) are still built: the
+tests check the new counting against them.
+
+## The small files the site reads (`site/static/data/packs/<build>/`)
+
+`pipeline/build_packs.py` cuts them from the Parquet files the other build scripts write. It asks no
+server, so it also runs on a saved copy of the site: `uv run pipeline/build_packs.py [data folder]`.
+
+Every build gets a folder of its own, named by a checksum of its input, and `meta.json` says which one is out.
+A page reads `meta.json` once and stays with that build, so files of two nights are never added up or joined.
+A page left open past a new night says "New data came out while this page was open" and offers to load it.
+When another version of the site was put back, it says "This page changed" and offers to load it again.
+A month with nothing in it between two others stops the build: it was lost on the way, it is not a 0.
+(Not for a month of summonses NYPD itself has not published, see "New year" below.)
+
+- **Crashes** are cut three ways: one file per month, per year, and per community board. The site picks
+  the fewest new bytes (`site/src/lib/data/plan.js`): a short range reads months, a long one years, a long
+  one in one area only the boards that area touches. Crashes that hurt or killed someone (`hurt`, about a
+  quarter) are apart from the others (`none`), since the map's first view counts only the first kind.
+- `hurtx`, `nonex` and `parkingx` hold, row for row, what only the CSV download or a pile's card needs.
+- **Totals** (`totals/citywide.json`, about 270 KB for every month since 2012, and one per borough): crashes
+  and people per month, vehicle types and harm. Any dates and filters are a sum of its rows, so a long
+  range shows its numbers first and its dots after. The chart pages' city and borough lines read them too.
+- **Rank** (`rank/<boundary>.json`), **parking** and **summons** (month, year, board), and **address**
+  (1,024 files by house number, so one search reads one file of about 50 KB).
+- `index.json`: every file's size, each board's box, and the boards each area touches.
+- The `.bin` files are packed columns (`pipeline/packed.py`, `site/src/lib/core/packed.js`, from the core
+  BetaNYC's maps share). GitHub Pages gzips them.
+
+Check the counting: `cd site && node tests/same_numbers.mjs 2400` (about a minute and a half, on built data).
+A crash inside a high-crash intersection carries its key (`BOROUGH, NAME|id`): `intersections` lists every
+circle it is in (#63). `crashes_all_prod_v2.parquet` keeps exactly CARTO's 117 columns.
 
 Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS).
 
@@ -272,7 +306,8 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   `count(*)` (#96). `fetch_soda.sh` is a one-line shim that runs it.
 - `pipeline/fetch_summons.py`, `build_summons.py`: traffic summonses (#84); see below.
 - `pipeline/build_stations.py`: NYPD station houses (#99); see below.
-- `pipeline/check_no_plates.py`: the deploy's last guard against license plate columns.
+- `pipeline/check_no_plates.py`: the last guard against license plate columns, before the data is kept and before it goes out.
+- `pipeline/check_data.py`: is a built data folder whole? Asked before data is kept and after it is read back.
 - `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
 - `pipeline/fetch_boundaries.py`: the district lines from NYC Planning's Bytes of the Big Apple
@@ -287,34 +322,50 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   one crossing takes one spot; the rule is written at the top of the script. Also the top 50 in
   each community district (#83), the top 20 in every other area (#123), every place for drawn areas (#124), and the counts by mode for them.
 - `.github/workflows/rebuild-intersections.yml`: the yearly rebuild of the 500 and the top 50 per board (#64, #83).
-- `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data.
+- `pipeline/build.py`: DuckDB port of the nightly job; writes the Parquet and site data. The crashes up to
+  the history's cutoff are joined to their districts once and kept (`data/cache/joined/`).
 - `pipeline/build_parking.py`: illegal parking complaints to 311 for the map layer (#36), read
   from BoardStat's published files; writes `site/static/data/parking/`.
 - `pipeline/validate.py`: compares with the live CARTO table.
-- `site/`: SvelteKit 3, Svelte 5, MapLibre 6, DuckDB-WASM 1.32.
-  - `src/lib/sql.js`: the original queries, ported. Changes are marked `CHANGED`.
-  - `src/lib/db.js`: DuckDB in the browser.
+- `pipeline/build_packs.py`: the small files the site reads; see above.
+- `site/`: SvelteKit 3, Svelte 5, MapLibre 6.
+  - `src/lib/data/`: the data. `store.js` loads files, `plan.js` picks them, `crashes.js` counts the map and
+    the CSV, `points.js` the layers, `months.js` the charts; `ask.js` puts them together for the pages.
+  - `src/lib/core/`: a pinned copy of the core BetaNYC's maps share (`CORE.json` names the commit). Do not edit it here.
+  - `src/routes/+page.svelte`: the page; it only puts the parts together. `src/lib/ui/`: `Desktop`, `Phone`, `Legend`,
+    `SpotCard` (what a tap shows on a phone; `popups.js` on a desktop) and `ChartPages` (loaded when first opened).
+  - `src/lib/crashmap.svelte.js`: the map's state and what each choice does.
+  - `src/lib/state/link.js`: everything a shared link keeps, read and written in one place.
+  - `src/lib/layers/`: one file per map layer (`dots`, `areas`, `drawing`, `houses`, `rings`, `piles`), each with `add` and
+    `update`; `basemap.js` stacks them. `overlay.svelte.js` draws parking, summonses and disks: circles, piles, 3D, side by side.
+  - `src/lib/LoadNotes.svelte`: what is loading, and what did not load, with "Try again".
+  - The street map comes from another server (OpenFreeMap). When it does not answer, `basemap.js` draws the crashes and layers on
+    empty ground and the page says so. The numbers never wait for it.
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
-  - `src/lib/Modal.svelte`: About, Help, Disclaimer, Copyright, Share.
-  - `src/lib/NavExtras.svelte`: About ▾, Help and Share in the top menu. `src/lib/areas.js`: area names in the lists.
+  - `src/routes/about/`: About, a page of its own (#154): CHEKPEDS's text word for word (`tests/about.test.mjs` compares it), and
+    the one glossary, what is counted about visits (**name any new server the site asks for files there**), and how AI tools were
+    used. The crash dates under the title come from `meta.json`. `about/changes/`: **what BetaNYC changed**, by dataset; when a pipeline script changes what it does to
+    the data, change that page too. `src/lib/ui/AboutShell.svelte` is their frame. `src/lib/state/place.js` keeps the way back and
+    where the menu there goes: the same view and filters as from the map (`link.js` `menuLinks`).
+  - `src/lib/Modal.svelte`: Help (videos and how-to steps only) and Share.
+  - `src/lib/ui/TopBar.svelte`, `PhoneBar.svelte`, `Drawer.svelte`: the top bar and the menu of every page (#155). `src/lib/areas.js`: area names in the lists.
   - `src/lib/drawn.js`, `drawn.svelte.js`, `DrawnAreas.svelte`: the areas people draw: the link, the list, the buttons (#86).
-  - `src/lib/custom.js`: the crashes and overlay points inside them (`custom_ids`, with the area's number, and `<overlay>_custom`).
-  - `src/lib/overlay.svelte.js`: one engine for the map overlays (parking, summons): grid,
-    piles, 3D, side by side when both are on.
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
   - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors by vehicle group.
   - `src/lib/piles.js`: summons piles colored by group, and 3D columns as tall as their count (from BikeStat).
+  - `src/lib/opening.js`: where the map opens when a link names no place: the whole city, in the part of the map you can see.
   - `src/lib/panels.js`: full-screen map and folding panels, and their keys in the link.
   - `src/lib/stations.js`: the NYPD station houses layer (from BikeStat).
   - `src/app.css`, `src/routes/+layout.svelte`: NYSDS tokens with CHEKPEDS's colors (#100).
-  - `src/lib/chart/`: the chart pages. `data.js` ports the chart SQL; `ChartView.svelte` is the
+  - `src/lib/chart/`: the chart pages. `data.js` has the fields and labels; `ChartView.svelte` is the
     frame (Chart Options, timeline, legend); `Trend`, `Vehicle`, `Compare`, `Rank`.
     `names.js`: each area's key and label (boards and precincts take their borough from their
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
-  - `tests/`: unit tests and the parity smoke test; `tests/fixtures/council22.parquet` is
+  - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
+    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, and checks About and the bar and look of every page (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)
@@ -323,7 +374,7 @@ Map Options > **Illegal parking (311)** puts complaints to 311 about illegal par
 map, to compare by eye (#36; Noel's decisions, 2026-11-20). One switch: the complaints follow the
 map's dates and area. Every complaint type is on; a list lets you switch types off. No scores or
 correlation numbers. A 311 complaint is a report, not a proven violation; the legend, popups and
-Help say so.
+About say so.
 
 - **Data**: `pipeline/build_parking.py` reads BoardStat's published files
   (https://www.beta.nyc/boardstat/data/: `manifest.json`, then `detail/cd/<id>.parquet` with HTTP
@@ -333,7 +384,7 @@ Help say so.
   boundaries. One file per month in `site/static/data/parking/` (20-380 KB, 21 MB for all 83
   months; 3,013,623 complaints through 2026-11-15) plus `meta.json`. Its community board
   matches BoardStat's own for 99.5% of complaints (different boundary versions).
-- **Nightly**: the deploy runs at 12:17 UTC (7:17 AM EST, 8:17 AM EDT), after BoardStat's
+- **Nightly**: the data run starts at 12:17 UTC (7:17 AM EST, 8:17 AM EDT), after BoardStat's
   nightly publishes (it starts at 5:30 AM New York time and swapped its data in by 6:16 AM on
   every night 2026-11-06 to 11-20). It keeps the months built last time in an Actions cache and
   reads again only the months that can still change (`pipeline/parking_months.py`): the three
@@ -357,7 +408,7 @@ follows the map's dates and area; a list switches vehicle types on and off (All 
 Bike types only, with a link to BikeStat). No scores or correlation numbers. A point is
 "NYPD's point for the block or corner, not the exact spot" (a LION 26D check put 85% of
 bike-type summons points on a street corner), and a summons is an enforcement record, not a
-crash; the legend, card and Help say so.
+crash; the legend, card and About say so.
 
 - **Data**: `pipeline/fetch_summons.py` asks NYC Open Data to count the summonses per point,
   vehicle category, law and code, one month at a time (`$group`; about 21,000 rows a month
@@ -373,7 +424,7 @@ crash; the legend, card and Help say so.
   codes to NYS DMV's [Traffic Tickets Issued: Four Year Window](https://data.ny.gov/d/q4hy-kbtf)
   and writes `site/src/lib/violation-codes.json`. Exact matches only, by law; a code with no match
   shows alone. As of 2026-12-23, 99.7% of the summonses have words. A code already in the file
-  keeps its words when DMV's four years no longer list it. Cards show the words first; Help lists every code.
+  keeps its words when DMV's four years no longer list it. Cards show the words first; About lists every code. The words load with the first summonses, not with the map.
 - **Once a month** (`.github/workflows/check-summons.yml`, #136), on the 3rd: runs `build_codes.py` and
   opens a pull request if the words changed (a person reads the "check by hand" list and merges;
   run "PR check" by hand first), and runs `check_summons.py`, which opens an issue if the site is
@@ -381,10 +432,13 @@ crash; the legend, card and Help say so.
   (`summons-pulls.tgz`). Nothing leaves GitHub. Run it any time from the Actions tab.
 - **New year** (#136): NYPD's Year to Date file starts over, and last year reaches the Historic file
   later. `fetch_summons.py` keeps last year's months from its last pull until Historic has them. If the
-  Actions cache with that pull is lost, the deploy starts from the monthly copy.
-- **Nightly**: the deploy keeps the raw pulls in an Actions cache, so most nights it reads only
+  Actions cache with that pull is lost, the data run starts from the monthly copy. A month that is in neither
+  file yet does not stop the build: the site says "NYPD has not published December 2026 yet". A date that has
+  not come yet (a wrong year) is left out, for summonses and for crashes, also from a pull saved long ago.
+  `pipeline/test_new_year.py` runs the real pipeline on made-up data for five nights around January 1.
+- **Nightly**: the data run keeps the raw pulls in an Actions cache, so most nights it reads only
   the two datasets' metadata. If NYC Open Data is down the site ships with the saved months.
-  `check_no_plates.py` stops the deploy if a plate column name is anywhere in the built data.
+  `check_no_plates.py` stops the run if a plate column name is anywhere in the built data.
 - **Drawing**: the same engine as parking (`overlay.svelte.js`, thresholds in `parking.js`).
   Summons chips are small squares colored by vehicle group, with a dark outline (BikeStat's
   approach, palettes.js set 8): car or SUV teal, truck or bus purple, bicycle light blue,
@@ -434,11 +488,18 @@ list (NYPD's precincts page, read 2026-12-04, placed with PAD), re-checked again
 
 BetaNYC's version of the NYS Design System, as BikeStat and the POPS map use it (#100):
 `@nysds/styles` 1.24.0 tokens bundled (no CDN), CHEKPEDS's colors as the theme and the named
-tokens in `src/app.css`, Roboto (interface) and Poppins (About and Help text) loaded from Google
-Fonts, a 3px focus ring, and text at WCAG 2.2 AA (`--marine-light` #18868f → #13707a, `--title`
-#3f9aa1 → #2c7a80, drawer hints #888 → #595959, the map note on a white backing). No State
+tokens in `src/app.css`, Roboto loaded from Google
+Fonts, a 3px focus ring, and text at WCAG 2.2 AA (`--marine-light` #18868f → #13707a, hints
+#888 → #595959). No State
 header, footer, logo or fonts. Visits are counted with BetaNYC's GoatCounter script
 (`static/js/betanyc-count.js`, host and path only). `tests/nysds.test.mjs` checks all of it.
+
+**One look on every page (#155).** A light bar on top with the logo, the title and the whole menu; dark grey panels with
+off-white text; off-white buttons that turn yellow-orange when on; yellow-orange links; Roboto. Every color, shadow and font has its
+name in `src/app.css`: a part's own `<style>` uses the names and never a color (`tests/theme.test.mjs`). The bar and the menu are
+one file each, for the map, the chart pages and About: `TopBar.svelte` (computer), `PhoneBar.svelte` and `Drawer.svelte` (phone).
+Data colors are not part of the look: the scripts that draw them hold them, and the same test compares the names.
+Signs such as ▾ and ☰ use the computer's own font (class `sign`): Roboto's would be 53 KB more on a first visit.
 
 ## Data sources
 

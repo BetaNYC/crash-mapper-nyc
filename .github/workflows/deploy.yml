@@ -1,10 +1,12 @@
-# Crash Mapper prototype: rebuild the data from NYC Open Data and publish the site to GitHub Pages.
-# Runs on every push to main, by hand (Actions tab > Run workflow), and nightly.
-# The nightly run and a run by hand always ask the City for fresh data and rebuild it. A push to
-# main reuses the data already built that day (UTC) by the same pipeline code, and rebuilds only
-# the site; with no such data, it builds in full (#60). Be quiet with the City's servers.
-# Same pattern as SLAM v2: the data is built here and published with the site, never committed.
-# Prototype: published at the plain github.io address (no custom domain) with a noindex tag
+# Build the pages and publish the site to GitHub Pages, with the newest good data (data.yml keeps it in
+# the release "data"). Runs on every push to main, by hand, and when data.yml has new data. It asks no City
+# server for anything, so a change to a page goes out in a few minutes, also when a source is down.
+#
+# A change to the pipeline or the reference tables needs new data first: then this run starts data.yml and
+# stops, the live site stays as it is, and data.yml starts this again when the data is ready.
+#
+# This is the one workflow that publishes. put-back.yml turns it off by this file name.
+# Published at the plain github.io address (no custom domain) with a noindex tag
 # (site/src/app.html). Anyone with the link can open it.
 name: Build and deploy
 
@@ -12,17 +14,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  schedule:
-    # 12:17 UTC: 7:17 AM in New York in winter (EST), 8:17 AM in summer (EDT). After BoardStat's
-    # nightly has published (#36): it starts at 5:30 AM New York time (launchd on the office Mac
-    # mini, so the same local time all year) and swapped its new data in between 5:36 and
-    # 6:16 AM on 2026-11-06 to 11-20 (its logs), so this leaves an hour or more. It also runs
-    # before BoardStat's 8:30 AM retry, which only runs when 5:30 failed; on those mornings the
-    # parking layer is a day behind, and build_parking.py rereads if BoardStat swaps mid-read.
-    - cron: "17 12 * * *"
 
 permissions:
   contents: read
+  actions: write # to start data.yml, and to ask whether this workflow is still on
   pages: write
   id-token: write
 
@@ -33,186 +28,49 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 15
+    outputs:
+      ready: ${{ steps.data.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: Get the newest good data
+        id: data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          code=0
+          name=$(bash scripts/data_store.sh restore site/static/data) || code=$?
+          if [ "$code" = 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            msg="Publishing with $name; data through $(jq -r .max_date site/static/data/meta.json). The City was not asked."
+          elif [ "$code" = 3 ]; then
+            gh workflow run data.yml --ref "$GITHUB_REF_NAME"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            msg="Not published yet: this change needs new data. Started Refresh the data; it publishes when it is done. The live site stays as it is."
+          else
+            exit "$code"
+          fi
+          echo "$msg" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: astral-sh/setup-uv@v6
+        if: steps.data.outputs.ready == 'true'
+
+      # Checked when the data was built, and again here: nothing goes out unchecked (Data SOP rule 7).
+      - name: No license plates in the data
+        if: steps.data.outputs.ready == 'true'
+        run: uv run pipeline/check_no_plates.py site/static/data
 
       - uses: actions/setup-node@v4
+        if: steps.data.outputs.ready == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: site/package-lock.json
 
-      # A push to main reuses today's built data (site/static/data) instead of asking the City
-      # again (#60). The key holds the UTC day and a hash of the pipeline code and reference
-      # tables, so data built by older pipeline code is never reused. Each full build saves
-      # under a new key (a cache can't be overwritten); the restore key is a prefix, and of
-      # several matches GitHub restores the most recently created, so a push after the nightly
-      # run gets the nightly data. Nothing restored means a full build.
-      - name: Data key
-        id: day
-        run: echo "prefix=data-$(date -u +%F)-${{ hashFiles('pipeline/**', 'data/reference/**') }}-" >> "$GITHUB_OUTPUT"
-
-      - name: Reuse today's data (push only)
-        id: reuse
-        if: github.event_name == 'push'
-        uses: actions/cache/restore@v4
-        with:
-          path: site/static/data
-          key: ${{ steps.day.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ steps.day.outputs.prefix }}
-
-      - name: Which build
-        id: path
-        env:
-          MATCHED: ${{ steps.reuse.outputs.cache-matched-key }}
-        run: |
-          if [ -n "$MATCHED" ]; then
-            echo "full=false" >> "$GITHUB_OUTPUT"
-            msg="Reused today's data ($MATCHED); data through $(jq -r .max_date site/static/data/meta.json). The City was not asked."
-          else
-            echo "full=true" >> "$GITHUB_OUTPUT"
-            msg="Full build (${{ github.event_name }}): fetching from NYC Open Data and rebuilding the data."
-          fi
-          echo "$msg"
-          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-
-      # The City's address file as Parquet, refreshed only when its ETag changes.
-      # Saves a 709 MB download on most runs.
-      - name: Restore City address file cache
-        if: steps.path.outputs.full == 'true'
-        uses: actions/cache@v4
-        with:
-          path: data/cache/pad
-          key: pad-${{ github.run_id }}
-          restore-keys: pad-
-
-      # The full history (2012-07 on) is a one-time download kept as a release file, so the
-      # nightly job asks the City only for crashes after it (pipeline/pack_history.py).
-      - name: Download crash history (release "history")
-        if: steps.path.outputs.full == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download history -p crashes-history.parquet -p history.json -D data/raw/history
-
-      - name: Download recent crashes (after the history)
-        if: steps.path.outputs.full == 'true'
-        env:
-          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
-        run: |
-          SINCE=$(date -u -d "$(jq -r .through data/raw/history/history.json) +1 day" +%F)
-          echo "since $SINCE"
-          uv run pipeline/fetch_crashes.py "$SINCE" data/raw/crashes
-
-      - name: Build crash data
-        if: steps.path.outputs.full == 'true'
-        run: uv run pipeline/build.py
-
-      # The illegal parking months built last time (#36). build_parking.py reuses them if the same
-      # code and boundaries built them (its own fingerprint check) and reads again from BoardStat
-      # only the months that can still change; otherwise it reads everything. The newest save wins.
-      - name: Restore saved illegal parking months
-        if: steps.path.outputs.full == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: site/static/data/parking
-          key: parking-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: parking-
-
-      # Illegal parking complaints to 311 for the map layer (#36). Read from BoardStat's published
-      # files on beta.nyc (BetaNYC's own nightly copy of 311), never from the City. A typical
-      # night reads the last three months, about 51 MB (measured 2026-11-20); a full read, once
-      # a week or when nothing was saved, is about 365 MB. If beta.nyc is down the site still
-      # ships; the layer then says it could not load (or shows the saved months), and the next
-      # run tries again.
-      - name: Build illegal parking data (from BoardStat)
-        id: parking
-        if: steps.path.outputs.full == 'true'
-        continue-on-error: true
-        run: uv run pipeline/build_parking.py
-
-      - name: Save illegal parking months for the next run
-        if: steps.parking.outcome == 'success'
-        uses: actions/cache/save@v4
-        with:
-          path: site/static/data/parking
-          key: parking-${{ github.run_id }}-${{ github.run_attempt }}
-
-      # Traffic summonses (NYPD), every vehicle category (#84). fetch_summons.py asks NYC Open Data
-      # for counts per point, category, law and code, one month at a time, 2 s apart, and never
-      # for a license plate. It skips a dataset whose rowsUpdatedAt has not changed since the
-      # saved pull (YTD changes about once a quarter, the historic once a year), so most nights
-      # it asks only for two small metadata files. A full pull is about 105 months, about an
-      # hour. If NYC Open Data is down the site still ships with the saved months.
-      - name: Restore saved summons pulls
-        id: summons_saved
-        if: steps.path.outputs.full == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: data/raw/summons
-          key: summons-raw-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: summons-raw-
-
-      # Nothing saved? Start from the monthly copy (check-summons.yml, #136), or last year's months
-      # could be lost: after the new year NYPD's files may not have them.
-      - name: No saved pulls, use the monthly copy
-        if: steps.path.outputs.full == 'true' && steps.summons_saved.outputs.cache-matched-key == ''
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download history -p summons-pulls.tgz -D "$RUNNER_TEMP"
-          tar xzf "$RUNNER_TEMP/summons-pulls.tgz"
-
-      - name: Download traffic summons counts (NYC Open Data)
-        id: summons_fetch
-        if: steps.path.outputs.full == 'true'
-        continue-on-error: true
-        # Must fit inside the job's own limit (timeout-minutes above), or the whole deploy is
-        # cancelled. A pull that runs out of time keeps its finished months (the .tmp folder is
-        # saved below) and resumes on the next run (QA, 2026-12-06).
-        timeout-minutes: 25
-        env:
-          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
-        run: uv run pipeline/fetch_summons.py
-
-      - name: Save summons pulls for the next run
-        if: always() && steps.path.outputs.full == 'true' && hashFiles('data/raw/summons/**') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: data/raw/summons
-          key: summons-raw-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Build traffic summons data
-        if: steps.path.outputs.full == 'true' && hashFiles('data/raw/summons/57p3-pdcj/fetch.json') != ''
-        continue-on-error: true
-        run: uv run pipeline/build_summons.py
-
-      - name: Build NYPD station houses layer
-        if: steps.path.outputs.full == 'true'
-        run: uv run pipeline/build_stations.py
-
-      - name: Build address file
-        if: steps.path.outputs.full == 'true'
-        run: |
-          uv run pipeline/fetch_pad.py
-          uv run pipeline/build_addresses.py data/cache/pad/pad.parquet
-
-      # License plates must never be published (Data SOP rule 7). The pipeline never downloads
-      # them; this stops the deploy if a plate column name ever shows up in the built data.
-      - name: No license plates in the built data
-        run: uv run pipeline/check_no_plates.py site/static/data
-
-      - name: Save today's data for later pushes
-        if: steps.path.outputs.full == 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: site/static/data
-          key: ${{ steps.day.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-
       - name: Build site
+        if: steps.data.outputs.ready == 'true'
         working-directory: site
         env:
           BASE_PATH: /${{ github.event.repository.name }}
@@ -220,17 +78,39 @@ jobs:
           npm ci
           npm run build
           touch build/.nojekyll
+          for page in index about/index about/changes/index; do test -s build/$page.html; done
+
+      # Someone who had 1.0 open or in the browser's memory comes back to a page that asks for 1.0's scripts and its
+      # DuckDB; without them it stays on "Loading crashes…" or blank. Its data files are still built (static/data).
+      # A file's name holds a checksum of what is in it, so nothing of this build is replaced. Out again two weeks
+      # after 2.0 is live: #152. The old version must be the one that was live last (put-back.yml says how to save it).
+      - name: Keep 1.0's scripts
+        if: steps.data.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download release-1.0 -p site.tar.gz -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP/site.tar.gz" -C site/build ./_app/immutable
+          test "$(du -sm site/build | cut -f1)" -lt 950 # GitHub Pages takes 1 GB
 
       - uses: actions/upload-pages-artifact@v3
+        if: steps.data.outputs.ready == 'true'
         with:
           path: site/build
 
   deploy:
     needs: build
+    if: needs.build.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # put-back.yml turns this workflow off. A run that was already waiting must not publish over the version put back.
+      - name: Is this workflow still on?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml" --jq .state)" = active
       - id: deployment
         uses: actions/deploy-pages@v4

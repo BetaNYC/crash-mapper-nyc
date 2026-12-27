@@ -1,23 +1,23 @@
 <script>
 	// The original StatsLegend: date range, total, injury and fatality counters,
 	// contributing factors and the legend. Same labels.
-	import { dayRange } from './sql.js';
-	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, maxDate: string, note: string }} */
-	let { stats, factors, startDate, endDate, maxDate, note } = $props();
+	import { dayRange } from './range.js';
+	/** @type {{ stats: any, factors: any[], loading?: string, startDate: string, endDate: string, maxDate: string, note: string }} */
+	let { stats, factors, loading = '', startDate, endDate, maxDate, note } = $props();
 	const days = $derived(dayRange(startDate, endDate, maxDate));
-	const n = (v) => (v ?? 0).toLocaleString();
+	const n = (v) => (stats ? (v ?? 0).toLocaleString() : '–'); // no numbers yet: still loading, `loading` says how far
 </script>
 
 <h6 class="stats-title">From {days[0]} – {days[1]}</h6>
-<h6 class="stats-title total">{n(stats.total_crashes)} Total Crashes</h6>
+<h6 class="stats-title total">{stats ? `${n(stats.total_crashes)} Total Crashes` : `Loading…${loading}`}</h6>
 {#each [['Injuries', 'injured'], ['Fatalities', 'killed']] as [title, h]}
 	<h6 class="stats-title">{title}</h6>
 	<div class="counter">
-		<div><p>{n(stats[`cyclist_${h}`])}</p><p>Cyclist</p></div>
-		<div><p>{n(stats[`pedestrian_${h}`])}</p><p>Ped</p></div>
-		<div><p>{n(stats[`motorist_${h}`])}</p><p>Motorist</p></div>
-		<div><p>{n(stats[`other_${h}`])}</p><p>Unknown</p></div>
-		<div class="tot"><p>{n(stats[`persons_${h}`])}</p><p>Total</p></div>
+		<div><p>{n(stats?.[`cyclist_${h}`])}</p><p>Cyclist</p></div>
+		<div><p>{n(stats?.[`pedestrian_${h}`])}</p><p>Ped</p></div>
+		<div><p>{n(stats?.[`motorist_${h}`])}</p><p>Motorist</p></div>
+		<div><p>{n(stats?.[`other_${h}`])}</p><p>Unknown</p></div>
+		<div class="tot"><p>{n(stats?.[`persons_${h}`])}</p><p>Total</p></div>
 	</div>
 {/each}
 <h6 class="stats-title">Contributing Factors</h6>
@@ -41,8 +41,8 @@
 	.counter p { margin: 0; font-size: 12.5px; }
 	.counter p:first-child { font-size: 15px; }
 	.tot { font-weight: 700; }
-	.factors { list-style: none; margin: 0; padding: 0; border: 1px solid #888; border-radius: 3px; }
-	.factors li { display: flex; gap: 12px; padding: 7px 10px; border-bottom: 1px dashed #888; font-size: 13px; }
+	.factors { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
+	.factors li { display: flex; gap: 12px; padding: 7px 10px; border-bottom: 1px dashed var(--line); font-size: 13px; }
 	.factors li:last-child { border-bottom: 0; }
 	.num { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
 	.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }

@@ -25,10 +25,10 @@
 		return out.reverse();
 	}
 
-	/** Fill months with no rows so lines don't skip over them. */
+	/** Fill months with no rows so lines don't skip over them. Not after the newest month: that is no 0, its crashes are not out yet. */
 	function fill(rows, a, b) {
 		const by = new Map(rows.map((d) => [d.year_month, d]));
-		return monthsBetween(a, b).map((m) => by.get(m) ?? { year_month: m, count: 0 });
+		return monthsBetween(a, b < ctx.maxMonth ? b : ctx.maxMonth).map((m) => by.get(m) ?? { year_month: m, count: 0 });
 	}
 
 	const mk = (rows) => aggregate(fill(byType(inRange(rows, c.p1start, c.p1end), ctx.fields), c.p1start, c.p1end), +c.trendAggMonths);
@@ -122,20 +122,20 @@
 	.title h6 { margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; }
 	.controls { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 	.controls label { font-size: 12px; font-weight: 500; display: flex; gap: 6px; align-items: center; }
-	select { height: 25px; background: var(--off-white); color: var(--marine-light); border: 0; font: 500 12px var(--roboto); }
+	select { height: 25px; background: var(--off-white); color: var(--marine-light); border: 0; border-radius: 4px; font: 500 12px var(--roboto); }
 	.warning { margin: 4px 20px; padding: 6px 10px; background: var(--off-white); color: var(--marine); font-size: 13px; display: inline-block; }
 	svg { display: block; overflow: visible; }
-	.grid { stroke: rgba(255, 255, 255, .15); }
-	.tick { font: 11px var(--roboto); fill: #ddd; }
-	.axis-label { font: 12px var(--roboto); fill: #ddd; }
+	.grid { stroke: var(--grey-3); }
+	.tick { font: 11px var(--roboto); fill: var(--off-white); }
+	.axis-label { font: 12px var(--roboto); fill: var(--off-white); }
 	.line { fill: none; stroke-width: 3; }
-	.hover-line { stroke: #ddd; stroke-dasharray: 3 3; }
-	.tip { fill: #2b2b2b; opacity: .92; }
+	.hover-line { stroke: var(--off-white); stroke-dasharray: 3 3; }
+	.tip { fill: var(--ink); opacity: .92; }
 	.tip-t { font: 12px var(--roboto); fill: var(--off-white); }
 	.overlay { fill: transparent; }
 	@media (max-width: 767px) {
 		.trend { padding-bottom: 90px; }
 		.title { padding: 6px 14px 4px; }
-		select { height: 36px; }
+		select { height: 44px; }
 	}
 </style>

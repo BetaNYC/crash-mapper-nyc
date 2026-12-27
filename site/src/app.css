@@ -8,15 +8,26 @@
    to reach WCAG 2.2 AA (4.5:1 for small text) on the panels' light backgrounds; tests/nysds.test.mjs
    checks every pair:
      --marine-light  #18868f -> #13707a  (4.10:1 -> 5.48:1 on the off-white buttons)
-     --title         #3f9aa1 -> #2c7a80  (3.17:1 -> 4.79:1 on the phone's light bars)
+     the title       #3f9aa1 -> --marine-light too (3.17:1 -> 5.5:1 on the light bars)
    The crash dot scale (yellow-orange, orange, orange-red) is data; #110 made orange-red a brighter
-   red (#f03b20 -> #e31a1c) so fatalities stand apart from injuries. */
+   red (#f03b20 -> #e31a1c) so fatalities stand apart from injuries.
+
+   Every page looks like one site (#155): light bars on top, dark grey panels, off-white text, off-white buttons that
+   turn yellow-orange when on, yellow-orange links, Roboto. Every color a component's <style> uses is named here;
+   tests/theme.test.mjs fails when one is written anywhere else. */
 :root {
 	/* CHEKPEDS */
 	--yellow-orange: #fecc5c; --orange: #fd8d3c; --orange-red: #e31a1c;
-	--marine: #105b63; --marine-light: #13707a; --title: #2c7a80; --off-white: #fffad5;
+	--marine: #105b63; --marine-light: #13707a; --off-white: #fffad5;
 	--grey: #3d3d3d; --ui-grey: rgba(61, 61, 61, .94); --btn-hover: #fedd8f;
-	--hint: #595959;
+	--hint: #595959; --white: #fff; --ink: #1b1b1b;
+	--bar: #fafafa; --bar-line: #d8d8d8; /* the top bars and menus */
+	--grey-2: #4a4a4a; --grey-3: #5a5a5a; --line: #989898; /* on the dark panels: a box, a hover, a line */
+	--veil: rgba(0, 0, 0, .45); --shadow: 0 1px 4px rgba(0, 0, 0, .3); --shadow-2: 0 2px 8px rgba(0, 0, 0, .35);
+
+	/* data: the same as in the scripts that draw them (parking.js, summons.js, injuries.js, ChartView.svelte, Compare.svelte) */
+	--parking: #2359a8; --parking-edge: #163a70; --summons-edge: #062c30; --car: #2fb3a2; --injury-on: #a63603;
+	--area-1: #fdb462; --area-2: #f08273; --trend-line: #bae4bc; --unknown: #bdbdbd;
 
 	/* NYSDS theme steps, from CHEKPEDS's marine */
 	--nys-color-theme-faint: #f2f8f8; --nys-color-theme-weaker: #dff0f0; --nys-color-theme-weak: #a9d3d6;
@@ -24,17 +35,20 @@
 	--nys-color-link: #105b63; --nys-color-link-strong: #0b444a; --nys-color-link-strongest: #062c30;
 	--nys-color-focus: #105b63; --nys-color-ink: #1b1b1b; --nys-color-text: #1b1b1b; --nys-color-text-weak: #4a4d4f;
 
-	/* BetaNYC's fonts (Google Fonts, app.html): Roboto for the interface, as CHEKPEDS's site had
-	   (it named Roboto but never loaded it, so pages fell back to Helvetica or Arial), and
-	   Poppins for running text in About and Help. */
+	/* BetaNYC's fonts (Google Fonts, app.html): Roboto everywhere, as CHEKPEDS's site had
+	   (it named Roboto but never loaded it, so pages fell back to Helvetica or Arial). */
 	--roboto: Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-	--poppins: Poppins, 'Helvetica Neue', Arial, sans-serif;
-	--nys-font-family-sans: var(--roboto); --nys-font-family-ui: var(--roboto); --nys-font-family-body: var(--poppins);
+	--nys-font-family-sans: var(--roboto); --nys-font-family-ui: var(--roboto); --nys-font-family-body: var(--roboto);
 	--nys-font-family-heading: var(--roboto); --nys-font-family-display: var(--roboto); --nys-font-family-agency: var(--roboto);
 	--nys-font-family-alt: var(--roboto);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: var(--roboto); background: #f2f1ee; color: var(--nys-color-ink); }
+button, input, select { font-family: inherit; }
+/* signs, not words (☰ ⤢ ✕ ▾): the computer's own font has them; Roboto's would be 53 KB more on a first visit */
+.sign, .menu-btn, .full-btn, .chev, .fold-bar, [aria-label^='Close'] { font-family: Arial, sans-serif; font-style: normal; }
+a, .link { color: var(--yellow-orange); text-decoration: underline; }
+.link { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; } /* a button that reads as a link */
 
 /* Focus: a 3px marine ring with an off-white gap inside it, so it shows on the light panels
    (the marine ring) and on the dark grey panels (the off-white gap). */

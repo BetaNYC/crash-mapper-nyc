@@ -1,7 +1,8 @@
 // Chart area names (#47): one name per board and precinct, borough from the number.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalKey, label, nameField, precinctBorough } from '../src/lib/chart/names.js';
+import { areaKey, canonicalKey, label, precinctBorough } from '../src/lib/chart/names.js';
+import { nameField } from './old/chart-sql.js';
 
 test('canonicalKey: split-off board and precinct names point at the real area', () => {
 	assert.equal(canonicalKey('community_board', 'Bronx, Community Board 401'), 'Queens, Community Board 401');
@@ -33,6 +34,16 @@ test('label: the map menu labels', () => {
 	assert.equal(label('nypd_precinct', 'Queens, NYPD Precinct 114'), 'Precinct 114 (Queens)');
 	assert.equal(label('city_council', 'City Council 22'), 'City Council 22');
 	assert.equal(label('intersection', 'QUEENS, 43 ST & QUEENS BLVD|123'), 'QUEENS, 43 ST & QUEENS BLVD');
+});
+
+test('areaKey: an area\'s chart and link name comes from its own number', () => {
+	assert.equal(areaKey('community_board', '401'), 'Queens, Community Board 401');
+	assert.equal(areaKey('nypd_precinct', '116'), 'Queens, NYPD Precinct 116');
+	assert.equal(areaKey('nypd_precinct', '1'), 'Manhattan, NYPD Precinct 1');
+	assert.equal(areaKey('city_council', '22'), 'City Council 22');
+	assert.equal(areaKey('senate', '7'), 'Senate District 7');
+	assert.equal(areaKey('borough', 'Staten Island'), 'Staten Island');
+	assert.equal(areaKey('intersection', 'QUEENS, 43 ST & QUEENS BLVD|123'), 'QUEENS, 43 ST & QUEENS BLVD|123');
 });
 
 test('nameField: boards and precincts do not read NYPD borough', () => {

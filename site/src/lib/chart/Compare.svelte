@@ -81,7 +81,9 @@
 		{/each}
 	</svg>
 {:else}
-<div class="compare" bind:clientWidth={width}>
+<!-- it scrolls, so a keyboard must reach it (#130) -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="compare" tabindex="0" role="region" aria-label="Period A and Period B, side by side" bind:clientWidth={width}>
 	<div class="row">
 		{#each [['p1', 'Period A'], ['p2', 'Period B']] as [p, label]}
 			<div class="head">
@@ -128,7 +130,7 @@
 	.clegend text { font: 11px var(--roboto); fill: var(--off-white); text-transform: capitalize; }
 	.compare { height: 100%; overflow-y: auto; padding: 10px 20px 30px; }
 	.row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-	.row.sectionbreak { border-bottom: 2px solid #989898; padding-bottom: 14px; margin-bottom: 6px; }
+	.row.sectionbreak { border-bottom: 2px solid var(--line); padding-bottom: 14px; margin-bottom: 6px; }
 	.head h5 { margin: 0; font-size: 20px; font-weight: 400; }
 	.head h6 { margin: 2px 0 10px; font-size: 14px; font-weight: 500; text-transform: uppercase; }
 	.head span { text-transform: none; font-weight: 400; }
@@ -153,5 +155,5 @@
 		.icon { width: 28px; height: 28px; flex-basis: 28px; }
 		.top h6 { font-size: 12px; }
 	}
-	.icon.unknown { width: 35px; height: 35px; flex: 0 0 35px; display: grid; place-items: center; border: 2px solid #BDBDBD; border-radius: 50%; color: #BDBDBD; font: 700 18px var(--roboto); box-sizing: border-box; }
+	.icon.unknown { width: 35px; height: 35px; flex: 0 0 35px; display: grid; place-items: center; border: 2px solid var(--unknown); border-radius: 50%; color: var(--unknown); font: 700 18px var(--roboto); box-sizing: border-box; }
 </style>

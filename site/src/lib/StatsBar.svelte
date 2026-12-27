@@ -2,29 +2,29 @@
 	// The original StatsLegend bar along the bottom of the map (nyc-crash-mapper
 	// src/components/StatsLegend): date range and total, Fatalities and Injuries counters,
 	// Contributing Factors list, and the Legend with crash-count circles. Desktop only.
-	import { dayRange } from './sql.js';
-	/** @type {{ stats: any, factors: any[], startDate: string, endDate: string, maxDate: string }} */
-	let { stats, factors, startDate, endDate, maxDate } = $props();
+	import { dayRange } from './range.js';
+	/** @type {{ stats: any, factors: any[], loading?: string, startDate: string, endDate: string, maxDate: string }} */
+	let { stats, factors, loading = '', startDate, endDate, maxDate } = $props();
 	const days = $derived(dayRange(startDate, endDate, maxDate));
-	const n = (v) => (v ?? 0).toLocaleString();
+	const n = (v) => (stats ? (v ?? 0).toLocaleString() : '–'); // no numbers yet: still loading, `loading` says how far
 </script>
 
 <div class="bar">
 	<div class="c7">
 		<div class="head">
 			<h6>From {days[0]} – {days[1]}</h6>
-			<h6 class="bold">{n(stats.total_crashes)} Total Crashes</h6>
+			<h6 class="bold">{stats ? `${n(stats.total_crashes)} Total Crashes` : `Loading…${loading}`}</h6>
 		</div>
 		<div class="counters">
 			{#each [['Fatalities', 'killed'], ['Injuries', 'injured']] as [title, h]}
 				<div class="counter">
 					<h6>{title}</h6>
 					<div class="row">
-						<div><p>{n(stats[`cyclist_${h}`])}</p><p>Cyclist</p></div>
-						<div><p>{n(stats[`pedestrian_${h}`])}</p><p>Ped</p></div>
-						<div><p>{n(stats[`motorist_${h}`])}</p><p>Motorist</p></div>
-						<div><p>{n(stats[`other_${h}`])}</p><p>Unknown</p></div>
-						<div class="bold"><p>{n(stats[`persons_${h}`])}</p><p>Total</p></div>
+						<div><p>{n(stats?.[`cyclist_${h}`])}</p><p>Cyclist</p></div>
+						<div><p>{n(stats?.[`pedestrian_${h}`])}</p><p>Ped</p></div>
+						<div><p>{n(stats?.[`motorist_${h}`])}</p><p>Motorist</p></div>
+						<div><p>{n(stats?.[`other_${h}`])}</p><p>Unknown</p></div>
+						<div class="bold"><p>{n(stats?.[`persons_${h}`])}</p><p>Total</p></div>
 					</div>
 				</div>
 			{/each}
@@ -101,4 +101,19 @@
 		.row p { font-size: 10px; }
 		.counter:nth-child(2) { padding-left: 4px; }
 	}
+	/* narrow desktop windows (768 to 1000px, a tablet upright): the totals ran into the factors, and Total into
+	   Cyclist. The two side columns shrink to their words. A window rule: a box cannot ask about its own width. */
+	@media (max-width: 1000px) { .bar { grid-template-columns: minmax(0, 1fr) 130px 62px; gap: 0 8px; } }
+	@media (max-width: 880px) {
+		.bar { grid-template-columns: minmax(0, 1fr) 84px 58px; gap: 0 6px; padding: 6px 4px 6px 6px; }
+		.head { gap: 6px; }
+		.head h6 { font-size: 10.5px; letter-spacing: -.1px; }
+		.row { gap: 0; }
+		.row p { font-size: 9.8px; letter-spacing: -.1px; }
+		.counter:nth-child(2) { padding-left: 2px; }
+		.num { flex-basis: 34px; }
+		.legend ul { padding-left: 0; }
+		.legend i { margin-right: 3px; }
+	}
+	@media (max-width: 800px) { .bar { grid-template-columns: minmax(0, 1fr) 74px 54px; } .counters { grid-template-columns: auto auto; } .row { gap: 1px; } .row p { font-size: 9.2px; } }
 </style>

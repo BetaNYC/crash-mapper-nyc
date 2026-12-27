@@ -1,0 +1,190 @@
+# Refresh the data: ask NYC Open Data, BoardStat and NYPD's files for what is new, build the site's data,
+# keep it in the release "data" (scripts/data_store.sh), then start "Build and deploy" to publish it.
+# Runs every night and by hand (Actions tab > Refresh the data > Run workflow). deploy.yml also starts
+# it when a change to the pipeline needs new data. It never publishes anything itself: while deploy.yml is
+# turned off (put-back.yml does that) the data stays fresh here and the live site stays as it is.
+# If a source is down, this run stops, the last good data stays, and the site can still be changed.
+name: Refresh the data
+
+on:
+  workflow_dispatch:
+    inputs:
+      fewer_ok:
+        description: "This once: keep the data also when it has far fewer crashes, complaints or summonses than the last, or a month less"
+        type: boolean
+        default: false
+  schedule:
+    # 12:17 UTC: 7:17 AM in New York in winter (EST), 8:17 AM in summer (EDT). After BoardStat's
+    # nightly has published (#36): it starts at 5:30 AM New York time (launchd on the office Mac
+    # mini, so the same local time all year) and swapped its new data in between 5:36 and
+    # 6:16 AM on 2026-11-06 to 11-20 (its logs), so this leaves an hour or more. It also runs
+    # before BoardStat's 8:30 AM retry, which only runs when 5:30 failed; on those mornings the
+    # parking layer is a day behind, and build_parking.py rereads if BoardStat swaps mid-read.
+    - cron: "17 12 * * *"
+
+permissions:
+  contents: write # the release "data"
+  actions: write # to start deploy.yml
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      # The City's address file as Parquet, refreshed only when its ETag changes.
+      # Saves a 709 MB download on most runs.
+      - name: Restore City address file cache
+        uses: actions/cache@v4
+        with:
+          path: data/cache/pad
+          key: pad-${{ github.run_id }}
+          restore-keys: pad-
+
+      # The full history (2012-07 on) is a one-time download kept as a release file, so the
+      # nightly job asks the City only for crashes after it (pipeline/pack_history.py).
+      - name: Download crash history (release "history")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download history -p crashes-history.parquet -p history.json -D data/raw/history
+
+      - name: Download recent crashes (after the history)
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: |
+          SINCE=$(date -u -d "$(jq -r .through data/raw/history/history.json) +1 day" +%F)
+          echo "since $SINCE"
+          uv run pipeline/fetch_crashes.py "$SINCE" data/raw/crashes
+
+      # The history's crashes with their districts and vehicles, joined once (build.py). They were
+      # joined again every night, most of the build's 10 minutes. Lost or out of date: build.py
+      # notices by the file's name and joins them again.
+      - name: Restore the joined history
+        uses: actions/cache@v4
+        with:
+          path: data/cache/joined
+          key: joined-${{ hashFiles('pipeline/build.py', 'data/reference/**') }}
+
+      - name: Build crash data
+        run: uv run pipeline/build.py
+
+      # The illegal parking months built last time (#36). build_parking.py reuses them if the same
+      # code and boundaries built them (its own fingerprint check) and reads again from BoardStat
+      # only the months that can still change; otherwise it reads everything. The newest save wins.
+      - name: Restore saved illegal parking months
+        uses: actions/cache/restore@v4
+        with:
+          path: site/static/data/parking
+          key: parking-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: parking-
+
+      # Illegal parking complaints to 311 for the map layer (#36). Read from BoardStat's published
+      # files on beta.nyc (BetaNYC's own nightly copy of 311), never from the City. A typical
+      # night reads the last three months, about 51 MB (measured 2026-11-20); a full read, once
+      # a week or when nothing was saved, is about 365 MB. If beta.nyc is down the saved
+      # months go out and the next run tries again; with none saved, the data is not kept (it would be
+      # less than the last) and the live site stays as it is.
+      - name: Build illegal parking data (from BoardStat)
+        id: parking
+        continue-on-error: true
+        run: uv run pipeline/build_parking.py
+
+      - name: Save illegal parking months for the next run
+        if: steps.parking.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: site/static/data/parking
+          key: parking-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Traffic summonses (NYPD), every vehicle category (#84). fetch_summons.py asks NYC Open Data
+      # for counts per point, category, law and code, one month at a time, 2 s apart, and never
+      # for a license plate. It skips a dataset whose rowsUpdatedAt has not changed since the
+      # saved pull (YTD changes about once a quarter, the historic once a year), so most nights
+      # it asks only for two small metadata files. A full pull is about 105 months, about an
+      # hour. If NYC Open Data is down the site still ships with the saved months.
+      - name: Restore saved summons pulls
+        id: summons_saved
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw/summons
+          key: summons-raw-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: summons-raw-
+
+      # Nothing saved? Start from the monthly copy (check-summons.yml, #136), or last year's months
+      # could be lost: after the new year NYPD's files may not have them.
+      - name: No saved pulls, use the monthly copy
+        if: steps.summons_saved.outputs.cache-matched-key == ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download history -p summons-pulls.tgz -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP/summons-pulls.tgz"
+
+      - name: Download traffic summons counts (NYC Open Data)
+        id: summons_fetch
+        continue-on-error: true
+        # Must fit inside the job's own limit (timeout-minutes above), or the whole run is
+        # cancelled. A pull that runs out of time keeps its finished months (the .tmp folder is
+        # saved below) and resumes on the next run (QA, 2026-12-06).
+        timeout-minutes: 25
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: uv run pipeline/fetch_summons.py
+
+      - name: Save summons pulls for the next run
+        if: always() && hashFiles('data/raw/summons/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw/summons
+          key: summons-raw-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Build traffic summons data
+        if: hashFiles('data/raw/summons/57p3-pdcj/fetch.json') != ''
+        continue-on-error: true
+        run: uv run pipeline/build_summons.py
+
+      - name: Build NYPD station houses layer
+        run: uv run pipeline/build_stations.py
+
+      - name: Build address file
+        run: |
+          uv run pipeline/fetch_pad.py
+          uv run pipeline/build_addresses.py data/cache/pad/pad.parquet
+
+      # The small files the site counts from, cut from everything built above; asks no server.
+      - name: Build the small files the site reads
+        run: uv run pipeline/build_packs.py
+
+      # License plates must never be published (Data SOP rule 7). The pipeline never downloads
+      # them; this stops the run, before anything is kept, if a plate column name ever shows up in the built data.
+      - name: No license plates in the built data
+        run: uv run pipeline/check_no_plates.py site/static/data
+
+      - name: Keep the data (release "data")
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          name=$(bash scripts/data_store.sh save site/static/data ${{ inputs.fewer_ok && '--fewer-ok' || '' }})
+          echo "Kept $name; data through $(jq -r .max_date site/static/data/meta.json)." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          state=$(gh api "repos/$GH_REPO/actions/workflows/deploy.yml" --jq .state)
+          if [ "$state" = active ]; then
+            gh workflow run deploy.yml --ref "$GITHUB_REF_NAME"
+            echo "Started Build and deploy." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Not published: Build and deploy is turned off ($state). The live site stays as it is." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

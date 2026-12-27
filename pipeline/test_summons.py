@@ -100,13 +100,13 @@ class FetchSummons(unittest.TestCase):
             # The next one, still before Historic: they are kept again, and a corrected January is NYPD's.
             rec = fs.fetch(FakePortal({"2027-01": row(3), "2027-02": row(8)}, name, rows_updated=3), fs.YTD, raw=raw, today="2027-03")
             self.assertEqual((rec["months"], rec["kept"]), ({"2027-01": 3, "2027-02": 8}, {"2026-11": 50, "2026-12": 60}))
-            meta = bs.build(duckdb.connect(), raw=raw, out=out)
+            meta = bs.build(duckdb.connect(), raw=raw, out=out, today="2027-03")
             self.assertEqual([(m["month"], m["summonses"]) for m in meta["months"]],
                              [("2026-11", 50), ("2026-12", 60), ("2027-01", 3), ("2027-02", 8)])
             self.assertEqual(meta["kept_months"], ["2026-11", "2026-12"])
             # Historic gets the year: its months win.
             write_raw(raw, bs.HIST, {"2026-11": row(51), "2026-12": row(61)}, fs.DATASETS[fs.HIST])
-            meta = bs.build(duckdb.connect(), raw=raw, out=out)
+            meta = bs.build(duckdb.connect(), raw=raw, out=out, today="2027-03")
             self.assertEqual([m["summonses"] for m in meta["months"]], [51, 61, 3, 8])
             self.assertEqual(meta["kept_months"], [])
 
@@ -122,6 +122,17 @@ class FetchSummons(unittest.TestCase):
             self.assertTrue((raw / fs.YTD / "2026-12.csv").exists())
             with self.assertRaises(SystemExit):  # Historic is never empty
                 fs.fetch(FakePortal({}, fs.DATASETS[fs.HIST]), fs.HIST, raw=raw)
+
+    def test_a_typo_date_in_a_pull_saved_long_ago_is_left_out(self):
+        """1.0's pulls kept a date like 2062. The layer must not reach there, or the night it goes counts as a loss."""
+        row = [[40.67686, -73.99604, "BIKE", "NYCTRR", "406B1", 5]]
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / "raw"
+            write_raw(raw, bs.YTD, {"2026-08": row, "2026-09": row, "2062-01": row}, fs.DATASETS[fs.YTD])
+            write_raw(raw, bs.HIST, {"2025-12": row, "2055-02": row}, fs.DATASETS[fs.HIST])
+            meta = bs.build(duckdb.connect(), raw=raw, out=Path(tmp) / "out")
+            self.assertEqual([m["month"] for m in meta["months"]], ["2025-12", "2026-08", "2026-09"])
+            self.assertEqual((meta["last_month"], len(meta["not_published"])), ("2026-09", 7))
 
     def test_short_month_stops(self):
         months = {"2026-01": [[40.7, -73.9, "BIKE", "NYC", "406B1", 2]]}
@@ -257,6 +268,13 @@ class FetchCrashes(unittest.TestCase):
             self.assertEqual(sorted(x.name for x in (Path(tmp) / "crashes").iterdir()), ["part-000.csv", "part-001.csv", "part-002.csv"])
             self.assertEqual([q.get("$offset") for q in p.asked[1:]], [0, 3, 6])
             self.assertTrue(all(q["$order"] == "collision_id" for q in p.asked[1:]))
+
+    def test_a_date_that_has_not_come_yet_is_never_asked_for(self):
+        """A wrong year, typed around New Year, would be the site's newest month."""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self.P(1, [1])
+            fc.fetch(p, "2023-11-01", Path(tmp) / "crashes", today=dt.date(2027, 1, 2))
+            self.assertEqual({q["$where"] for q in p.asked}, {"crash_date >= '2023-11-01' AND crash_date <= '2027-01-02'"})
 
     def test_short_pull_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:

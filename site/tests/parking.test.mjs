@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import * as P from '../src/lib/parking.js';
+import { bboxWhere, parkingWhere } from './old/layers-sql.js';
+import { layerAnswer } from '../src/lib/data/points.js';
+import { pointPack } from './sample.mjs';
 
 test('months to load: only the ones the date filter covers and the data has', () => {
 	const have = ['2020-01', '2020-02', '2025-12', '2026-01', '2026-02'];
@@ -57,16 +60,32 @@ test('features: biggest first so small circles draw on top', () => {
 	assert.equal(g.features[0].properties.r, P.R_MAX);
 });
 
-test('where: same dates and area SQL as the crashes, plus the types switched off', () => {
+test('the answer key: same dates and area SQL as the crashes, plus the types switched off', () => {
 	const p = { startDate: '2025-11', endDate: '2026-10', geo: 'community_board', identifier: '306' };
-	const w = P.parkingWhere(p, []);
+	const w = parkingWhere(p, []);
 	assert.match(w, />= '202511'/);
 	assert.match(w, /CAST\(community_board AS INTEGER\) AS VARCHAR\) = '306'/);
 	assert.doesNotMatch(w, /descriptor/);
-	assert.match(P.parkingWhere(p, ["Blocked Hydrant", "O'Brien"]), /descriptor NOT IN \('Blocked Hydrant', 'O''Brien'\)/);
-	const c = P.parkingWhere({ ...p, geo: 'custom', identifier: '', lngLats: [[0, 0], [1, 0], [1, 1]] });
+	assert.match(parkingWhere(p, ["Blocked Hydrant", "O'Brien"]), /descriptor NOT IN \('Blocked Hydrant', 'O''Brien'\)/);
+	const c = parkingWhere({ ...p, geo: 'custom', identifier: '', lngLats: [[0, 0], [1, 0], [1, 1]] });
 	assert.match(c, /IN \(SELECT k FROM parking_custom\)/);
-	assert.doesNotMatch(P.parkingWhere({ ...p, geo: 'citywide', identifier: '' }), /community_board/);
+	assert.doesNotMatch(parkingWhere({ ...p, geo: 'citywide', identifier: '' }), /community_board/);
+});
+
+test('counting: the crash map\'s dates and area, less the types switched off; a pile lists its types', () => {
+	const pack = pointPack([ // lon, lat, board, month, kind, count, address
+		[-7399000, 4067000, '306', '2025-12', ['Blocked Hydrant'], 2, '1 A ST'], [-7399000, 4067000, '306', '2026-01', ['Blocked Sidewalk'], 3, '1 A STREET'],
+		[-7399000, 4067000, '306', '2026-02', ['Blocked Sidewalk'], 9, ''], [-7395000, 4075000, '105', '2026-01', ['Blocked Hydrant'], 4, '']]);
+	const p = { startDate: '2025-11', endDate: '2026-01', geo: 'community_board', identifier: '306' }, box = [[-74, 40.6], [-73.9, 40.8]];
+	const ask = (q, off = []) => layerAnswer([pack], { ...p, ...q }, ([k]) => !off.includes(k), P.parkingWords, () => [pack.extra]);
+	assert.equal(ask({}).total, 5);
+	assert.deepEqual(ask({}).points(box), [{ lat: 40.67, lon: -73.99, n: 5, first: 202512, last: 202601, addr: '1 A STREET', types: 'Blocked Sidewalk: 3; Blocked Hydrant: 2' }]);
+	assert.equal(ask({}, ['Blocked Hydrant']).total, 3);
+	assert.equal(ask({ geo: 'citywide', identifier: '' }).total, 9);
+	assert.equal(ask({ geo: 'custom', identifier: '', lngLats: [[[-73.96, 40.74], [-73.94, 40.74], [-73.95, 40.76]]] }).total, 4);
+	assert.deepEqual(ask({ geo: 'citywide', identifier: '' }).chips(box, 3), { points: 2, chips: 6 });
+	assert.equal(ask({ geo: 'citywide', identifier: '' }).gridMax([1e6, 1e6]), 9);
+	assert.equal(ask({ startDate: '2024-01', endDate: '2024-02' }).total, 0);
 });
 
 test('box helpers', () => {
@@ -75,7 +94,7 @@ test('box helpers', () => {
 	assert.deepEqual(pad.map((c) => c.map((v) => +v.toFixed(3))), [[-74.05, 40.65], [-73.85, 40.85]]);
 	assert.ok(P.boxInside(b, pad));
 	assert.ok(!P.boxInside(pad, b));
-	assert.equal(P.bboxWhere(b), 'AND lon5 BETWEEN -7400000 AND -7390000 AND lat5 BETWEEN 4070000 AND 4080000');
+	assert.equal(bboxWhere(b), 'AND lon5 BETWEEN -7400000 AND -7390000 AND lat5 BETWEEN 4070000 AND 4080000');
 });
 
 test('status line: plain words, says when dates come before 311 data', () => {

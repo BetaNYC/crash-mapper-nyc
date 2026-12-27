@@ -14,7 +14,10 @@
 //   is one disc per summons with gaps; otherwise each group is one solid segment, stacked in group
 //   order. Every disc and segment gets a thin dark rim on its top edge (BikeStat set 8 rim3d),
 //   since a fill-extrusion has no outline.
-import { discSize, discRing, metersPerPixel, DISC_HEIGHT_PX, DISC_GAP_PX, DISC_SIDES, STACK_CAP } from './parking.js';
+import { DISC_GAP_PX, DISC_HEIGHT_PX, discSize, metersPerPixel, mixChips as sharedMix, unitHeight } from './core/piles.js';
+import { discRing, DISC_SIDES, STACK_CAP } from './parking.js';
+
+export { unitHeight };
 
 /** The tallest column in view is at most this many screen pixels (BikeStat's MAX_COLUMN_PX). */
 export const MAX_COLUMN_PX = 300;
@@ -28,32 +31,8 @@ export const RIM_3D = { out: 1, thick: 0.75 };
 const COS_NYC = Math.cos((40.7 * Math.PI) / 180);
 const round2 = (v) => Math.round(v * 100) / 100;
 
-/**
- * The groups of a pile's chips, bottom first, in `order`. Up to the cap, one chip per summons.
- * Past it, the cap's chips are shared in proportion; a group with any summonses keeps at least
- * one chip while the cap allows.
- * @param {Record<string, number>} counts by group key
- * @param {string[]} order
- */
-export function mixChips(counts, order, cap = STACK_CAP) {
-	const k = order.map((g) => Math.max(0, +counts[g] || 0));
-	const n = k.reduce((a, b) => a + b, 0);
-	if (!n) return [];
-	let take;
-	if (n <= cap) take = k;
-	else {
-		const floor1 = k.filter((x) => x > 0).length <= cap;
-		const shares = k.map((x) => (x * cap) / n);
-		take = shares.map((s, i) => (k[i] && floor1 ? Math.max(1, Math.floor(s)) : Math.floor(s)));
-		let left = cap - take.reduce((a, b) => a + b, 0);
-		while (left < 0) { const i = take.indexOf(Math.max(...take)); take[i]--; left++; }
-		const rest = shares.map((s, i) => [s - Math.floor(s), i]).filter(([, i]) => k[i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-		for (let j = 0; left > 0 && rest.length; j = (j + 1) % rest.length, left--) take[rest[j][1]]++;
-	}
-	const out = [];
-	order.forEach((g, i) => { for (let j = 0; j < take[i]; j++) out.push(g); });
-	return out;
-}
+/** The groups of a pile's chips, bottom first (core/piles.js), up to this site's cap. */
+export const mixChips = (counts, order, cap = STACK_CAP) => sharedMix(counts, order, cap);
 
 const point = (lon, lat, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties });
 
@@ -63,14 +42,6 @@ export function stackChips(rows, order, cap = STACK_CAP) {
 	const features = [];
 	rows.forEach((r, k) => mixChips(r.g, order, cap).forEach((g, i) => features.push(point(r.lon, r.lat, { i, g, n: r.n, k }))));
 	return { type: 'FeatureCollection', features };
-}
-
-/** Meters of column per summons at `zoom`: one disc and gap while the tallest pile `maxN` fits in
- * maxPx, less when it does not, so every column stays in proportion. */
-export function unitHeight(zoom, maxN, maxPx = MAX_COLUMN_PX) {
-	const { step } = discSize(zoom);
-	const cap = maxPx * metersPerPixel(zoom);
-	return maxN > 0 ? Math.min(step, cap / maxN) : step;
 }
 
 /**

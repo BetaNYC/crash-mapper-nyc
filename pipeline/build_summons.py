@@ -16,9 +16,10 @@ What BetaNYC changes (say so wherever this is shown):
 - a month in both datasets is taken from Year to Date only (the newer one), and the historic
   copy is counted in meta.json as dropped, unless Year to Date holds less than half as many (a few
   late rows dated in an earlier year): then the historic month stays. On 2026-12-06 they did not
-  overlap. Months before 2018-01 (typo dates) are left out;
+  overlap. Months before 2018-01 or after today (typo dates) are left out;
 - when Year to Date starts over in a new year, last year's months stay from the last pull until
-  Historic has them (#136; fetch_summons.py `kept`, listed in meta.json as kept_months);
+  Historic has them (#136; fetch_summons.py `kept`, listed in meta.json as kept_months); a month then in
+  neither file is listed as not_published, and the site says so;
 - points outside NYC_BOX, or at 0/0, are counted as "not on the map" and left off;
 - each point is rounded to 5 decimals (about 1 m), and points within MERGE_LAT5 / MERGE_LON5 of
   each other (about 3 m north-south, 3.4 m east-west) are joined at the busiest one, as BikeStat
@@ -38,7 +39,7 @@ Output
   site/static/data/summons/YYYY-MM.parquet   one file per month
   site/static/data/summons/meta.json         months, sizes, counts, categories, sources
 
-Usage: uv run pipeline/build_summons.py
+Usage: uv run pipeline/build_summons.py [today, as YYYY-MM; for a rehearsal]
 """
 import datetime as dt
 import json
@@ -48,6 +49,7 @@ import sys
 import duckdb
 
 from build import BOUNDARIES, REF, SITE  # same boundary tables and rules as the crashes
+from parking_months import months_between
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data/raw/summons"
@@ -148,10 +150,13 @@ def load_raw(con: duckdb.DuckDBPyConnection, use: dict[str, str], raw: pathlib.P
 
 
 def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.Path = OUT,
-          ref: pathlib.Path = REF) -> dict:
+          ref: pathlib.Path = REF, today: str | None = None) -> dict:
+    today = today or dt.date.today().strftime("%Y-%m")
     recs = {ds: read_fetch(ds, raw) for ds in (YTD, HIST)}
     if not recs[YTD]:
         sys.exit(f"no {raw / YTD / 'fetch.json'}; run pipeline/fetch_summons.py first")
+    for rec in filter(None, recs.values()):  # typo dates: fetch_summons.py leaves them out, a pull saved before it did has them
+        rec["months"] = {m: n for m, n in rec["months"].items() if m <= today}
     hist = (recs[HIST] or {}).get("months", {})
     kept = {m: n for m, n in recs[YTD].get("kept", {}).items() if hist.get(m, 0) * 2 < n}  # #136
     recs[YTD]["months"].update(kept)
@@ -258,6 +263,8 @@ def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.
         "points_joined": len(moved),
         "historic_months_dropped": dropped,
         "kept_months": sorted(kept),
+        # between two others, and in neither of NYPD's files (after a new year, #136): build_packs.py stops at any other hole
+        "not_published": [m for m in months_between(min(use), max(use)) if m not in use],
         "months": listed,
         "years": [{"year": int(y), "summonses": int(k)} for y, k in years],
         "categories": [{"category": c, "summonses": int(k), "on_map": int(m or 0)} for c, k, m in cats],
@@ -276,7 +283,7 @@ def build(con: duckdb.DuckDBPyConnection, raw: pathlib.Path = RAW, out: pathlib.
 
 
 def main() -> None:
-    meta = build(duckdb.connect())
+    meta = build(duckdb.connect(), today=sys.argv[1] if len(sys.argv) > 1 else None)
     size = sum(x["bytes"] for x in meta["months"])
     print(f"wrote {len(meta['months'])} months {meta['first_month']}..{meta['last_month']}: "
           f"{meta['summonses']:,} summonses ({meta['not_on_map']:,} not on the map), "

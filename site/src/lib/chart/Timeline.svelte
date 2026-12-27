@@ -89,11 +89,12 @@
 	.title { text-transform: uppercase; padding: 10px 0; margin: 0; font-size: 14px; font-weight: 500; }
 	.wrap { width: 100%; }
 	svg { display: block; touch-action: none; user-select: none; }
-	.bg { fill: #ddd; }
-	.tick { stroke: rgba(0, 0, 0, .25); shape-rendering: crispEdges; }
-	.tick.year { stroke: rgba(0, 0, 0, .6); }
-	.axis { font: 11px var(--roboto); fill: #ddd; }
-	.sel { fill: #fff; fill-opacity: .55; stroke: #000; stroke-opacity: .35; cursor: grab; }
+	.bg { fill: var(--off-white); }
+	.tick { stroke: var(--ink); stroke-opacity: .2; shape-rendering: crispEdges; }
+	.tick.year { stroke-opacity: .6; }
+	.axis { font: 11px var(--roboto); fill: var(--off-white); }
+	/* the picked months: gold, as a button that is on */
+	.sel { fill: var(--yellow-orange); stroke: var(--marine); cursor: grab; }
 	.label { font: bold 13px var(--roboto); fill: var(--marine); text-transform: uppercase; text-anchor: middle; pointer-events: none; }
 	.handle { fill: transparent; cursor: ew-resize; }
 </style>

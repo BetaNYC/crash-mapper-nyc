@@ -1,5 +1,5 @@
 # Once a month (#136): are there new words for NYPD's violation codes, and does the site have every
-# month of summonses NYPD has published? The nightly deploy.yml brings in the summonses themselves.
+# month of summonses NYPD has published? The nightly data.yml brings in the summonses themselves.
 #  - Words changed: opens a pull request a person reads and merges. Never two at once.
 #  - A month is missing: opens an issue, unless one is already open.
 #  - Keeps a copy of the saved pulls in the release "history", in case the Actions cache is lost
@@ -13,7 +13,7 @@ name: Check summons
 on:
   workflow_dispatch:
   schedule:
-    - cron: "41 15 3 * *" # the 3rd of each month, 15:41 UTC (after the nightly deploy)
+    - cron: "41 15 3 * *" # the 3rd of each month, 15:41 UTC (after the nightly data run)
 
 permissions:
   contents: write
@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Get the newest saved pulls (deploy.yml saves them)
+      - name: Get the newest saved pulls (data.yml saves them)
         uses: actions/cache/restore@v4
         with:
           path: data/raw/summons

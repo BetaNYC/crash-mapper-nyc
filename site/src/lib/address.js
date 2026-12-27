@@ -1,5 +1,5 @@
-// Address search against the City's address file (PAD), read in the browser by DuckDB.
-// No geocoding service is called; nothing typed leaves the browser.
+// Address search against the City's address file (PAD), cut into small files by house number
+// (pipeline/build_packs.py). No geocoding service is called; nothing typed leaves the browser.
 // streetKey() is the JavaScript twin of pipeline/build_addresses.py street_key(),
 // which follows SLAM v2's normalize_address. Keep the three in step.
 
@@ -43,19 +43,31 @@ export function parse(text) {
 	return { num: m[1].toUpperCase(), key, boro: BOROS[p] ?? null };
 }
 
-/** Smallest string greater than every string starting with `s`. */
-function after(s) {
-	return s.slice(0, -1) + String.fromCharCode(s.charCodeAt(s.length - 1) + 1);
+/** Which address file a house number is in: the twin of bucket() in pipeline/build_packs.py. */
+export function addressFile(/** @type {string} */ num) {
+	let h = 0;
+	for (const c of num) h = (h * 31 + /** @type {number} */ (c.codePointAt(0))) % 4294967296;
+	return `address/${(h % 1024).toString(16).padStart(3, '0')}`;
 }
 
-const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+/** The house number, as soon as it is typed whole ("250 "), so its file can start to load. */
+export const typedNumber = (/** @type {string} */ text) => /^\s*(\d+[A-Z]?(?:-\d+[A-Z]?)?)\s/i.exec(text)?.[1].toUpperCase() ?? '';
 
-/** SQL for up to `limit` matches. A range on skey lets DuckDB skip row groups. */
-export function searchSQL(p, limit = 6) {
-	return `SELECT label, boro, zip, lon, lat, borough, community_board, city_council
-    FROM 'addresses.parquet'
-    WHERE skey >= ${q(p.key)} AND skey < ${q(after(p.key))} AND num = ${q(p.num)}
-    ${p.boro ? `AND boro = ${q(p.boro)}` : ''}
-    ORDER BY skey = ${q(p.key)} DESC, length(skey), boro
-    LIMIT ${limit}`;
+/**
+ * Up to `limit` addresses for parse()'s answer: the street as typed first, then the shortest names.
+ * @param {any} file the number's address file, unpacked @param {{ num: string, key: string, boro: string | null }} p
+ */
+export function searchAddresses(file, p, limit = 6) {
+	const { n, street, place, lon, lat } = file.columns, { nums, streets, places } = file.meta;
+	const at = nums.indexOf(p.num);
+	if (at < 0) return [];
+	let start = 0;
+	for (let i = 0; i < at; i++) start += n[i];
+	const out = [];
+	for (let i = start; i < start + n[at]; i++) {
+		const [skey, name] = streets[street[i]], [boro, zip, borough, community_board, city_council] = places[place[i]];
+		if (skey.startsWith(p.key) && (!p.boro || boro === p.boro))
+			out.push({ skey, label: `${p.num} ${name || skey}`, boro, zip, lon: lon[i] / 1e6, lat: lat[i] / 1e6, borough, community_board, city_council });
+	}
+	return out.sort((a, b) => Number(b.skey === p.key) - Number(a.skey === p.key) || a.skey.length - b.skey.length || +a.boro - +b.boro).slice(0, limit);
 }

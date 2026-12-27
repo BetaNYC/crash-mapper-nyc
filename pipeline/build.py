@@ -21,8 +21,10 @@ Inputs
 
 Output
   data/crashes_all_prod_v2.parquet   the full table, 117 columns
+  data/cache/joined/<checksum>.parquet   the history with its joins, kept from night to night
   site/static/data/...               files the web app reads
 """
+import hashlib
 import json
 import pathlib
 import sys
@@ -35,6 +37,7 @@ HISTORY = ROOT / "data/raw/history/crashes-history.parquet"
 REF = ROOT / "data/reference"
 OUT = ROOT / "data"
 SITE = ROOT / "site/static/data"
+JOINED = OUT / "cache/joined"
 
 BOUNDARIES = {
     # crash column : (boundary table, SQL cast of identifier to the CARTO column type)
@@ -124,28 +127,8 @@ def write_ix_all(con: duckdb.DuckDBPyConnection, ix: dict) -> None:
     print(f"wrote {SITE}/ix_all.json: {len(rows)} places")
 
 
-def main() -> None:
-    files = sorted(RAW.glob("part-*.csv"))
-    if not files:
-        sys.exit(f"no raw files in {RAW}; run pipeline/fetch_crashes.py first")
-    con = duckdb.connect()
-    con.execute("INSTALL spatial; LOAD spatial;")
-
-    # ---- raw SODA rows, all text, like the JSON the nightly job reads
-    # The full history (2012 on) plus the nightly pull. A crash in both keeps the nightly copy,
-    # since NYPD sometimes revises a crash after the fact.
-    src = "SELECT *, 1 AS _src FROM read_csv(?, all_varchar=true, header=true)"
-    args = [[str(f) for f in files]]
-    if HISTORY.exists():
-        src = f"SELECT *, 0 AS _src FROM read_parquet('{HISTORY}') UNION ALL BY NAME " + src
-        print(f"history: {HISTORY.name}")
-    else:
-        print("history: none (recent years only)")
-    con.execute(f"""CREATE TABLE raw AS SELECT * EXCLUDE (_src) FROM ({src})
-        QUALIFY row_number() OVER (PARTITION BY collision_id ORDER BY _src DESC) = 1""", args)
-    n_raw = con.execute("SELECT count(*), count(DISTINCT collision_id) FROM raw").fetchone()
-    print(f"raw rows {n_raw[0]:,} (distinct collision_id {n_raw[1]:,})")
-
+def make_tables(con: duckdb.DuckDBPyConnection) -> None:
+    """The boundary and vehicle tables the joins read."""
     # ---- boundary tables, in the shape CARTO held them (districts: NYC Planning, fetch_boundaries.py)
     for t in ["nyc_borough", "nyc_highcrash_intersections", *[v[0] for v in BOUNDARIES.values()]]:
         # Full-precision WKB from CARTO's SQL API (its GeoJSON export rounds to 6 decimals,
@@ -158,18 +141,21 @@ def main() -> None:
         f"CREATE TABLE crosswalk AS SELECT * FROM read_csv('{REF / 'vehicletype_crosswalk_prod.csv'}', all_varchar=true)"
     )
 
+
+def join_places(con: duckdb.DuckDBPyConnection, raw: str) -> None:
+    """Table g: every crash of table `raw` with its places, vehicles and blame columns."""
     blank = lambda c: f"nullif(trim({c}), '')"  # noqa: E731
     num = lambda c: f"CAST({blank(c)} AS INTEGER)"  # noqa: E731
 
     # ---- format_soda_response(): one row per crash
     con.execute(f"""
-    CREATE TABLE c AS
+    CREATE OR REPLACE TEMP TABLE c AS
     WITH r AS (
       SELECT *,
         strptime(split_part(crash_date, 'T', 1) || 'T' || crash_time, '%Y-%m-%dT%H:%M') AS dt,
         CASE WHEN {blank('latitude')} IS NOT NULL AND {blank('longitude')} IS NOT NULL
              THEN ST_Point(CAST(longitude AS DOUBLE), CAST(latitude AS DOUBLE)) END AS geom0
-      FROM raw
+      FROM {raw}
     )
     SELECT
       CAST(1 AS INTEGER) AS crash_count,
@@ -221,7 +207,7 @@ def main() -> None:
     # exactly on a district line (common: lines follow streets) still counts; where two polygons
     # in CHEKPEDS's tables overlap, the one with the lowest cartodb_id wins.
     for col, (tbl, cast) in BOUNDARIES.items():
-        con.execute(f"CREATE TABLE j_{col} AS {assign_sql('c', tbl, cast)}")
+        con.execute(f"CREATE OR REPLACE TEMP TABLE j_{col} AS {assign_sql('c', tbl, cast)}")
 
     # ---- update_hasvehicle(): vehicle_type && crosswalk aliases (exact text match)
     hv = ",\n".join(
@@ -232,7 +218,7 @@ def main() -> None:
     joins = "\n".join(f"LEFT JOIN j_{col} USING (socrata_id)" for col in BOUNDARIES)
     picks = {col: f"j_{col}.v" for col in BOUNDARIES}
     con.execute(f"""
-    CREATE TABLE d AS
+    CREATE OR REPLACE TEMP TABLE d AS
     SELECT c.*,
       {picks['city_council']} AS city_council, {picks['community_board']} AS community_board,
       {picks['neighborhood']} AS neighborhood, {picks['nypd_precinct']} AS nypd_precinct,
@@ -246,7 +232,7 @@ def main() -> None:
     allv = f"(hasvehicle_bicycle::INT + hasvehicle_scooter::INT + {motor})"
     bike_only = f"((hasvehicle_bicycle OR hasvehicle_scooter) AND {motor} = 0)"
     con.execute(f"""
-    CREATE TABLE e AS SELECT *,
+    CREATE OR REPLACE TEMP TABLE e AS SELECT *,
       CASE WHEN {allv} = 0 THEN TRUE ELSE hasvehicle_other END AS hasvehicle_other_unspecified,
       CASE WHEN {bike_only} THEN TRUE ELSE FALSE END AS bike_blame,
       CASE WHEN {bike_only}
@@ -265,14 +251,67 @@ def main() -> None:
             else:
                 expr = f"blame_factor * number_of_{p}_{h}"
             alloc.append(f"{expr} AS {p}_{h}_allocated")
-    con.execute(f"CREATE TABLE f AS SELECT *, {', '.join(alloc)} FROM e")
+    con.execute(f"CREATE OR REPLACE TEMP TABLE f AS SELECT *, {', '.join(alloc)} FROM e")
     by = [
         f"CASE WHEN {cond} THEN {p}_{h}_allocated ELSE 0 END AS {p}_{h}_{suffix}"
         for suffix, cond in BY
         for p in PEOPLE
         for h in HARMS
     ]
-    con.execute(f"CREATE TABLE g AS SELECT *, {', '.join(by)} FROM f")
+    con.execute(f"CREATE OR REPLACE TEMP TABLE g AS SELECT *, {', '.join(by)} FROM f")
+
+
+def joined_history(con: duckdb.DuckDBPyConnection) -> pathlib.Path:
+    """The crashes up to the history's cutoff, joined once and kept (#142): they do not change, and
+    joining two million of them was most of the nightly build. The file's name holds a checksum of
+    everything that decides its contents, so a change to this script, a boundary, the vehicle table or the
+    history makes a new one. Nothing is lost if the file goes: it is made again."""
+    h = hashlib.sha256()
+    for f in [pathlib.Path(__file__), HISTORY, REF / "vehicletype_crosswalk_prod.csv",
+              *[REF / "boundaries_wkb" / f"{t}.csv" for t in ["nyc_borough", *[v[0] for v in BOUNDARIES.values()]]]]:
+        h.update(f.name.encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
+    path = JOINED / f"{h.hexdigest()[:16]}.parquet"
+    if path.exists():
+        print(f"history: joined before ({path.name})")
+        return path
+    con.execute(f"CREATE TABLE history AS SELECT * FROM read_parquet('{HISTORY}') QUALIFY row_number() OVER (PARTITION BY collision_id) = 1")
+    join_places(con, "history")
+    JOINED.mkdir(parents=True, exist_ok=True)
+    for old in JOINED.glob("*.parquet"):
+        old.unlink()  # made by older code or boundaries
+    tmp = path.with_suffix(".tmp")
+    con.execute(f"COPY (SELECT * REPLACE (ST_AsWKB(the_geom) AS the_geom) FROM g) TO '{tmp}' (FORMAT parquet, COMPRESSION zstd)")
+    tmp.replace(path)
+    con.execute("DROP TABLE history")
+    print(f"history: joined now, kept as {path.name} ({path.stat().st_size / 1e6:.0f} MB)")
+    return path
+
+
+def main() -> None:
+    files = sorted(RAW.glob("part-*.csv"))
+    if not files:
+        sys.exit(f"no raw files in {RAW}; run pipeline/fetch_crashes.py first")
+    con = duckdb.connect()
+    con.execute("INSTALL spatial; LOAD spatial;")
+
+    # ---- raw SODA rows, all text, like the JSON the nightly job reads: the nightly pull, and the full
+    # history (2012 on). A crash in both keeps the nightly copy, since NYPD sometimes revises a
+    # crash after the fact.
+    once = "QUALIFY row_number() OVER (PARTITION BY collision_id) = 1"
+    con.execute(f"CREATE TABLE recent AS SELECT * FROM read_csv(?, all_varchar=true, header=true) {once}", [[str(f) for f in files]])
+    make_tables(con)
+    join_places(con, "recent")
+    con.execute("CREATE TABLE joined AS SELECT * FROM g")
+    print(f"recent rows {con.execute('SELECT count(*) FROM joined').fetchone()[0]:,}")
+    if HISTORY.exists():
+        con.execute(f"""INSERT INTO joined BY NAME SELECT * REPLACE (ST_GeomFromWKB(the_geom) AS the_geom)
+            FROM read_parquet('{joined_history(con)}') ANTI JOIN recent ON socrata_id = collision_id""")
+    else:
+        print("history: none (recent years only)")
+    n = con.execute("SELECT count(*), count(DISTINCT socrata_id) FROM joined").fetchone()
+    if n[0] != n[1]:
+        sys.exit(f"{n[0]:,} crashes but {n[1]:,} different ids")
+    print(f"all rows {n[0]:,}")
 
     # ---- final shape: CARTO's 117 columns in CARTO's order
     cols = [
@@ -296,7 +335,7 @@ def main() -> None:
         "CAST(NULL AS VARCHAR) AS businessdistrict",
         "assembly", "city_council",
     ]
-    con.execute(f"CREATE TABLE crashes_all_prod_v2 AS SELECT {', '.join(cols)} FROM g ORDER BY date_val, socrata_id")
+    con.execute(f"CREATE TABLE crashes_all_prod_v2 AS SELECT {', '.join(cols)} FROM joined ORDER BY date_val, socrata_id")
 
     ncols = len(con.execute("DESCRIBE crashes_all_prod_v2").fetchall())
     stats = con.execute("""
@@ -347,14 +386,17 @@ def main() -> None:
         "(the_geom IS NOT NULL) AS has_geom",
     ]
     # One file per year (crashes/2012.parquet ...). With the full history the single file passed
-    # 90 MB; the browser now loads only the years the date filter covers (src/lib/db.js loadYears).
+    # 90 MB. build_packs.py cuts the small files the site reads from these.
     web = SITE / "crashes"
-    web.mkdir(exist_ok=True)  # years only grow, so each run overwrites every file it lists
+    web.mkdir(exist_ok=True)
     years = [r[0] for r in con.execute("SELECT DISTINCT year FROM crashes_all_prod_v2 ORDER BY 1").fetchall()]
+    for old in web.glob("*.parquet"):  # a year whose only crash the City moved to another date
+        if old.stem not in {str(y) for y in years}:
+            old.unlink()
     for y in years:
         con.execute(
             f"COPY (SELECT {', '.join(web_cols)}, ix.intersection, ix.intersections FROM crashes_all_prod_v2 "
-            f"LEFT JOIN crash_ix ix USING (cartodb_id) WHERE year = {y} ORDER BY month) TO '{web / f'{y}.parquet'}' "
+            f"LEFT JOIN crash_ix ix USING (cartodb_id) WHERE year = {y} ORDER BY month, cartodb_id) TO '{web / f'{y}.parquet'}' "
             "(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)"
         )
     sizes = {y: (web / f"{y}.parquet").stat().st_size / 1e6 for y in years}
@@ -363,7 +405,8 @@ def main() -> None:
 
     # ---- what the chart views need (Trend, Vehicle, Compare, Rank; nyc-crash-mapper-chart-view
     # common/sqlQueries.js): monthly sums per area, with the vehicle flags kept so the vehicle
-    # filter still works, and the *_by<vehicle> blame columns for the Vehicle view.
+    # filter still works, and the *_by<vehicle> blame columns for the Vehicle view. Since 2.0 the site
+    # reads packs/ instead (build_packs.py); chart, chart_ix and blame are the tests' answer key.
     blame = [c[0] for c in con.execute("DESCRIBE crashes_all_prod_v2").fetchall() if "_by" in c[0]]
     counts = ["number_of_persons_injured", "number_of_persons_killed",
               "number_of_pedestrian_injured", "number_of_pedestrian_killed",
@@ -394,8 +437,7 @@ def main() -> None:
     )
     print(f"wrote {chart_ix} ({chart_ix.stat().st_size / 1e6:.2f} MB)")
 
-    # ---- blame columns per crash, for a drawn Custom Area in the Vehicle view. The browser never
-    # loads this whole; it reads only the rows of the crashes inside the drawn area.
+    # ---- blame columns per crash, for a drawn Custom Area in the Vehicle view
     blame_f = SITE / "blame.parquet"
     con.execute(
         f"""COPY (SELECT cartodb_id, {', '.join(f'CAST({c} AS FLOAT) AS {c}' for c in blame)}

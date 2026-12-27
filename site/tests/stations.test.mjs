@@ -1,7 +1,8 @@
 // The NYPD station houses layer (src/lib/stations.js, #99). Ported from BetaNYC/bikestat
-// tests/stations.test.mjs; this site keeps its link keys in +page.svelte, so the link test reads it.
+// tests/stations.test.mjs; this site keeps its link keys in state/link.js, so the link test reads it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { pageSource } from './sample.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import * as SH from '../src/lib/stations.js';
 
@@ -26,8 +27,8 @@ test('every house is drawn, whatever the filters', () => {
 });
 
 test('#120: no switch of its own: the houses come and go with the traffic summonses; an old sh=1 link is ignored', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	assert.match(page, /onToggle: \(\) => \{ showStations\(sm\.s\.on\); writeHash\(\); \}/);
+	const page = pageSource();
+	assert.match(page, /if \(kind === 'sm'\) showHouses\(on\)/);
 	assert.doesNotMatch(page, /q\.(get|set)\('sh'/);
 	assert.doesNotMatch(readFileSync('src/lib/Filters.svelte', 'utf8'), /<summary>NYPD Station Houses/);
 });
@@ -60,6 +61,7 @@ test('safeUrl: only nyc.gov links reach a card, on the phone card too', () => {
 	assert.equal(SH.safeUrl('https://www.nyc.gov/site/nypd/bureaus/patrol/precincts/19th-precinct.page'), 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts/19th-precinct.page');
 	assert.equal(SH.safeUrl('javascript:alert(1)'), 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page');
 	assert.equal(SH.safeUrl(undefined), 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page');
-	const page = readFileSync(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
-	assert.doesNotMatch(page, /href=\{ovCard\.r\.source_url\}/);
+	const page = pageSource();
+	assert.match(page, /href=\{ST\.safeUrl\(/);
+	assert.doesNotMatch(page, /href=\{[\w.]*source_url\}/);
 });

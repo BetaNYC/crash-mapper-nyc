@@ -1,18 +1,13 @@
 // Areas people draw themselves (#86): up to two, each { name, ring }, ring = [[lng, lat], ...].
 // Kept free of browser-only imports so the tests can load it in Node. The state is drawn.svelte.js.
 
+import { inRing } from './core/shapes.js';
+
 export const MAX_DRAWN = 2;
 const KEYS = [['lngLats', 'area1'], ['lngLats2', 'area2']]; // lngLats is the original's own link key
 
-/** Ray casting; ring is [[lng, lat], ...]. */
-export function inside([x, y], ring) {
-	let hit = false;
-	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-		const [xi, yi] = ring[i], [xj, yj] = ring[j];
-		if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-	}
-	return hit;
-}
+/** Is a point in a drawn shape? ring is [[lng, lat], ...], closed or not. */
+export const inside = ([x, y], ring) => inRing(x, y, ring);
 
 /** The name shown: the one typed, or "Area 1" / "Area 2". */
 export const areaName = (list, i) => list[i]?.name?.trim() || `Area ${i + 1}`;

@@ -2,9 +2,9 @@
 // Noel's decisions (2026-11-20): every Illegal Parking type, on by default; no correlation numbers;
 // one switch, and the complaints follow the map's own dates and area; the page decides how to draw.
 //
-// Data: site/static/data/parking/YYYY-MM.parquet (pipeline/build_parking.py), one row per point,
-// month and complaint type, with `n` complaints. Points are whole numbers: degrees x 100,000
-// (lat5, lon5). Each row carries the crash map's own boundary ids, so S.areaWhere works on it.
+// Data: data/packs/parking/ (pipeline/build_parking.py, then build_packs.py), one row per point, month
+// and complaint type, with the number of complaints. Points are whole numbers: degrees x 100,000.
+// Each point carries the crash map's own boundary ids, so the map's area filter works on it.
 //
 // How it is drawn, and why (measured 2026-11-20 in Chrome on janus, 1400x900 and 390x844):
 // - Zoomed out: GRID. Complaints are added up in square cells CELL_PX screen pixels wide, one
@@ -26,13 +26,9 @@
 //   in or pick fewer months. All 83 months at zoom 15 in downtown Brooklyn put 26,391 points in
 //   and around the view; one circle per point (SLAM's "sized" mode) turned every block face into
 //   one solid blue bar, so the grid is clearer there too.
-// Data flow: nothing loads until the switch is on; then only the months the date filter covers,
-// 20 to 380 KB each (one month 376 KB; a year 4.1 MB; all 83 months 21.3 MB, about 2.8 s to load
-// and add up on a fast connection).
-// SQL here writes sum( in lower case on purpose: db.js query() rewrites every "SUM(...) AS name"
-// into a DOUBLE cast for the crash queries, and that rewrite breaks nested casts such as
-// COALESCE(SUM(n), 0) AS DOUBLE. These queries cast to DOUBLE themselves.
-import { dateWhere, areaWhere } from './sql.js';
+// Data flow: nothing loads until the switch is on; then only the months, the years or the area's
+// boards that the filters need (data/plan.js): a month is about 145 KB, a year about 940 KB. The
+// addresses, about as big again, load only when piles are drawn, since only a pile's card shows them.
 
 /** Chips: SLAM's sizes, in screen pixels, so a stack keeps its height at every zoom. */
 export const STACK_CAP = 12;
@@ -78,24 +74,11 @@ const COS_NYC = Math.cos((40.7 * Math.PI) / 180);
 // a fill-extrusion layer draws Polygons, so each disc is a small polygon) and GL JS 6.19 (the map
 // fires pitchstart / pitch / pitchend while it tilts; getPitch() is in degrees, 0 = straight down).
 
-/** Tilt (degrees) above which chips stand up as 3D discs, and below which they lie flat again. Two
- * numbers so a map held near the line does not flicker between the two. MapLibre tilts to 60. */
-export const TILT_ON = 10;
-export const TILT_OFF = 5;
+// The tilt limits, disc sizes and meters per pixel are the maps' shared ones (core/piles.js).
+export { TILT_ON, TILT_OFF, chipView, metersPerPixel, DISC_RADIUS_PX, DISC_HEIGHT_PX, DISC_GAP_PX, DISC_REBUILD_ZOOM, discSize } from './core/piles.js';
+import { metersPerPixel, discSize } from './core/piles.js';
 /** The 3D button's tilt (#121), as BikeStat's. */
 export const TILT_3D = 60;
-
-/** '3d' or 'flat' for a pitch, given what is shown now. */
-export function chipView(pitch, now = 'flat') {
-	if (pitch >= TILT_ON) return '3d';
-	if (pitch <= TILT_OFF) return 'flat';
-	return now;
-}
-
-/** Meters per screen pixel at a zoom, in NYC: MapLibre's world is 512 px wide at zoom 0. */
-export function metersPerPixel(zoom) {
-	return (40075016.686 * COS_NYC) / (512 * 2 ** zoom);
-}
 
 /**
  * Disc sizes, given in screen pixels at the zoom they are built for and turned into meters, so a
@@ -106,19 +89,9 @@ export function metersPerPixel(zoom) {
  * 16. At zoom 16 (0.9 m a pixel) a disc is 9 m across, about a parked car, and 1.8 m thick, and
  * a full column is 38 m tall; at 15, twice that; at 18, a quarter. A fixed 8 m disc would be 2 px wide at 14 and 70 px at 19,
  * so the sizes follow the zoom instead. The discs are rebuilt when
- * the zoom moves by DISC_REBUILD_ZOOM, so they never drift far from that size.
+ * the zoom moves by DISC_REBUILD_ZOOM, so they never drift far from that size (discSize, core/piles.js).
  */
-export const DISC_RADIUS_PX = 5;
-export const DISC_HEIGHT_PX = 2;
-export const DISC_GAP_PX = 1.5;
 export const DISC_SIDES = 16;
-export const DISC_REBUILD_ZOOM = 0.5;
-
-/** {r, h, gap, step} in meters for discs built at `zoom`. */
-export function discSize(zoom) {
-	const m = metersPerPixel(zoom);
-	return { r: DISC_RADIUS_PX * m, h: DISC_HEIGHT_PX * m, gap: DISC_GAP_PX * m, step: (DISC_HEIGHT_PX + DISC_GAP_PX) * m };
-}
 
 /** A closed ring of `sides` points, radius `r` meters around [lon, lat]. */
 export function discRing(lon, lat, r, sides = DISC_SIDES) {
@@ -188,31 +161,6 @@ export function cellSize(zoom, cellPx = CELL_PX) {
 	return [Math.max(1, Math.round(lon * 1e5)), Math.max(1, Math.round(lon * COS_NYC * 1e5))];
 }
 
-/** One number per point (lat5 has 7 digits), for the drawn-area table parking_custom. */
-export const POINT_KEY = '(CAST(lon5 AS BIGINT) * 100000000 + lat5)';
-
-const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-
-/**
- * The WHERE clause: the map's dates and area (the same SQL the crashes use), and the types
- * still switched on. `off` is the set of types switched off; everything is on by default.
- * @param {{startDate: string, endDate: string, geo: string, identifier: string, lngLats?: number[][][]}} p
- * @param {string[]} off
- */
-export function parkingWhere(p, off = [], table = 'parking') {
-	const area = p.geo === 'custom'
-		? (p.lngLats?.length ? `AND ${POINT_KEY} IN (SELECT k FROM ${table}_custom)` : '')
-		: areaWhere(p.geo, p.identifier);
-	const types = off.length ? `AND descriptor NOT IN (${off.map(q).join(', ')})` : '';
-	return `${dateWhere(p.startDate, p.endDate)} ${area} ${types}`;
-}
-
-/** [[w, s], [e, n]] in degrees to the data's units, as a WHERE fragment. */
-export function bboxWhere(b) {
-	const [[w, s], [e, n]] = b;
-	return `AND lon5 BETWEEN ${Math.floor(w * 1e5)} AND ${Math.ceil(e * 1e5)} AND lat5 BETWEEN ${Math.floor(s * 1e5)} AND ${Math.ceil(n * 1e5)}`;
-}
-
 /** Grow a [[w, s], [e, n]] box by `f` of its size on every side. */
 export function padBox(b, f = 0.5) {
 	const [[w, s], [e, n]] = b;
@@ -223,44 +171,18 @@ export function padBox(b, f = 0.5) {
 /** Is box `a` inside box `b`? */
 export const boxInside = (a, b) => a[0][0] >= b[0][0] && a[0][1] >= b[0][1] && a[1][0] <= b[1][0] && a[1][1] <= b[1][1];
 
-/** Grid cells in a box: count, and the count-weighted center of the complaints in each cell. */
-export function gridSQL(where, [dx, dy], box, table = 'parking') {
-	return `SELECT CAST(sum(n) AS DOUBLE) AS n,
-      sum(n * CAST(lon5 AS DOUBLE)) / sum(n) / 1e5 AS lon, sum(n * CAST(lat5 AS DOUBLE)) / sum(n) / 1e5 AS lat
-    FROM ${table} WHERE ${where} ${bboxWhere(box)}
-    GROUP BY floor(lon5 / ${dx}), floor(lat5 / ${dy})`;
+/** What a pile's card lists, from its rows: the address (of the first complaint of each type, the last in
+ * the alphabet) and the count per type, "Blocked Hydrant: 3; ...". */
+export function parkingWords(rows) {
+	const types = new Map(), addrs = new Map();
+	for (const { kind: [type], n, addr } of rows) {
+		types.set(type, (types.get(type) ?? 0) + n);
+		if (addr && !addrs.has(type)) addrs.set(type, addr);
+	}
+	return { addr: [...addrs.values()].sort().pop() ?? '', types: countList(types) };
 }
-
-/** The biggest cell anywhere in the filtered data at this cell size, for a size scale that does
- * not change while panning. */
-export function gridMaxSQL(where, [dx, dy], table = 'parking') {
-	return `SELECT CAST(max(s) AS DOUBLE) AS max FROM (SELECT sum(n) AS s FROM ${table} WHERE ${where}
-    GROUP BY floor(lon5 / ${dx}), floor(lat5 / ${dy}))`;
-}
-
-/** How many points, and how many chips they would make, in a box. */
-export function chipCountSQL(where, box, cap = STACK_CAP, table = 'parking') {
-	return `SELECT COUNT(*) AS points, CAST(COALESCE(sum(LEAST(t, ${cap})), 0) AS DOUBLE) AS chips,
-      CAST(COALESCE(MAX(t), 0) AS DOUBLE) AS max
-    FROM (SELECT sum(n) AS t FROM ${table} WHERE ${where} ${bboxWhere(box)} GROUP BY lat5, lon5)`;
-}
-
-/** One row per point in a box: count, address, and the count per type ("Blocked Hydrant: 3; ..."). */
-export function pointsSQL(where, box) {
-	return `WITH t AS (
-      SELECT lat5, lon5, descriptor, sum(n) AS k, ANY_VALUE(addr) AS addr,
-        MIN(year * 100 + month) AS first, MAX(year * 100 + month) AS last
-      FROM parking WHERE ${where} ${bboxWhere(box)} GROUP BY lat5, lon5, descriptor)
-    SELECT lat5 / 1e5 AS lat, lon5 / 1e5 AS lon, CAST(sum(k) AS DOUBLE) AS n,
-      COALESCE(MAX(addr), '') AS addr, MIN(first) AS first, MAX(last) AS last,
-      STRING_AGG(descriptor || ': ' || k, '; ' ORDER BY k DESC, descriptor) AS types
-    FROM t GROUP BY lat5, lon5`;
-}
-
-/** Complaints and points in the whole filtered data (what the switch's line reports). */
-export function totalSQL(where, table = 'parking') {
-	return `SELECT CAST(COALESCE(sum(n), 0) AS DOUBLE) AS n FROM ${table} WHERE ${where}`;
-}
+/** "A: 3; B: 1": biggest first, then by name. */
+export const countList = (counts) => [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k, n]) => `${k}: ${n}`).join('; ');
 
 /**
  * Which way to draw. `chips` is how many chips the points in view would make (null when not

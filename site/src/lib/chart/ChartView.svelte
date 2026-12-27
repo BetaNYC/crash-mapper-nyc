@@ -1,5 +1,4 @@
 <script>
-	import NavExtras from '../NavExtras.svelte';
 	import { ixWords } from '../ixlist.js';
 	import { ix } from '../ixstate.svelte.js';
 	// The chart views' frame (nyc-crash-mapper-chart-view src/containers/App.jsx and
@@ -7,24 +6,25 @@
 	// the right. Trend, Vehicle, Compare and Rank render inside it.
 	// Phones (#30): the same pages in one column, with the phone app bar on top and Chart Options
 	// in a slide-up sheet, as Map Options is on the map page.
-	import { asset } from '$app/paths';
+	import { untrack } from 'svelte';
+	import PhoneBar from '../ui/PhoneBar.svelte';
+	import TopBar from '../ui/TopBar.svelte';
 	import Sheet from '../Sheet.svelte';
 	import Timeline from './Timeline.svelte';
-	import { loadChart, loadChartIx, loadBlame, run, citywideSQL, byGeoSQL, customSQL, typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
+	import { askChart, peekChart } from '../data/ask.js';
+	import { NewData } from '../data/store.js';
+	import { typeFields, TYPES, GEO_LABELS, REFERENCE_NAMES, typeDisplay, label } from './data.js';
 	import { canonicalKey, nextPicks, selectPrompt, areaHint } from './names.js';
 	import AreaCombo from '../AreaCombo.svelte';
 	import { pickPrompt } from '../combo.js';
 	import DrawnAreas from '../DrawnAreas.svelte';
 	import { drawn } from '../drawn.svelte.js';
 	import { areaName } from '../drawn.js';
-	import { setCustomArea } from '../custom.js';
-	// A drawn area on the chart pages covers every month, so it loads every year (~100 MB).
-	import { loadYears, yearsBetween } from '../db.js';
 
-	/** @type {{ c: any, minMonth: string, maxMonth: string, logo: string, views: any[], phone?: boolean,
+	/** @type {{ c: any, minMonth: string, maxMonth: string, views: any[], phone?: boolean, menuOpen: boolean,
 	 *   go: (v: string) => void, openModal: (t: string) => void, onstate: () => void, onmenu?: () => void,
 	 *   children?: any, chart?: import('svelte').Snippet<[any]>, ondraw: (i: number) => void }} */
-	let { c, minMonth, maxMonth, logo, views, phone = false, go, openModal, onstate, onmenu, chart, ondraw } = $props();
+	let { c, minMonth, maxMonth, views, phone = false, menuOpen, go, openModal, onstate, onmenu, chart, ondraw } = $props();
 	let optionsOpen = $state(false);
 	let legendH = $state(65);
 
@@ -34,44 +34,43 @@
 	];
 	const COLORS = { primary: '#FDB462', secondary: '#F08273', reference: '#AFE2CE', drawn: ['#80B1D3', '#FCCDE5'] };
 
-	let loading = $state(true);
-	let entities = $state(/** @type {any[]} */ ([]));
-	let citywide = $state(/** @type {any[]} */ ([]));
-	let borough = $state(/** @type {any[]} */ ([]));
-	let custom = $state(/** @type {any[][]} */ ([])); // one list of months per drawn area
+	let loading = $state(true), failed = $state(''), progress = $state(0);
+	let data = $state.raw(/** @type {any} */ ({ geo: '', names: [], entities: [], citywide: [], primary: [], secondary: [], reference: [], drawn: [] }));
 	let seq = 0;
 
+	/** Everything the numbers depend on. Rank lists a drawn area's intersections from a small file (#124), so it does not count drawn areas. */
+	let ask = $derived({ view: c.view, geo: c.geo, primary: c.primary, secondary: c.secondary, reference: c.reference, vehicles: $state.snapshot(c.filterVehicle),
+		rings: c.view === 'rank' ? [] : drawn.list.map((a) => $state.snapshot(a.ring)) });
+	let asked = $derived(JSON.stringify(ask)); // the same words: the same question
 	async function fetchData() {
-		const mine = ++seq;
-		loading = true;
-		await loadChart(asset('/data/chart.parquet'));
-		if (c.geo === 'intersection') await loadChartIx(asset('/data/chart_ix.parquet'));
-		const v = $state.snapshot(c.filterVehicle);
-		const rings = countDrawn ? $state.snapshot(drawn.list).map((a) => a.ring) : [];
-		const [e, cw, b, cu] = await Promise.all([run(byGeoSQL(c.geo, v)), run(citywideSQL(v)), run(byGeoSQL('borough', v)),
-			rings.length ? Promise.all([loadBlame(asset('/data/blame.parquet')), loadYears(asset('/data/'), yearsBetween(minMonth, maxMonth)).then(() => setCustomArea(rings))])
-				.then(() => Promise.all(rings.map((_, i) => run(customSQL(v, i))))) : []]);
-		if (mine !== seq) return;
-		entities = e; citywide = cw; borough = b; custom = cu;
-		loading = false;
+		const mine = ++seq, q = JSON.parse(asked);
+		failed = '';
+		const now = peekChart(q);
+		if (now) data = now.missing.length ? { ...data, geo: q.geo, names: now.answer.names } : now.answer; // the picking box works while the numbers load
+		loading = !now || now.missing.length > 0;
+		if (!loading) return;
+		progress = 0;
+		try {
+			const got = await askChart(q, ({ done, total }) => { if (mine === seq) progress = total ? done / total : 0; });
+			if (mine !== seq) return;
+			data = got;
+			loading = false;
+		} catch (e) {
+			if (mine !== seq) return;
+			console.error(e);
+			failed = e instanceof NewData ? 'gone' : 'yes';
+		}
 	}
-	// Rank lists a drawn area's intersections from a small file (#124), so it does not load every year.
-	let countDrawn = $derived(drawn.list.length > 0 && c.view !== 'rank');
-	let rings = $derived(countDrawn ? JSON.stringify(drawn.list.map((a) => a.ring)) : ''); // not the names
-	// refetch when the boundary type or the vehicle filter changes (App.jsx componentWillReceiveProps)
-	$effect(() => {
-		c.geo; JSON.stringify(c.filterVehicle); rings;
-		fetchData();
-	});
+	$effect(() => { asked; untrack(fetchData); });
 
-	let names = $derived([...new Set(entities.map((d) => d[c.geo]))].sort((a, b) => {
+	let names = $derived((data.geo === c.geo ? [...data.names] : []).sort((a, b) => {
 		const na = +(String(a).match(/(\d+)$/)?.[1] ?? NaN), nb = +(String(b).match(/(\d+)$/)?.[1] ?? NaN);
 		const pa = String(a).replace(/\d+$/, ''), pb = String(b).replace(/\d+$/, '');
 		return pa === pb && !isNaN(na) && !isNaN(nb) ? na - nb : String(a).localeCompare(String(b));
 	}));
 	// An area handed over from the map (its identifier, e.g. 101): find its chart name.
 	$effect(() => {
-		if (!c.pendingId || loading || !names.length) return;
+		if (!c.pendingId || !names.length) return;
 		const id = c.pendingId.toLowerCase();
 		const hit = names.find((n) => String(n).toLowerCase() === id || (c.geo !== 'intersection' && String(n).match(/(\d+)$/)?.[1] === id));
 		if (hit) c.primary = hit;
@@ -80,7 +79,7 @@
 	});
 	// A link made before #47 can name a split-off area ("Bronx, Community Board 401"): use the real one.
 	$effect(() => {
-		if (loading || !names.length) return;
+		if (!names.length) return;
 		let changed = false;
 		for (const which of ['primary', 'secondary']) {
 			const k = canonicalKey(c.geo, c[which]);
@@ -93,13 +92,10 @@
 	let choices = $derived(names.filter((n) => n !== c.primary && n !== c.secondary).map((n) => ({ id: n, label: label(c.geo, n) })));
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
-	let refValues = $derived(c.reference === 'citywide' ? citywide : borough.filter((d) => d.borough.toLowerCase() === c.reference));
 	let ctx = $derived({
-		loading, entities, citywide, borough, fields,
-		drawn: drawn.list.map((_, i) => ({ name: areaName(drawn.list, i), color: COLORS.drawn[i], rows: custom[i] ?? [] })), colors: COLORS, names,
-		primary: c.primary ? entities.filter((d) => d[c.geo] === c.primary) : [],
-		secondary: c.secondary ? entities.filter((d) => d[c.geo] === c.secondary) : [],
-		reference: refValues, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle,
+		loading, entities: data.entities, citywide: data.citywide, fields,
+		drawn: drawn.list.map((_, i) => ({ name: areaName(drawn.list, i), color: COLORS.drawn[i], rows: data.drawn[i] ?? [] })), colors: COLORS, names,
+		primary: data.primary, secondary: data.secondary, reference: data.reference, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle,
 		covered: phone && optionsOpen
 	});
 
@@ -166,24 +162,8 @@
 
 <div class="chart-app" class:phone>
 	<div class="grid-left">
-		{#if phone}
-			<header class="appbar">
-				<button class="iconbtn" aria-label="Menu" onclick={onmenu}>☰</button>
-				<img class="logo" src={logo} alt="CHEKPEDS logo" />
-				<h1 class="apptitle">{views.find(([k]) => k === c.view)?.[1] ?? ''}<span>&nbsp;· NYC Crash Mapper</span></h1>
-			</header>
-		{:else}
-			<header class="header">
-				<a class="logo-link" href="https://chekpeds.com" target="_blank" rel="noopener noreferrer"><img class="logo" src={logo} alt="CHEKPEDS logo" /></a>
-				<h1 class="title">NYC Crash Mapper</h1>
-				<ul class="menu">
-					{#each views as [k, label]}
-						<li><button class:active={c.view === k} onclick={() => go(k)}>{label}</button></li>
-					{/each}
-					<NavExtras {openModal} />
-				</ul>
-			</header>
-		{/if}
+		{#if phone}<PhoneBar page={views.find(([k]) => k === c.view)?.[1]} open={menuOpen} {onmenu} />
+		{:else}<TopBar {views} here={c.view} {go} {openModal} />{/if}
 		<div class="timeline-row">
 			{#if c.view === 'rank'}
 				{@render chart?.({ ...ctx, slot: 'controls' })}
@@ -192,8 +172,12 @@
 			{/if}
 		</div>
 		<div class="detailchart">
-			{#if loading}
-				<p class="message"><span class="spinner"></span>Loading data...</p>
+			{#if failed === 'gone'}
+				<!-- the note over the page says it; trying again here never helps -->
+			{:else if failed}
+				<p class="message" role="status">The chart's data did not load. <button class="again" onclick={fetchData}>Try again</button></p>
+			{:else if loading}
+				<p class="message"><span class="spinner"></span>Loading data...{progress ? ` ${Math.floor(progress * 100)}%` : ''}</p>
 			{:else if !anyType && !(c.view === 'rank' && (drawn.list.length || (c.geo !== 'intersection' && (c.primary || c.secondary))))}
 				<!-- the top 20 of a picked (#123) or drawn (#124) area does not depend on the filters -->
 				<p class="message">Select one or more crash filter types</p>
@@ -228,7 +212,7 @@
 
 	{#if phone}
 		{#if !optionsOpen}
-			<button class="fab" style:bottom="{legendH + 12}px" onclick={() => (optionsOpen = true)}>⚲ Chart Options</button>
+			<button class="fab" style:bottom="{legendH + 12}px" onclick={() => (optionsOpen = true)}><i class="sign">⚲</i> Chart Options</button>
 		{:else}
 			<button class="scrim" aria-label="Close" onclick={() => (optionsOpen = false)}></button>
 			<Sheet title="Chart Options" onclose={() => (optionsOpen = false)}>
@@ -246,26 +230,16 @@
 <style>
 	/* nyc-crash-mapper-chart-view scss/_variables.scss, components/_app.scss */
 	.chart-app { position: fixed; inset: 0; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: 2px;
-		background: #989898; color: var(--off-white); font-family: var(--roboto); }
-	.grid-left { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 55px 100px minmax(0, 1fr) minmax(65px, auto); overflow: hidden; background: #3d3d3d; min-width: 0; min-height: 0; }
-	.header { display: flex; align-items: center; gap: 10px; padding: 0 20px; min-width: 0; background: #f6f5f6; border-bottom: 2px solid #989898; }
-	.logo { width: 33px; height: 33px; display: block; }
-	.title { font-size: clamp(16px, 1.9vw, 26px); font-weight: 400; color: rgba(23, 131, 143, .8); text-transform: uppercase; white-space: nowrap; margin: 0; }
-	.menu { display: flex; list-style: none; margin: 0 0 0 clamp(4px, 1.4vw, 20px); padding: 0; gap: 4px; flex: 0 0 auto; }
-	.menu button { border: 0; background: none; padding: 0 10px; font: 400 14px var(--roboto); color: rgba(23, 131, 143, .9); cursor: pointer; height: auto; }
-	.menu button.active { font-weight: 700; background: none; color: rgba(23, 131, 143, .9); }
-	.menu button:hover { background: none; color: var(--marine); }
-	/* Narrow windows: as on the map page, the title words give way so the menu fits (#46). */
-	@media (max-width: 1180px) {
-		.header .title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-	}
+		background: var(--line); color: var(--off-white); font-family: var(--roboto); }
+	.grid-left { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px 100px minmax(0, 1fr) minmax(65px, auto); overflow: hidden; background: var(--grey); min-width: 0; min-height: 0; }
 	.ix-note { margin: 0 0 10px; padding: 0 12px; font-size: 12px; line-height: 1.4; opacity: .9; }
-	.timeline-row { border-bottom: 2px solid #989898; min-width: 0; }
+	.timeline-row { border-bottom: 2px solid var(--line); min-width: 0; }
 	.detailchart { position: relative; overflow: auto; min-height: 0; }
-	.message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 22px; margin: 0; display: flex; gap: 12px; align-items: center; }
+	.message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 90%; font-size: 16px; margin: 0; display: flex; gap: 12px; align-items: center; }
+	.message .again { flex: 0 0 auto; width: auto; height: 44px; padding: 0 16px; background: var(--yellow-orange); color: var(--marine); font: 700 13px var(--roboto); text-transform: none; }
 	.spinner { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--yellow-orange); border-right-color: transparent; animation: spin 1s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
-	.legend { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 20px; border-top: 2px solid #989898; gap: 4px 10px; min-width: 0; }
+	.legend { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 20px; border-top: 2px solid var(--line); gap: 4px 10px; min-width: 0; }
 	/* Names wrap rather than being cut off; when the chart's own legend no longer fits beside
 	   them, it moves to the next line (a narrow desktop, about 900 px, cut the second name off). */
 	.selections { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; }
@@ -280,23 +254,24 @@
 	.deselect { border: 0; background: none; color: var(--off-white); font-size: 18px; cursor: pointer; padding: 0 4px; width: auto; flex: 0 0 auto; }
 	.credits { margin: 0; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; opacity: .85; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-	.sidebar { background: #3d3d3d; padding: 10px 10px 10px 20px; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
+	.sidebar { background: var(--grey); padding: 10px 10px 10px 20px; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
 	.opt-title { text-transform: uppercase; font-weight: 500; font-size: 14px; margin: 0; padding: 8px 0 12px; border-bottom: 1px solid var(--off-white); }
 	details { border-bottom: 1px solid var(--off-white); padding: 0 0 12px; }
 	summary { list-style: none; display: flex; justify-content: space-between; cursor: pointer; text-transform: uppercase; font-weight: 500;
 		font-size: 14px; padding: 14px 6px 10px 0; }
 	summary::-webkit-details-marker { display: none; }
-	summary::after { content: '+'; }
+	summary::after { content: '+'; font-size: 18px; line-height: 16px; }
 	details[open] summary::after { content: '–'; }
 	.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	.cols li { margin-bottom: 10px; }
+	.cols button { letter-spacing: 0; padding: 0 8px; } /* as in Map Options: the longest name on one line */
 	button { height: 25px; line-height: 25px; background: var(--off-white); border: 0; border-radius: 4px; color: var(--marine-light);
-		padding: 0 10px; text-align: left; text-transform: capitalize; letter-spacing: .5px; font: 500 11px var(--roboto); cursor: pointer; width: 100%; }
+		padding: 0 10px; text-align: left; text-transform: capitalize; letter-spacing: .5px; font: 500 12px var(--roboto); cursor: pointer; width: 100%; }
 	button:hover:not(:disabled) { background: var(--btn-hover); color: var(--marine); }
 	button.active { background: var(--yellow-orange); color: var(--marine); }
 	button:disabled { opacity: .5; cursor: not-allowed; width: 125px; }
-	select { height: 25px; background: var(--off-white); color: var(--marine-light); border: 0; font: 500 12px var(--roboto); padding: 0 4px; width: 135px; }
+	select { height: 25px; border-radius: 4px; background: var(--off-white); color: var(--marine-light); border: 0; font: 500 12px var(--roboto); padding: 0 4px; width: 135px; }
 	.areas { display: flex; flex-direction: column; min-height: 220px; flex: 1; }
 	.sec { text-transform: uppercase; font-weight: 500; font-size: 14px; margin: 14px 0 10px; }
 	.pick-note { font-size: 13px; margin: -4px 0 8px; opacity: 0.85; }
@@ -309,13 +284,6 @@
 	.chart-app.phone { grid-template-columns: minmax(0, 1fr); gap: 0; }
 	.phone .grid-left { grid-template-rows: 56px auto minmax(0, 1fr) auto; }
 	.phone .timeline-row { padding-bottom: 6px; }
-	.appbar { display: flex; align-items: center; gap: 8px; padding: 0 8px; background: rgba(250, 250, 250, .96); border-bottom: 1px solid #d8d8d8; min-width: 0; }
-	.appbar .logo { width: 30px; height: 30px; flex: 0 0 30px; }
-	.iconbtn { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border: 0; background: transparent;
-		border-radius: 6px; color: var(--marine); font-size: 22px; padding: 0; cursor: pointer; line-height: 1; }
-	.iconbtn:hover { background: transparent; }
-	.apptitle { margin: 0; font-size: 19px; font-weight: 400; color: var(--title); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-	.apptitle span { font-size: 14px; }
 	.phone .legend { flex-wrap: wrap; padding: 6px 12px; row-gap: 4px; }
 	.phone .selections { flex-wrap: wrap; gap: 0 10px; }
 	.phone .entity { padding: 3px 0; flex: 0 0 auto; max-width: 100%; }
@@ -324,12 +292,12 @@
 	.phone .credits { font-size: 10px; }
 	.fab { position: absolute; right: 12px; z-index: 6; width: auto; min-height: 48px; height: auto; padding: 0 16px; border: 0; border-radius: 24px;
 		background: var(--off-white); color: var(--marine); font: 700 14px var(--roboto); text-transform: uppercase; letter-spacing: 0;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
-	.scrim { position: absolute; inset: 0; width: auto; height: auto; background: rgba(0, 0, 0, .45); z-index: 7; border: 0; padding: 0; border-radius: 0; }
-	.scrim:hover { background: rgba(0, 0, 0, .45); }
+		box-shadow: var(--shadow-2); }
+	.scrim { position: absolute; inset: 0; width: auto; height: auto; background: var(--veil); z-index: 7; border: 0; padding: 0; border-radius: 0; }
+	.scrim:hover { background: var(--veil); }
 	/* bigger touch targets in the sheet */
-	.opts button { height: 40px; line-height: 40px; font-size: 12px; }
-	.opts select { height: 40px; width: 100%; font-size: 14px; }
+	.opts button { height: 44px; line-height: 44px; font-size: 14px; }
+	.opts select { height: 44px; width: 100%; font-size: 14px; }
 	.opts .areas { min-height: 0; }
 	.opts .chips { margin-right: 0; }
 	.opts .chips li { font-size: 14px; }

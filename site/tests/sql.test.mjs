@@ -1,7 +1,8 @@
-// Unit tests for the SQL builders' pure helpers. Run: npm test (node's own test runner).
+// Unit tests for the dates shown, and for the old SQL that is the answer key (tests/old/). Run: npm test (node's own test runner).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayRange, dateWhere, typeWhere, areaWhere } from '../src/lib/sql.js';
+import { dateWhere, typeWhere, areaWhere } from './old/sql.js';
+import { dayRange } from '../src/lib/range.js';
 
 test('dayRange: whole months as days, capped at the newest crash', () => {
 	assert.deepEqual(dayRange('2026-10', '2026-10', '2026-11-16'), ['2026-10-01', '2026-10-31']);

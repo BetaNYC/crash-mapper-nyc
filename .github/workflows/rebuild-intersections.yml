@@ -5,7 +5,7 @@
 # #83 moved it to every year.) The 24-month window of crashes is unchanged.
 #
 # Gentle on City servers: crashes come from this site's own published files (data/crashes/<year>.parquet,
-# rebuilt nightly by deploy.yml), not from NYC Open Data. The only City download is LION from
+# rebuilt nightly by data.yml), not from NYC Open Data. The only City download is LION from
 # NYC Planning, once per rebuild (46 MB).
 #
 # Note: a pull request opened with the workflow's own token does not start pr-check.yml (a GitHub
@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "23 11 2 * *" # the 2nd of each month, 11:23 UTC (after the nightly deploy)
+    - cron: "23 11 2 * *" # the 2nd of each month, 11:23 UTC (after the nightly data run)
 
 permissions:
   contents: write

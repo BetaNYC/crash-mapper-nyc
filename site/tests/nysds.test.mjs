@@ -2,6 +2,7 @@
 // text contrast, no State branding.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { pageSource } from './sample.mjs';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -35,10 +36,10 @@ test('no NYSDS from a CDN, no State fonts, header, footer or logo', () => {
 	}
 });
 
-test('fonts: Roboto and Poppins are loaded, and every NYSDS font token points at them', () => {
-	assert.match(html, /fonts\.googleapis\.com\/css2\?family=Poppins[^"]*family=Roboto/);
+test('fonts: Roboto is loaded, and every NYSDS font token points at it (one font, #155)', () => {
+	assert.match(html, /fonts\.googleapis\.com\/css2\?family=Roboto/);
 	for (const t of ['sans', 'ui', 'body', 'heading', 'display', 'agency', 'alt']) {
-		assert.match(css, new RegExp(`--nys-font-family-${t}: var\\(--(roboto|poppins)\\)`), t);
+		assert.match(css, new RegExp(`--nys-font-family-${t}: var\\(--roboto\\)`), t);
 	}
 });
 
@@ -50,14 +51,17 @@ test('CHEKPEDS colors are the theme', () => {
 	assert.equal(token('orange-red'), '#e31a1c');
 });
 
-test('text contrast: WCAG 2.2 AA (4.5:1) for the four fixed pairs', () => {
+test('text contrast: WCAG 2.2 AA (4.5:1) for the fixed pairs', () => {
 	const pairs = [
 		['marine-light', '#fffad5', 'filter button text on off-white'],
-		['marine-light', '#ffffff', 'links and menu text on white'],
-		['title', '#fafafa', 'phone title and drawer items'],
-		['hint', '#fafafa', 'drawer hints'],
-		['marine', '#ffffff', 'map note on its white backing'],
-		['off-white', '#3d3d3d', 'panel text on grey']
+		['marine', '#fecc5c', 'text on a button that is on'],
+		['marine-light', token('bar'), 'the title and the menus on the light bars'],
+		['marine-light', '#ffffff', 'the same on plain white'],
+		['hint', '#fffad5', 'a hint in a text box'],
+		['off-white', '#3d3d3d', 'panel text on grey'],
+		['yellow-orange', '#3d3d3d', 'links on grey'],
+		['off-white', token('grey-2'), 'text in a box on grey'],
+		['yellow-orange', token('grey-2'), 'links in a box on grey (On this page)']
 	];
 	for (const [t, bg, what] of pairs) {
 		const c = contrast(token(t), bg);
@@ -82,7 +86,7 @@ test('head: description and social tags; visits counted with BetaNYC\'s script, 
 });
 
 test('links on the dark phone cards are readable (4.5:1), not the browser blue', () => {
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
+	const page = pageSource();
 	const rule = page.match(/\.crash-card a \{ color: var\(--([\w-]+)\)/);
 	assert.ok(rule, 'a .crash-card a color rule');
 	// the card is --ui-grey: #3d3d3d at 94% over the map

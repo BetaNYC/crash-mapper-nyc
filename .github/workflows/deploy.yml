@@ -6,7 +6,7 @@
 # stops, the live site stays as it is, and data.yml starts this again when the data is ready.
 #
 # This is the one workflow that publishes. put-back.yml turns it off by this file name.
-# Prototype: published at the plain github.io address (no custom domain) with a noindex tag
+# Published at the plain github.io address (no custom domain) with a noindex tag
 # (site/src/app.html). Anyone with the link can open it.
 name: Build and deploy
 

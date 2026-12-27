@@ -262,6 +262,7 @@
 			tells you this under its <a href="https://beta.nyc/about/ai-policy">AI policy</a>.</p>
 		<ul>
 			<li><strong>BetaNYC staff</strong> gave the AI tool its tasks and chose which of its changes to use.</li>
+			<li><strong>BetaNYC staff</strong> tested this version of NYC Crash Mapper (2.0) before it was published, and finished on December 27, 2026.</li>
 			<li><strong>The AI tool</strong> read the original Crash Mapper's open source code, drafted the code, tests and documentation
 				(including BetaNYC's words on this page), and checked the site in a headless browser (one with no window).</li>
 		</ul>

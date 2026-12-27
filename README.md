@@ -1,12 +1,12 @@
 ---
-title: Crash Mapper open source prototype
+title: NYC Crash Mapper
 created: 2026-11-18
 type: readme
-status: prototype
-tags: [crash-mapper, chekpeds, prototype]
+status: active
+tags: [crash-mapper, chekpeds]
 ---
 
-# Crash Mapper: open source prototype
+# NYC Crash Mapper
 
 CHEKPEDS owns and runs NYC Crash Mapper (crashmapper.org). BetaNYC is the development team helping CHEKPEDS: in 2026 it
 rebuilt the tool with no CARTO and no paid services, and it helps CHEKPEDS maintain it. This is that rebuild. Every crash the City has published, 2012-07-01 to the latest City data (#33).
@@ -240,9 +240,9 @@ GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site
 - **To undo**, run "Put back a saved version" (`put-back.yml`). It turns off "Build and deploy", the only workflow that
   publishes, and stops its runs. "Refresh the data" keeps running but cannot publish until someone turns the other on again.
 
-**Prototype, not launched.** The page carries a `noindex` tag and there is no custom domain
-(a new domain's certificate is logged publicly). Anyone with the link can open it. On launch
-day: remove the tag in `site/src/app.html` and add the domain.
+**Not in Google, on purpose.** Every page carries a `noindex` tag (`site/src/app.html`), which asks search engines to
+leave the site out. It stays on after launch: BetaNYC wants the site kept out of Google. Do not remove it. There is no
+custom domain (a new domain's certificate is logged publicly). Anyone with the link can open the site.
 
 **Every year, the top 500 intersections, the top 50 per community board and the top 20 per area are rebuilt**
 (`.github/workflows/rebuild-intersections.yml`, #64, #83; every two years until #83). It checks on the

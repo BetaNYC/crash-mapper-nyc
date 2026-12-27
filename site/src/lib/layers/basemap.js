@@ -7,6 +7,7 @@ import * as dots from './dots.js';
 import * as drawing from './drawing.js';
 import * as houses from './houses.js';
 import * as rings from './rings.js';
+import { openingView } from '../opening.js';
 import { FONT } from './shared.js';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -19,14 +20,15 @@ const BARE = /** @type {any} */ ({ version: 8, sources: {}, layers: [{ id: 'back
 /**
  * Make the map and its layers. Resolves to nothing once they are there; the map itself comes back at once.
  * @param {HTMLElement} container @param {{ center: number[] | null, zoom: number | null, pitch: number, bearing: number }} at the link's place
- * @param {{ phone: boolean, piles: any[], onclick: (e: any) => void, ondblclick: (e: any) => void, nostreets: (e: any) => void }} o piles: layers/piles.svelte.js
+ * @param {{ phone: boolean, panels: import('../panels.js').Panels, piles: any[], onclick: (e: any) => void, ondblclick: (e: any) => void, nostreets: (e: any) => void }} o piles: layers/piles.svelte.js
  * nostreets: called when the street map does not come; the map and our layers come anyway
  * @returns {{ map: maplibregl.Map, there: Promise<void> }}
  */
-export function makeMap(container, at, { phone, piles, onclick, ondblclick, nostreets }) {
+export function makeMap(container, at, { phone, panels, piles, onclick, ondblclick, nostreets }) {
+	const first = openingView(container.clientWidth, container.clientHeight, phone, panels);
 	const map = new maplibregl.Map({
 		container,
-		center: /** @type {[number, number]} */ (at.center ?? [-73.96, 40.71]), zoom: at.zoom ?? (phone ? 10 : 10.5), pitch: at.pitch, bearing: at.bearing,
+		center: /** @type {[number, number]} */ (at.center ?? first.center), zoom: at.zoom ?? (!at.center ? first.zoom : phone ? 10 : 10.5), pitch: at.pitch, bearing: at.bearing,
 		attributionControl: { compact: true }
 	});
 	// Desktop uses the original's own zoom buttons; phones get MapLibre's (+page.svelte hides them on a desktop: a window can change).

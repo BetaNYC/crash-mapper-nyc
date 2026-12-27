@@ -9,7 +9,7 @@ import re
 
 from playwright.async_api import async_playwright
 
-from same_pages import settle
+from same_pages import same_link, settle
 
 WORDS = r"""() => { const where = () => { const e = document.activeElement; return e === document.body ? 'focus: none' : `focus: ${e.tagName} ${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40)}`; }; const root = document.querySelector('.chart-app') ?? document.querySelector('.app');
   return [...root.innerText.split('\n'), ...[...document.querySelectorAll('dialog')].flatMap((d) => d.innerText.split('\n'))].map((x) => x.trim()).filter((x) => x && !/ms in your browser|OpenFreeMap|MapLibre/.test(x)).sort().concat(where()); }"""
@@ -97,7 +97,7 @@ async def main(a):
                         await asyncio.sleep(0.8)
                         await asyncio.gather(*(settle(q, 20) for q in pages))
                         old, new = [await q.evaluate(WORDS) for q in pages]
-                        links = [re.sub(r"(lat|lng)=(-?\d+\.\d{3})\d*", r"\1=\2", await q.evaluate("location.hash")) for q in pages]
+                        links = [re.sub(r"(lat|lng)=(-?\d+\.\d{3})\d*", r"\1=\2", same_link(await q.evaluate("location.hash"))) for q in pages]
                         if last == (new, links[1]):
                             idle.append(what)
                         last = (new, links[1])

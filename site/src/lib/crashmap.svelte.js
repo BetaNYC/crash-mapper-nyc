@@ -358,7 +358,7 @@ export function createCrashMap() {
 	/** Make the street map, once. */
 	function ensureMap() {
 		if (mapInit) return mapInit;
-		const made = makeMap(/** @type {HTMLElement} */ (el), link, { phone: s.phone, piles: piles.all, onclick: click, nostreets: failsUntil('streets', 'The streets did not load. The crashes and the layers still work.', STREETS),
+		const made = makeMap(/** @type {HTMLElement} */ (el), link, { phone: s.phone, panels: s.panels, piles: piles.all, onclick: click, nostreets: failsUntil('streets', 'The streets did not load. The crashes and the layers still work.', STREETS),
 			ondblclick: (e) => { if (s.drawing) { e.preventDefault(); finishDrawing(); } } });
 		map = made.map;
 		return (mapInit = made.there.then(() => {

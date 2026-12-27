@@ -92,7 +92,7 @@ export function readLink({ hash, search }, thisMonth, compact = false) {
  *   parking: boolean, summons: boolean, disks: boolean, top: boolean }} m
  */
 export function mapLink({ f, drawn, panels, compact, center, zoom, pitch, bearing, parking, summons, disks, top }) {
-	const q = new URLSearchParams({ lat: center.lat.toFixed(5), lng: center.lng.toFixed(5), zoom: String(Math.round(zoom)),
+	const q = new URLSearchParams({ lat: center.lat.toFixed(5), lng: center.lng.toFixed(5), zoom: String(+zoom.toFixed(2)),
 		startDate: f.startDate, endDate: f.endDate, geo: f.geo, identifier: f.identifier ?? '', noInjFat: String(f.filterType.noInjuryFatality) });
 	if (f.geo === 'custom') writeDrawn(q, drawn);
 	for (const [k, g, t] of TYPE_KEYS) q.set(k, String(f.filterType[g][t]));

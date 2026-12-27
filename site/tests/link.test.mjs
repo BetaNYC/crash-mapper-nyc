@@ -56,12 +56,22 @@ test('the map\'s link reads back the same, and only says what differs', () => {
 	const f = { ...mapDefaults(), startDate: '2026-10', endDate: '2026-11', geo: 'senate', identifier: '27' };
 	const m = { f, drawn: [], panels: defaults(), compact: false, center: { lat: 40.71, lng: -73.96 }, zoom: 11.4, pitch: 0, bearing: 0, parking: false, summons: false, disks: false, top: false };
 	const plain = mapLink(m);
-	assert.equal(plain, '#/?lat=40.71000&lng=-73.96000&zoom=11&startDate=2026-10&endDate=2026-11&geo=senate&identifier=27&noInjFat=false&cinj=true&minj=true&pinj=true&cfat=true&mfat=true&pfat=true&vcar=true&vtruck=true&vmotorcycle=true&vbicycle=true&vsuv=true&vbusvan=true&vscooter=true&vother=true');
+	assert.equal(plain, '#/?lat=40.71000&lng=-73.96000&zoom=11.4&startDate=2026-10&endDate=2026-11&geo=senate&identifier=27&noInjFat=false&cinj=true&minj=true&pinj=true&cfat=true&mfat=true&pfat=true&vcar=true&vtruck=true&vmotorcycle=true&vbicycle=true&vsuv=true&vbusvan=true&vscooter=true&vother=true');
 	const l = read(plain);
 	assert.deepEqual([l.start, l.end, l.geo, l.id, l.f.filterType], ['2026-10', '2026-11', 'senate', '27', f.filterType]);
 	const all = read(mapLink({ ...m, pitch: 45.2, bearing: 20, parking: true, summons: true, disks: true, top: true, panels: { ...defaults(), full: true, stats: false } }));
 	assert.deepEqual([all.pitch, all.bearing, all.parking, all.summons, all.disks, all.top, all.panels.full, all.panels.stats], [45, 20, true, true, true, true, true, false]);
 	assert.doesNotMatch(mapLink({ ...m, drawn: [{ name: 'A', ring: [[0, 0], [1, 0], [1, 1]] }] }), /lngLats/, 'a drawn area is in the link only while it is the area');
+});
+
+test('the zoom goes out and comes back: two decimals at most, a whole number stays whole', () => {
+	const f = { ...mapDefaults(), startDate: '2026-10', endDate: '2026-11' };
+	const out = (zoom) => mapLink({ f, drawn: [], panels: defaults(), compact: false, center: { lat: 40.71, lng: -73.96 }, zoom, pitch: 0, bearing: 0, parking: false, summons: false, disks: false, top: false });
+	for (const [zoom, words] of [[10.5, '10.5'], [9.81, '9.81'], [11, '11'], [11.000001, '11'], [9.8149, '9.81']]) {
+		assert.equal(new URLSearchParams(out(zoom).slice(3)).get('zoom'), words);
+		assert.equal(read(out(zoom)).zoom, +words);
+	}
+	assert.equal(read('#/?lat=40.7&lng=-73.95&zoom=11').zoom, 11, 'an old link');
 });
 
 test('a chart page\'s link reads back the same', () => {

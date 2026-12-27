@@ -355,6 +355,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/parking.js`: the illegal parking layer: when it draws circles or chips, and why.
   - `src/lib/summons.js`: the traffic summons layer: words, filters, card, colors by vehicle group.
   - `src/lib/piles.js`: summons piles colored by group, and 3D columns as tall as their count (from BikeStat).
+  - `src/lib/opening.js`: where the map opens when a link names no place: the whole city, in the part of the map you can see.
   - `src/lib/panels.js`: full-screen map and folding panels, and their keys in the link.
   - `src/lib/stations.js`: the NYPD station houses layer (from BikeStat).
   - `src/app.css`, `src/routes/+layout.svelte`: NYSDS tokens with CHEKPEDS's colors (#100).

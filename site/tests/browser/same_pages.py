@@ -1,5 +1,6 @@
 """Old links on two builds of the site, side by side: the same words, the same charts, the same link,
-the same CSV bytes, no errors. Run by hand with a saved site and a new build (not part of npm test).
+the same CSV bytes, no errors. Two things in the link changed on purpose (2026-12-27): the zoom keeps two decimals, and a link
+that names no place opens on the whole city. Run by hand with a saved site and a new build (not part of npm test).
 
   uv run --python 3.13 --with playwright python tests/browser/same_pages.py OLD_URL NEW_URL [--shots DIR] [--only WORD]
   e.g. http://127.0.0.1:5300/crash-mapper-nyc/ http://127.0.0.1:5301/crash-mapper-nyc/
@@ -56,6 +57,13 @@ WORDS = r"""() => {
   const charts = [...document.querySelectorAll('.chart-app svg path, .chart-app svg circle, .chart-app svg rect')].map((e) => (e.getAttribute('d') ?? '') + e.getAttribute('height') + e.getAttribute('y') + e.getAttribute('fill'));
   return { lines: lines.sort(), charts: charts.join(';'), n: charts.length, dots: null };
 }"""
+
+
+def same_link(link, named=True):
+    """A link for comparing: the zoom in whole numbers, as the old build wrote it; without the place when nothing named one."""
+    if not named:
+        return re.sub(r"(lat|lng|zoom)=[^&]*&", "", link)
+    return re.sub(r"zoom=([\d.]+)", lambda z: f"zoom={int(float(z[1]) + 0.5)}", link)
 
 
 async def settle(page, limit=60):
@@ -116,7 +124,8 @@ async def main(a):
                 except Exception as e:  # noqa: BLE001
                     bad.append(name)
                     return print(f"STOPPED {name}: {str(e)[:300]}", flush=True)
-            says = []
+            says, named = [], "lat=" in link or "identifier=" in link
+            old["link"], new["link"] = same_link(old["link"], named), same_link(new["link"], named)
             if old["lines"] != new["lines"]:
                 gone, came = [x for x in old["lines"] if x not in new["lines"]], [x for x in new["lines"] if x not in old["lines"]]
                 says.append(f"words: only old {gone[:6]}, only new {came[:6]}, lines {len(old['lines'])} {len(new['lines'])}")

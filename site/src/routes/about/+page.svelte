@@ -3,8 +3,8 @@
 	// AboutCopy.js; new wording waits for #128), and one glossary of the words on the map.
 	// Help (Modal.svelte) has the videos and the how-to steps; what was done to the data is on changes/.
 	import { ABOUT } from '#lib/state/place.js';
-	import AboutShell from '#lib/ui/AboutShell.svelte';
-	import { ixWords, monthYear } from '#lib/ixlist.js';
+	import AboutShell, { up } from '#lib/ui/AboutShell.svelte';
+	import { ixWords } from '#lib/ixlist.js';
 	import { codeList, POINT_NOTE } from '#lib/summons.js';
 	import CODES from '#lib/violation-codes.json';
 
@@ -19,18 +19,27 @@
 		['about-crash-mapper', 'About Crash Mapper', 1], ['disclaimer', 'Disclaimer', 1], ['copyright', 'Copyright', 1],
 		['glossary', 'Glossary'], ['g-crashes', 'Crashes', 1], ['g-areas', 'Areas', 1], ['g-intersections', 'Intersections', 1],
 		['g-parking', 'Illegal parking (311)', 1], ['g-summonses', 'Traffic summonses (NYPD)', 1],
-		['changes', 'What BetaNYC changed']
+		['changes', 'What BetaNYC changed'],
+		['visits', 'What we count about visits'], ['outside-servers', 'Other servers', 1],
+		['ai', 'How we used AI tools']
 	];
 </script>
 
-<AboutShell title="About NYC Crash Mapper" toc={TOC}>
+<AboutShell title="About NYC Crash Mapper" meta={data.meta} toc={TOC}>
 	<section aria-labelledby="prototype">
 		<h2 id="prototype">About this prototype</h2>
-		<p>This is an open source rebuild of NYC Crash Mapper by BetaNYC, made to keep CHEKPEDS's tool running without CARTO.
-			It reads NYC Open Data (<a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>, NYPD)
-			every night{#if data.meta?.min_month}{' '}and currently holds crashes from {monthYear(data.meta.min_month)} on{/if}.</p>
-		<p>Three layers can go on the map next to the crashes, never blended with them into a score: illegal parking reports to 311,
-			traffic summonses (NYPD) and NYPD station houses. The map shows no link between them and the crashes; it only puts them side by side.</p>
+		<p>This is an open source rebuild of NYC Crash Mapper by BetaNYC, made to keep CHEKPEDS's tool running without CARTO.</p>
+		<p>It reads NYC Open Data every night: <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>,
+			from NYPD.</p>
+		<p>Three layers can go on the map next to the crashes:</p>
+		<ul>
+			<li>illegal parking reports to 311;</li>
+			<li>traffic summonses (NYPD);</li>
+			<li>NYPD station houses.</li>
+		</ul>
+		<p>They are never blended with the crashes into a score. The map shows no link between them and the crashes; it only puts them
+			side by side.</p>
+		{@render up()}
 	</section>
 
 	<!-- CHEKPEDS's own words. Do not edit them: tests/about.test.mjs compares every one. -->
@@ -53,6 +62,7 @@
 			<li><p><a href="http://www.nyc.gov/html/dot/html/contact/contact-form.shtml"><strong>CONTACT</strong></a> the Department of Transportation</p></li>
 			<li><p>Get <a href="mailto:excom@chekpeds.com?subject=NYC%20Crash%20Mapper"><strong>ANSWERS</strong></a> to any question on NYC Crash Mapper</p></li>
 		</ul>
+		{@render up()}
 		<h3 id="about-crash-mapper">ABOUT CRASH MAPPER</h3>
 		<p><strong>MAPPING WITH CUSTOMIZED FILTERING</strong>: The map allows a user to create a customized filter of any area and track it over time. This is particularly helpful to see the impact of Vision Zero improvements on a corridor, a slow zone, a school zone, etc. This is in addition to other more traditional filters like Borough, Community Boards, NYPD Precincts and more. Any active filters may easily be shared with others using the website's URL.</p>
 		<p><strong>ANALYZING:</strong> TREND allows you to compare two selected areas’ performance against each other and to a citywide or borough-wide reference, while filtering by date range or type of crash. COMPARE lets you compare two time periods for a given area. RANK shows where one area or intersection ranks in terms of safety in the context of all similar areas over the most recent two-year period.</p>
@@ -64,10 +74,12 @@
 		<p>This application is the result of four iterations of a mapping initiative started by Transportation Alternatives in 2006 and continued by John Kraus.The current version of the application with charts was built in 2017 by Chris Henrick and <a href="https://greeninfo.org"><strong>GreenInfo Network</strong></a>.</p>
 		<p><a href="http://chekpeds.com/"><strong>CHECKPEDS</strong> </a>is a 501(c)(3) non-profit organization founded in 2005 that advocates for pedestrian safety, primarily focusing on the west side of Manhattan. Data has played a critical role in the coalition's success in highlighting the concentration of fatalities and injuries to the authorities. This resulted in the DOT installing traffic calming features in the area, including bike lanes, protected pedestrian crossings and traffic calming measures. It is CHEKPEDS’ hope that this easy-to-use tool will empower many other activists and individuals in New York City to gain an understanding of how dangerous their streets are and obtain the installation of safety features.</p>
 		<p>You may <a href="mailto:excom@chekpeds.com?subject=NYC%20Crash%20Mapper"><strong>email CHEKPEDS</strong></a> regarding any questions or concerns about NYC Crash Mapper.</p>
+		{@render up()}
 		<h3 id="disclaimer">Disclaimer</h3>
 		<p>Crash Mapper has no legal bearing and is intended for informational purposes only.</p>
 		<h3 id="copyright">Copyright</h3>
 		<p>NYC Crash Mapper &copy; CHECKPEDS {new Date().getFullYear()}</p>
+		{@render up()}
 	</section>
 
 	<!-- Not CHEKPEDS's copy. One place for each word, and only what the site said before (#65, #83, #84, #99, #122-#124). -->
@@ -91,33 +103,52 @@
 		<h3 id="g-areas">Areas</h3>
 		<dl>
 			<dt>Community board</dt>
-			<dd>The City has 59 community boards. Rank shows 71: the other 12 are large parks and airports that belong to no board (NYC
-				Planning's Joint Interest Areas, such as Central Park or LaGuardia Airport).</dd>
+			<dd>The City has 59. Rank shows 71: the other 12 are large parks and airports that belong to no board, such as Central Park or
+				LaGuardia Airport. NYC Planning calls them Joint Interest Areas.</dd>
 			<dt>Neighborhood (NTA)</dt>
 			<dd>One of NYC Planning's 2020 Neighborhood Tabulation Areas.</dd>
 			<dt>Custom: an area you draw</dt>
-			<dd>Your own shape on the map. You can have two. The map shows the crashes inside both, added together; a crash inside both
-				areas counts once there.</dd>
+			<dd>Your own shape on the map. You can have two. The map shows the crashes inside both, added together. A crash inside
+				both areas counts once there.</dd>
 		</dl>
+
+		{@render up()}
 
 		<h3 id="g-intersections">Intersections</h3>
 		<dl>
 			<dt id="the-500">The 500 intersections</dt>
-			<dd>The 500 intersections with the most crashes that injured or killed someone{#if w}, {w.start} to {w.end}{/if}. Their
-				numbers on the map and charts are for the dates you choose, so an intersection can show fewer crashes for other dates. A
-				crash within 90 feet of two intersections on the list counts for both.
-				{#if w}The list was built {w.built} and is rebuilt every year, next around {w.next}. Between rebuilds the same 500 stay
-					on the map, and their crash numbers update every night.{/if}</dd>
+			<dd>
+				<p>The 500 intersections with the most crashes that injured or killed someone.</p>
+				<ul>
+					<li>Their numbers on the map and charts are for the dates you choose. So an intersection can show fewer crashes for other
+						dates.</li>
+					<li>A crash within 90 feet of two intersections on the list counts for both.</li>
+					<li>Between rebuilds the same 500 stay on the map. Their crash numbers update every night.</li>
+				</ul>
+			</dd>
 			<dt id="top-50">Top 50</dt>
-			<dd>The 50 intersections in one community board with the most crashes that injured or killed someone, over the same 24 months
-				as the 500. Parks and airports have their own lists, which can be short. An intersection on the line between two boards is
-				in both lists.</dd>
+			<dd>The 50 with the most such crashes in one community board. Parks and airports have their own lists, which can be short.</dd>
 			<dt id="top-20">Top 20</dt>
-			<dd>On the Rank page: the 20 worst intersections in one borough, district, neighborhood, precinct, community board or area you
-				draw, counted the same way over the same 24 months. A few small places, mostly parks and cemeteries, have fewer than 20.
-				An intersection on the line between two areas is in both lists. It is in a drawn area's list when its center is inside your shape.</dd>
+			<dd>
+				<p>On the Rank page: the 20 with the most such crashes in one borough, district, neighborhood, precinct, community board or
+					area you draw.</p>
+				<ul>
+					<li>A few small places, mostly parks and cemeteries, have fewer than 20.</li>
+					<li>An intersection is in a drawn area's list when its center is inside your shape.</li>
+				</ul>
+			</dd>
+			<dt id="all-lists">All three lists</dt>
+			<dd>
+				<ul>
+					<li>They count the same 24 months{#if w}: {w.start} to {w.end}{/if}.</li>
+					{#if w}<li>They were built {w.built}. They are rebuilt every year, next around {w.next}.</li>{/if}
+					<li>An intersection on the line between two areas is in the top 50 or top 20 of both.</li>
+					<li><a href="{changes}#intersections">How BetaNYC picks them</a>.</li>
+				</ul>
+			</dd>
 		</dl>
-		<p><a href="{changes}#intersections">How BetaNYC picks them</a></p>
+
+		{@render up()}
 
 		<h3 id="g-parking">Illegal parking (311)</h3>
 		<dl>
@@ -129,19 +160,25 @@
 		<h3 id="g-summonses">Traffic summonses (NYPD)</h3>
 		<dl>
 			<dt>Summons</dt>
-			<dd>A moving-violation summons that NYPD wrote. It is an enforcement record, not a crash: it shows where officers wrote
+			<dd>A moving-violation summons that NYPD wrote. It is an enforcement record, not a crash. It shows where officers wrote
 				summonses, which depends on where they were sent.</dd>
 			<dt>Where a summons is</dt>
 			<dd>{POINT_NOTE}</dd>
 			<dt>Station house</dt>
-			<dd>A blue shield on the map: one of NYPD's 78 precinct station houses (the 77 numbered precincts and Central Park). Some summons
-				piles sit on a station house's block, so they may show where summonses were written up; the data does not say which. The map shows no numbers about the houses.</dd>
+			<dd>
+				<p>A blue shield on the map: one of NYPD's 78 precinct station houses (the 77 numbered precincts and Central Park). The map
+					shows no numbers about the houses.</p>
+				<p>Some summons piles sit on a station house's block, so they may show where summonses were written up. The data does not say
+					which.</p>
+			</dd>
 			<dt>State law, City rule</dt>
 			<dd>On the map's cards, “State law” is the NYS Vehicle and Traffic Law and “City rule” is the NYC Traffic Rules.</dd>
 			<dt id="codes">Violation code</dt>
-			<dd>The law or rule on a summons, as a code. NYPD publishes the codes without words; the words here are the NYS Department of
-				Motor Vehicles' own, so some are short or clipped. “No words” means DMV's list does not have that code. This is not legal
-				advice; the law itself is the official record.
+			<dd>
+				<p>The law or rule on a summons, as a code.</p>
+				<p>NYPD publishes the codes without words. The words here are the NYS Department of Motor Vehicles' own, so some are short or
+					clipped. “No words” means DMV's list does not have that code.</p>
+				<p>This is not legal advice. The law itself is the official record.</p>
 				<label class="find">Find a code or word<input type="search" bind:value={find} placeholder="1110A or helmet" /></label>
 				{#each codeList(CODES, find) as l (l.name)}
 					<details open={!!find.trim()}><summary>{l.name} ({l.rows.length})</summary>
@@ -150,12 +187,67 @@
 				{:else}<p role="status">No code or word matches.</p>{/each}
 			</dd>
 		</dl>
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="changes">
 		<h2 id="changes">What BetaNYC changed</h2>
 		<p>BetaNYC modified the data to put it on this map. <a href={changes}>What BetaNYC changed</a> says how, dataset by dataset,
 			with every source.</p>
+		{@render up()}
+	</section>
+
+	<!-- True to static/js/betanyc-count.js, src/app.html, layers/basemap.js, Modal.svelte and address.js. When a page asks a new
+	     server for a file, add it here. -->
+	<section aria-labelledby="visits">
+		<h2 id="visits">What we count about visits</h2>
+		<p>Crash Mapper counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>, an open-source visit counter that uses no
+			cookies.</p>
+		<p>Each time a page loads, your browser sends GoatCounter:</p>
+		<ul>
+			<li>the page's address, without anything after a ? or #;</li>
+			<li>the page title;</li>
+			<li>the site you came from: only its name, or the page's address if it was a page on this same site;</li>
+			<li>your screen width;</li>
+			<li>whether a program is running the browser, as in a test;</li>
+			<li>your browser's and system's name and version, and your language.</li>
+		</ul>
+		<p>The map's view and filters are in the part of the address after the ? or #, so they are not sent to GoatCounter.</p>
+		<p>What GoatCounter does with it:</p>
+		<ul>
+			<li>It works out your country from your IP address. It does not store your IP address.</li>
+			<li>To tell a new visit from a repeat one, it holds your IP address and browser in memory for up to 8 hours.</li>
+			<li>It adds up the visits by hour and by day.</li>
+		</ul>
+		<p>Read more: <a href="https://www.goatcounter.com/help/privacy">GoatCounter's privacy notes</a> and
+			<a href="https://beta.nyc/privacy-policy">BetaNYC's privacy policy</a>.</p>
+
+		<h3 id="outside-servers">Other servers</h3>
+		<p>Crash Mapper's pages and data come from GitHub Pages. Your browser also asks these servers for files:</p>
+		<ul>
+			<li><strong>Google Fonts</strong> (fonts.googleapis.com and fonts.gstatic.com), on every page: the letters.</li>
+			<li><strong>OpenFreeMap</strong> (tiles.openfreemap.org), on the map: the street map for the part of the city on your screen.</li>
+			<li><strong>Vimeo</strong> (player.vimeo.com), only when you open Help: the videos. Vimeo uses Cloudflare
+				(challenges.cloudflare.com) to check for robots, and sets cookies.</li>
+		</ul>
+		<p>Each of these servers can see your IP address, as any website can.</p>
+		<p>The address search runs in your browser. What you type is not sent. The page loads one file of addresses from GitHub Pages,
+			picked by the house number.</p>
+		{@render up()}
+	</section>
+
+	<section aria-labelledby="ai">
+		<h2 id="ai">How we used AI tools</h2>
+		<p>We are telling you this under <a href="https://beta.nyc/about/ai-policy">BetaNYC's AI policy</a>.</p>
+		<p>BetaNYC staff built this version of Crash Mapper with the help of Claude, an AI coding assistant made by Anthropic.</p>
+		<ul>
+			<li><strong>BetaNYC staff</strong> set the goals, chose the data and the design, and decide what to publish.</li>
+			<li><strong>The AI tool</strong> read the original Crash Mapper's open source code, drafted the code, tests and documentation
+				(including BetaNYC's words on this page), and checked the site in a headless browser (one with no window).</li>
+		</ul>
+		<p>Changes were checked by automated tests. CHEKPEDS's text is copied, not written by AI.</p>
+		<p>The site itself uses no AI. Ordinary code adds up the numbers from the data.</p>
+		{@render up()}
 	</section>
 </AboutShell>
 

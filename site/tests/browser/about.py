@@ -43,6 +43,13 @@ async def page_ok(page, a, path, w, h, touch):
         assert s["top"] >= -1 and s["bottom"] <= h and (s["top"] < 60 or s["end"]), f"{at}: {s}"
         if beside:
             assert await link.evaluate("(e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }"), "the box left the screen"
+    for i in range(await page.locator(".to-top a").count()):  # the way back to the contents, from every section, with the focus
+        up = page.locator(".to-top a").nth(i)
+        await (up.tap() if touch else up.click())
+        await page.wait_for_timeout(60)
+        assert await page.evaluate("document.activeElement.id") == "contents", "the focus is not on the contents"
+        assert await page.evaluate("(() => { const r = document.querySelector('.toc').getBoundingClientRect(), h = document.querySelector('.bars').getBoundingClientRect().bottom; return r.top >= h - 1 && r.top < h + 60; })()"), "the contents are not at the top"
+    assert await page.locator("h1 + .dates").count() == 1, "no dates under the title"
     if path.endswith("about/"):  # the code list
         await page.get_by_label("Find a code or word").fill("helmet")
         assert await page.locator(".codes li:visible").count() > 0
@@ -50,7 +57,7 @@ async def page_ok(page, a, path, w, h, touch):
         await page.get_by_label("Find a code or word").fill("")
         await page.locator("dd details").evaluate_all("(all) => all.forEach((d) => (d.open = true))")
     # small tap targets outside running text
-    small = await page.evaluate("[...document.querySelectorAll('.toc a, .back, .up a, summary, input')].map((e) => [e.innerText, e.getBoundingClientRect().height]).filter(([, x]) => x < (innerWidth >= 1024 ? 24 : 44))")
+    small = await page.evaluate("[...document.querySelectorAll('.toc a, .back, .up a, .to-top a, summary, input')].map((e) => [e.innerText, e.getBoundingClientRect().height]).filter(([, x]) => x < (innerWidth >= 1024 ? 24 : 44))")
     assert not small, small
     await page.evaluate(pathlib.Path(a.axe).read_text())
     bad = await page.evaluate("axe.run(document).then((r) => r.violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.length}, ${v.nodes[0].target}`))")
@@ -76,6 +83,12 @@ async def keyboard(page, a, touch):
     assert (await page.evaluate(SPOT, "glossary"))["top"] < 60
     await page.keyboard.press(key)  # goes on from the heading, not from the top
     assert await page.evaluate("document.getElementById('glossary').compareDocumentPosition(document.activeElement) & 4"), "the focus did not follow"
+    await page.locator(".to-top a").last.focus()
+    await page.keyboard.press("Enter")
+    await page.wait_for_timeout(200)
+    assert await page.evaluate("getComputedStyle(document.querySelector('.contents .toc')).outlineStyle") == "solid", "no ring on the contents"
+    await page.keyboard.press(key)
+    assert await page.evaluate("document.activeElement.innerText") == "About this prototype", "Tab does not go on to the first link"
 
 
 async def numbers(page):

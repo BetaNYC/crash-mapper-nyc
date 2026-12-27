@@ -10,6 +10,6 @@ export const trailingSlash = 'always';
 export function load() {
 	const file = 'static/data/meta.json';
 	if (!existsSync(file)) return { meta: null };
-	const { min_month, max_date, intersections, boundaries } = JSON.parse(readFileSync(file, 'utf8'));
-	return { meta: { min_month, max_date, intersections, boundaries } };
+	const { min_date, max_date, intersections, boundaries } = JSON.parse(readFileSync(file, 'utf8'));
+	return { meta: { min_date, max_date, intersections, boundaries } };
 }

@@ -1,8 +1,9 @@
 <script>
 	// What BetaNYC did to each dataset, in one place (#154). The short "Modified by BetaNYC" lines beside each layer on
 	// the map stay there. When a pipeline script changes what it does to the data, change its part here too.
-	import AboutShell from '#lib/ui/AboutShell.svelte';
-	import { ixWords, longDate } from '#lib/ixlist.js';
+	import AboutShell, { up } from '#lib/ui/AboutShell.svelte';
+	import { ixWords } from '#lib/ixlist.js';
+	import { ABOUT } from '#lib/state/place.js';
 
 	let { data } = $props();
 	const w = $derived(ixWords(data.meta?.intersections)), b = $derived(data.meta?.boundaries);
@@ -18,13 +19,13 @@
 
 {#snippet crashes()}NYPD, <a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a> (h9gi-nx95), on NYC Open Data{/snippet}
 
-<AboutShell title="What BetaNYC changed" under toc={TOC}>
+<AboutShell title="What BetaNYC changed" meta={data.meta} under toc={TOC}>
 	<p>BetaNYC modified the data to put it on this map. This page says how, dataset by dataset. The publisher's own dataset is
 		always the official record.</p>
 
 	<section aria-labelledby="crashes">
 		<h2 id="crashes">Crashes</h2>
-		<p class="source"><strong>Source:</strong> {@render crashes()}{#if data.meta?.max_date}, through {longDate(data.meta.max_date)}{/if}.</p>
+		<p class="source"><strong>Source:</strong> {@render crashes()}.</p>
 		<ul>
 			<li>Crashes from July 2012 to October 2023 come from a copy BetaNYC saved on November 19, 2026. Newer ones are read again
 				every night, so what NYPD corrects there shows up here.</li>
@@ -37,6 +38,7 @@
 				total less those three.</li>
 			<li>“Show as disks” counts the people at each crash point.</li>
 		</ul>
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="intersections">
@@ -44,19 +46,26 @@
 		<p class="source"><strong>Sources:</strong> crashes: {@render crashes()}. Street corners: NYC Department of City Planning,
 			<a href="{PLANNING}/lion">LION single-line street base map</a>{#if w}, release {w.release}{/if}.</p>
 		<p>BetaNYC built the lists from these; they are not official City lists. NYC Planning makes no claim about LION's accuracy.</p>
-		<p><strong>The 500.</strong> BetaNYC draws a circle with a 90-foot radius around every street corner in LION{#if w}: {w.corners}
-			corners where two or more streets meet{/if}. Highways, ramps and paths are left out. Corners less than 50 feet apart, often
-			one crossing drawn twice, count as one place. For each place BetaNYC counts the crashes that injured or killed at least one
-			person in {#if w}the 24 months from {w.start} to {w.end}{:else}24 months{/if}, and keeps the 500 with the most. On a tie, the place
-			with more people injured or killed comes first. This is the original Crash Mapper's method, but for the joined corners and
-			the ties, which are BetaNYC's. GreenInfo Network, which built it for CHEKPEDS, planned to refresh the list by hand every year
-			or two.</p>
+		<p><strong>The 500.</strong> BetaNYC picks them in four steps:</p>
+		<ol>
+			<li>Draw a circle with a 90-foot radius around every street corner in LION{#if w}: {w.corners} corners where two or more streets
+				meet{/if}. Highways, ramps and paths are left out.</li>
+			<li>Count corners less than 50 feet apart, often one crossing drawn twice, as one place.</li>
+			<li>For each place, count the crashes that injured or killed at least one person in 24 months
+				(<a href="{ABOUT}#all-lists" data-sveltekit-reload>which months, and when the lists are rebuilt</a>).</li>
+			<li>Keep the 500 with the most. On a tie, the place with more people injured or killed comes first.</li>
+		</ol>
+		<p>This is the original Crash Mapper's method, but for the joined corners and the ties, which are BetaNYC's. GreenInfo Network,
+			which built it for CHEKPEDS, planned to refresh the list by hand every year or two.</p>
 		<p><strong>The top 50 in each community board, and the top 20 in every other area.</strong> The same places, counted the same way
-			over the same 24 months, with the people injured and killed (pedestrians, cyclists, motorists). The large parks and airports
-			that belong to no board get their own lists. NYC Planning's street map has few corners inside some of them, and many of their
-			crashes are on highways and parkways, which have no corners on the map; each of those lists says how many crashes it cannot
-			count. Crashes without a location are in no list.</p>
-		{#if w}<p>The lists were built {w.built}. All are rebuilt together, every year.</p>{/if}
+			over the same months, with the people injured and killed (pedestrians, cyclists, motorists).</p>
+		<ul>
+			<li>The large parks and airports that belong to no board get their own lists.</li>
+			<li>NYC Planning's street map has few corners inside some of them. Many of their crashes are on highways and parkways, which have
+				no corners on the map. Each of those lists says how many crashes it cannot count.</li>
+			<li>Crashes without a location are in no list.</li>
+		</ul>
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="districts">
@@ -76,6 +85,7 @@
 				{/each}
 			</ul>
 		{/if}
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="addresses">
@@ -87,6 +97,7 @@
 			<li>Street names are matched on one short spelling, so “Street” and “St” find the same place.</li>
 			<li>The borough, community board and City Council district of each address come from the same lines as the crashes.</li>
 		</ul>
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="parking">
@@ -98,6 +109,7 @@
 			<li>Each spot is rounded to about 1 meter. Complaints of one type at one spot are added up for each month.</li>
 			<li>Each spot is placed in the same areas as the crashes.</li>
 		</ul>
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="summonses">
@@ -113,6 +125,7 @@
 			<li>Each point is rounded to about 1 meter, points within about 3 meters are joined, and each is placed in the same areas as the crashes.</li>
 			<li>NYC Traffic Rules are written “NYC” through 2024 and “NYCTRR” from 2024 on; the map shows them as one law.</li>
 		</ul>
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="codes">
@@ -124,6 +137,7 @@
 			<li>A code gets no words if DMV gives it two meanings, or if NYPD uses it under two laws.</li>
 			<li>The words were taken out of capitals, not rewritten. They stay when DMV's four years no longer list the code.</li>
 		</ul>
+		{@render up()}
 	</section>
 
 	<section aria-labelledby="stations">
@@ -133,5 +147,6 @@
 		<ul>
 			<li>BetaNYC placed each address with NYC Planning's address file (PAD){#if release}, and checked it against release {release}{/if}.</li>
 		</ul>
+		{@render up()}
 	</section>
 </AboutShell>

@@ -10,7 +10,7 @@ const ids = (page) => [...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
 
 test("CHEKPEDS's text is word for word, links too (tests/fixtures/chekpeds-about.html: the pop-ups before #154)", () => {
 	const words = (html) => html.replace(/<a [^>]*?href="([^"]*)"[^>]*>/g, ' [$1] ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-	const part = about.slice(about.indexOf('from crashmapper.org.</p>') + 'from crashmapper.org.</p>'.length, about.indexOf('</section>', about.indexOf('id="copyright"')));
+	const part = about.slice(about.indexOf('from crashmapper.org.</p>') + 'from crashmapper.org.</p>'.length, about.indexOf('</section>', about.indexOf('id="copyright"'))).replaceAll('{@render up()}', '');
 	assert.equal(words(part), words(read('tests/fixtures/chekpeds-about.html')));
 	assert.match(about, /Everything in this part is CHEKPEDS's text from crashmapper\.org/);
 });
@@ -32,4 +32,25 @@ test('nothing is said twice: Help has no definitions or sources, and every sourc
 	const help = read('src/lib/Modal.svelte');
 	assert.doesNotMatch(help, /Source:|modified|90-foot|proven violation|enforcement record/i);
 	for (const id of ['h9gi-nx95', '57p3-pdcj', 'bme5-7ty4', 'erm2-nwe9', 'q4hy-kbtf', 'LION', 'PAD', 'precincts-landing', 'BoardStat']) assert.ok(changes.includes(id), id);
+});
+
+test('every section ends with the way back to the contents, and the contents can take the focus', () => {
+	for (const page of [about, changes]) {
+		const n = page.split('</section>').length - 1;
+		assert.ok(n >= 6);
+		assert.equal(page.match(/\{@render up\(\)\}\s*<\/section>/g)?.length, n);
+	}
+	assert.match(read('src/lib/ui/AboutShell.svelte'), /id="contents" tabindex="-1"/);
+});
+
+test('the dates of the crashes are said once, at the top, from the data', () => {
+	assert.match(read('src/lib/ui/AboutShell.svelte'), /Crashes from \{longDate\(meta\.min_date\)\} to \{longDate\(meta\.max_date\)\}/);
+	assert.doesNotMatch(about + changes, /m(in|ax)_(date|month)/);
+});
+
+test('About names every server the site asks for files', () => {
+	const src = readdirSync('src', { recursive: true }).map((f) => join('src', String(f))).filter((f) => /\.(js|svelte|html|css)$/.test(f)).map(read).join('\n');
+	const asked = new Set([...src.matchAll(/(?:<link(?![^>]*rel="canonical")[^>]*?href|<iframe[^>]*?src|STREETS =)\s*=?\s*["'](https:\/\/[^/"']+)/g)].map((m) => new URL(m[1]).hostname));
+	assert.ok(asked.size >= 4, [...asked].join());
+	for (const host of asked) assert.ok(about.includes(`(${host}`) || about.includes(`and ${host})`), host);
 });

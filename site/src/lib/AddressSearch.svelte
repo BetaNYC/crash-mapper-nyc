@@ -1,11 +1,11 @@
 <script>
 	// Address search (new). Same pattern as SLAM v2's AddressSearch (debounce, ignore stale
 	// answers), but answered from the City's address file in the browser, not GeoSearch.
-	import { addressFile, parse, searchAddresses, typedNumber, BORO_NAME } from './address.js';
+	import { addressFile, parse, searchAddresses, typedNumber, addressName, BORO_NAME } from './address.js';
 	import { getOne } from './data/store.js';
 
-	/** @type {{ onpick: (r: any) => void }} */
-	let { onpick } = $props();
+	/** @type {{ picked: any, onpick: (r: any) => void }} picked: the address on the map, also from a link (#159); onpick(null) clears it */
+	let { picked, onpick } = $props();
 	let text = $state('');
 	let results = $state(/** @type {any[]} */ ([]));
 	let message = $state('');
@@ -14,9 +14,11 @@
 	let timer;
 	let seq = 0;
 	const listId = 'addr-results';
+	$effect(() => { text = picked ? addressName(picked) : ''; });
 
 	function oninput() {
 		clearTimeout(timer);
+		if (!text.trim()) return clear();
 		timer = setTimeout(search, 250);
 		const num = typedNumber(text); // its file can load while the street is typed
 		if (num) getOne(addressFile(num)).catch(() => {});
@@ -49,8 +51,14 @@
 		message = rows.length ? '' : 'No match in the City’s address file. Check the house number and street.';
 	}
 
+	function clear() {
+		clearTimeout(timer);
+		seq++; // a search still on its way does not come back
+		text = ''; results = []; message = ''; failed = false;
+		if (picked) onpick(null);
+	}
 	function pick(r) {
-		text = `${r.label}, ${BORO_NAME[r.boro]}`;
+		text = addressName(r);
 		results = [];
 		onpick(r);
 	}
@@ -72,7 +80,7 @@
 			aria-activedescendant={active >= 0 ? `addr-${active}` : undefined}
 			bind:value={text} {oninput} {onkeydown} />
 		{#if text}
-			<button aria-label="Clear address" onclick={() => { text = ''; results = []; message = ''; failed = false; }}>✕</button>
+			<button aria-label="Clear address" onclick={clear}>✕</button>
 		{/if}
 	</div>
 	{#if results.length}

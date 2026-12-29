@@ -33,6 +33,7 @@ CASES = {
     "**/ix_all.json": ("#/?view=rank&geo=borough&lngLats=[[-73.995,40.745],[-73.975,40.745],[-73.975,40.765]]", r"This area's list did not load", r"top 20 intersections in area 1"),
     "**/packs/*/hurtx/**": (NOV, r"The CSV did not load", None),
     "**/packs/*/address/**": (NOV, r"address file did not load", r"250 broadway"),
+    "**/packs/*/address/*": (NOV + "&address=250+BROADWAY,+Manhattan", r"address file did not load", r"250 broadway\s+manhattan, ny 10007"),  # in the link (#159)
 }
 
 
@@ -57,7 +58,7 @@ async def one(browser, base, block, link, says, then):
     if "hurtx" in block:
         await page.evaluate("document.querySelectorAll('details.acc').forEach((d) => (d.open = true))")
         await page.get_by_role("button", name=re.compile("^Download Data")).first.click()
-    if "address" in block:
+    if "address" in block and "address=" not in link:
         await page.get_by_label("Search an address").fill("250 broadway")
     await wait(says, "blocked")
     again = page.get_by_role("button", name="Try again").first

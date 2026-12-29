@@ -4,7 +4,8 @@
 //   #/?view=trend&geo=&primary=&p1start=&...      also as a plain query string, ?view=trend&...
 // so a link copied from the old sites opens the same view here. Our own keys came later:
 //   parking, summons (#36, #84), inj=1 (disks), top=1 (#119), pitch, bearing, full, hide (panels.js),
-//   area1, lngLats2, area2 (drawn.js), uinj, ufat (#74), compare=areas|periods (#156). Ignored on purpose: injc, sh, utm_...
+//   area1, lngLats2, area2 (drawn.js), uinj, ufat (#74), compare=areas|periods (#156),
+//   address (#159: the address picked in the search, looked up again when the link opens). Ignored on purpose: injc, sh, utm_...
 import { addMonths, monthsBetween, GEO_LABELS } from '../chart/data.js';
 import { readDrawn, writeDrawn } from '../drawn.js';
 import { readPanels, writePanels } from '../panels.js';
@@ -85,15 +86,15 @@ export function readLink({ hash, search }, thisMonth, compact = false) {
 		center: lat && lng ? [lng, lat] : null, zoom: +q.get('zoom') || null,
 		// a tilted or turned map keeps its tilt and turn (#36: 3D chips)
 		pitch: Math.min(Math.max(+q.get('pitch') || 0, 0), 60), bearing: +q.get('bearing') || 0,
-		parking: bool(q, 'parking') === true, summons: bool(q, 'summons') === true, disks: q.get('inj') === '1', top: q.get('top') === '1' };
+		parking: bool(q, 'parking') === true, summons: bool(q, 'summons') === true, disks: q.get('inj') === '1', top: q.get('top') === '1', address: q.get('address') ?? '' };
 }
 
 /**
  * The map's link.
  * @param {{ f: any, drawn: any[], panels: any, compact: boolean, center: { lat: number, lng: number }, zoom: number, pitch: number, bearing: number,
- *   parking: boolean, summons: boolean, disks: boolean, top: boolean }} m
+ *   parking: boolean, summons: boolean, disks: boolean, top: boolean, address?: string }} m
  */
-export function mapLink({ f, drawn, panels, compact, center, zoom, pitch, bearing, parking, summons, disks, top }) {
+export function mapLink({ f, drawn, panels, compact, center, zoom, pitch, bearing, parking, summons, disks, top, address }) {
 	const q = new URLSearchParams({ lat: center.lat.toFixed(5), lng: center.lng.toFixed(5), zoom: String(+zoom.toFixed(2)),
 		startDate: f.startDate, endDate: f.endDate, geo: f.geo, identifier: f.identifier ?? '', noInjFat: String(f.filterType.noInjuryFatality) });
 	if (f.geo === 'custom') writeDrawn(q, drawn);
@@ -103,6 +104,7 @@ export function mapLink({ f, drawn, panels, compact, center, zoom, pitch, bearin
 	if (summons) q.set('summons', 'true');
 	if (disks) q.set('inj', '1');
 	if (top) q.set('top', '1');
+	if (address) q.set('address', address);
 	// tilt and turn only when used, so a flat map's link stays as it was
 	if (Math.round(pitch)) q.set('pitch', String(Math.round(pitch)));
 	if (Math.round(bearing)) q.set('bearing', String(Math.round(bearing)));

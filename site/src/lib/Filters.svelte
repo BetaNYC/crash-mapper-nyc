@@ -97,7 +97,7 @@
 </script>
 
 <div class="filters">
-	<AddressSearch {onpick} />
+	<AddressSearch {picked} {onpick} />
 	{#if picked}
 		<div class="result">
 			<div class="addr">{picked.label}</div>

@@ -85,6 +85,19 @@ async def one(browser, a, w, h, touch):
     await new.goto(a.url + OLD)
     await new.wait_for_selector(".compare .title", timeout=30000)
     assert await new.locator(".compare .title").all_inner_texts() == ["Citywide", "Brooklyn 6 (BK06)"], "an old link changed"
+    # a long name without a space stays over its own numbers
+    await new.goto("about:blank")
+    await new.goto(a.url + link.replace("area1=", "x=").replace("area2=", "y=") + "&area1=Home&area2=" + "W" * 40)
+    await new.wait_for_selector(".compare .title", timeout=30000)
+    assert await new.evaluate("(() => { const e = document.querySelector('.compare'); return e.scrollWidth - e.clientWidth; })()") <= 0, "a long name makes Compare scroll sideways"
+    tops = await new.locator(".compare .sums").evaluate_all("(all) => all.map((e) => Math.round(e.getBoundingClientRect().top))")
+    assert tops[0] == tops[1], f"the totals are not on one line: {tops}"
+    # About, opened by itself: its menu goes to two areas too
+    fresh = await (await browser.new_context(viewport={"width": 1280, "height": 720})).new_page()
+    await fresh.goto(a.url + "about/")
+    await fresh.get_by_role("link", name="Compare", exact=True).first.click()
+    await fresh.wait_for_selector(".compare .empty", timeout=30000)
+    await fresh.context.close()
     assert not errors, errors
     print(f"ok  {w}x{h}{' touch' if touch else ''}", flush=True)
     await ctx.close()

@@ -22,7 +22,7 @@
 	const here = $derived(under ? 'about/changes' : 'about');
 	let kept = $state(''), links = $state(/** @type {Record<string, string>} */ ({})); // where they were on the page the person came from
 	const from = $derived(NAMES[new URLSearchParams(kept.replace(/^[^?]*\?/, '')).get('view') ?? ''] ?? 'the map');
-	const views = $derived(Object.entries(NAMES).map(([k, label]) => [k, label, asset('/') + (links[k] ?? (k === 'map' ? '' : `?view=${k}`))]));
+	const views = $derived(Object.entries(NAMES).map(([k, label]) => [k, label, asset('/') + (links[k] ?? (k === 'map' ? '' : `?view=${k}${k === 'compare' ? '&compare=areas' : ''}`))]));
 	onMount(() => { const place = keptPlace(); kept = place?.here ?? ''; links = place?.links ?? {}; });
 
 	// Parts that fold (details.fold): folded on a phone, open where there is room. A link to a word inside opens it first.

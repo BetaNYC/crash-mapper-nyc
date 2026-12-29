@@ -146,7 +146,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - **Compare: two areas, or two time periods** (#156, a tester saw no easy way to compare two areas). Two buttons on top of the page.
   "Two areas, same dates" is what Compare opens on: one date bar (Period A's dates) and the areas side by side, picked or drawn,
   with no citywide numbers. "Two time periods" is the original page, unchanged. The link says which: `compare=areas` or
-  `compare=periods`. A link to Compare without it is from before, and opens on two time periods.
+  `compare=periods`. A link to Compare without it is from before, and opens on two time periods. `tests/browser/compare.py` goes through it start to end.
 - **Trend shows one set of dates** (#125): one chart, Period A's dates. Period B stays in the link for
   Compare and Vehicle. Its axes now say "People injured", "killed" or both; the original said
   "Crashes", but the numbers add up people.
@@ -369,7 +369,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
   - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
-    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, compares two areas start to end, and checks About and the bar and look of every page (run by hand); `tests/fixtures/council22.parquet` is
+    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, and checks About and the bar and look of every page (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)

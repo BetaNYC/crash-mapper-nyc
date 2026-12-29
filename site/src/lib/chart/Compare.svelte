@@ -67,7 +67,7 @@
 	{@const harmed = Math.max(0, n.injured) + Math.max(0, n.killed)}
 	{@const cols = Math.max(1, Math.floor(colW / (R * 3)))}
 	{@const rows = Math.ceil(harmed / cols)}
-	<svg width={colW} height={rows * R * 3 + (R + SW) * 2} aria-label="{harmed} {t}s hurt, {Math.max(0, n.killed)} killed">
+	<svg width={colW} height={rows * R * 3 + (R + SW) * 2} aria-hidden="true"> <!-- the numbers are in words above it -->
 		<g transform="translate({R + SW},{R + SW})">
 			{#each { length: harmed } as _, i}
 				<circle cx={(i % cols) * R * 3} cy={Math.floor(i / cols) * R * 3} r={R} stroke={COLOR[t]} stroke-width={SW}
@@ -127,7 +127,7 @@
 		{#each pairs as pair}
 			<div class="row">
 				{#each pair as b, i}
-					<div>
+					<div class:area={pair[1]}>
 						{#if b}<h5 class="title">{b.label}</h5>{@render sums(b.A)}
 						{:else if blocks.length < 3}
 							<div class="empty">
@@ -173,7 +173,8 @@
 	.clegend { width: 100%; max-width: 600px; height: auto; display: block; }
 	.clegend text { font: 11px var(--roboto); fill: var(--off-white); text-transform: capitalize; }
 	.compare { height: 100%; overflow-y: auto; padding: 10px 20px 30px; }
-	.row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+	.row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+	.area { display: flex; flex-direction: column; justify-content: space-between; } /* the totals line up when one name takes two lines */
 	.choice { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 	button { min-height: 44px; border: 0; border-radius: 4px; padding: 6px 16px; background: var(--off-white); color: var(--marine-light); font: 500 14px var(--roboto); cursor: pointer; }
 	button:hover { background: var(--btn-hover); color: var(--marine); }
@@ -186,7 +187,7 @@
 	.head h6 { margin: 2px 0 10px; font-size: 14px; font-weight: 500; text-transform: uppercase; }
 	.head span { text-transform: none; font-weight: 400; }
 	.warn { color: var(--yellow-orange); text-transform: none !important; }
-	.title { margin: 14px 0 6px; font-size: 20px; font-weight: 400; }
+	.title { margin: 14px 0 6px; font-size: 20px; font-weight: 400; overflow-wrap: anywhere; }
 	.sums { display: flex; flex-wrap: wrap; gap: 0 30px; }
 	.sums h6 { margin: 0 0 8px; font-size: 16px; font-weight: 500; }
 	.pct { font-size: 12px; font-weight: 400; opacity: .9; }

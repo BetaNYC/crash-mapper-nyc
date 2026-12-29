@@ -133,7 +133,8 @@ export function nextPicks(primary, secondary, key) {
 // #108: what the two area picks do on each chart page (a tester asked why "Up to Two" shows on all of them).
 const AREA_HINTS = {
 	trend: 'Each area gets its own line on the chart.',
-	compare: 'Each area gets its own before-and-after block.',
+	compare: 'Pick two, or draw your own above. They show side by side, for the same dates.',
+	periods: 'Each area gets its own before-and-after block.',
 	vehicle: 'Each area gets its own vehicle counts.',
 	rank: 'Each area shows its 20 worst intersections. Then open Trend or Compare to see the areas side by side.'
 };

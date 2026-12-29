@@ -53,6 +53,6 @@ test('nameField: boards and precincts do not read NYPD borough', () => {
 
 test('areaHint (#108): every chart page says what its two picks do', async () => {
 	const { areaHint } = await import('../src/lib/chart/names.js');
-	for (const v of ['trend', 'compare', 'vehicle', 'rank']) assert.ok(areaHint(v).length > 10, v);
+	for (const v of ['trend', 'compare', 'periods', 'vehicle', 'rank']) assert.ok(areaHint(v).length > 10, v);
 	assert.equal(areaHint('map'), '');
 });

@@ -4,7 +4,7 @@
 //   #/?view=trend&geo=&primary=&p1start=&...      also as a plain query string, ?view=trend&...
 // so a link copied from the old sites opens the same view here. Our own keys came later:
 //   parking, summons (#36, #84), inj=1 (disks), top=1 (#119), pitch, bearing, full, hide (panels.js),
-//   area1, lngLats2, area2 (drawn.js), uinj, ufat (#74). Ignored on purpose: injc, sh, utm_...
+//   area1, lngLats2, area2 (drawn.js), uinj, ufat (#74), compare=areas|periods (#156). Ignored on purpose: injc, sh, utm_...
 import { addMonths, monthsBetween, GEO_LABELS } from '../chart/data.js';
 import { readDrawn, writeDrawn } from '../drawn.js';
 import { readPanels, writePanels } from '../panels.js';
@@ -31,7 +31,7 @@ export const mapDefaults = () => ({ startDate: '', endDate: '', geo: 'citywide',
 /** The chart pages' settings at first (reduxHydrateState.js): City Council, against the whole city, injuries on and
  * deaths off, Period A the past year, Period B the year before. @param {string} month this month, 'YYYY-MM' */
 export const chartDefaults = (month) => ({ view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide',
-	p1start: addMonths(month, -12), p1end: month, p2start: addMonths(month, -24), p2end: addMonths(month, -12), trendAggMonths: 1,
+	p1start: addMonths(month, -12), p1end: month, p2start: addMonths(month, -24), p2end: addMonths(month, -12), trendAggMonths: 1, compare: 'areas',
 	filterType: { injury: { cyclist: true, motorist: true, pedestrian: true, unknown: true }, fatality: { cyclist: false, motorist: false, pedestrian: false, unknown: false }, noInjuryFatality: false },
 	filterVehicle: everyVehicle() });
 
@@ -46,6 +46,8 @@ function readChart(q, c) {
 	if (REFS.includes(q.get('reference') ?? '')) c.reference = q.get('reference');
 	for (const k of ['primary', 'secondary']) if (q.get(k)) c[k] = q.get(k);
 	for (const k of ['p1start', 'p1end', 'p2start', 'p2end']) if (month(q, k)) c[k] = month(q, k);
+	// #156: a link to Compare from before the choice was made for two time periods, and still shows them
+	c.compare = ['areas', 'periods'].includes(q.get('compare') ?? '') ? q.get('compare') : c.view === 'compare' ? 'periods' : 'areas';
 	if (+q.get('trendAggMonths')) c.trendAggMonths = +q.get('trendAggMonths');
 	if (TYPE_KEYS.every(([k]) => bool(q, k) !== undefined)) for (const [k, g, t] of TYPE_KEYS) c.filterType[g][t] = bool(q, k);
 	// A link without uinj/ufat (an older one, or vis.crashmapper.org's) counts Unknown as the map would.
@@ -111,7 +113,7 @@ export function mapLink({ f, drawn, panels, compact, center, zoom, pitch, bearin
 /** A chart page's link. */
 export function chartLink(c, drawn) {
 	const q = new URLSearchParams({ view: c.view, geo: c.geo, reference: c.reference, p1start: c.p1start, p1end: c.p1end,
-		p2start: c.p2start, p2end: c.p2end, trendAggMonths: String(c.trendAggMonths) });
+		p2start: c.p2start, p2end: c.p2end, trendAggMonths: String(c.trendAggMonths), compare: c.compare });
 	if (c.primary) q.set('primary', c.primary);
 	if (c.secondary) q.set('secondary', c.secondary);
 	writeDrawn(q, drawn);

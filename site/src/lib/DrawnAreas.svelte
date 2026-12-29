@@ -14,7 +14,7 @@
 			<input type="text" maxlength="40" placeholder="Area {i + 1}" autocomplete="off" bind:value={a.name} onchange={onrename} />
 		</label>
 		<div class="btns">
-			<button aria-label="Draw {areaName(drawn.list, i)} again" onclick={() => ondraw(i)}>Draw again</button>
+			<button aria-label="Draw again: {areaName(drawn.list, i)}" onclick={() => ondraw(i)}>Draw again</button>
 			<button aria-label="Remove {areaName(drawn.list, i)}" onclick={() => { drawn.list.splice(i, 1); onchange(); }}>Remove</button>
 		</div>
 	</div>

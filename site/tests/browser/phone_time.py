@@ -105,7 +105,7 @@ async def main(a):
                 await asyncio.sleep(0.3)
                 await tap("open Trend", "t.view('Trend')", CHART % ".trend path.line")
                 await tap("open Rank", "t.view('Rank')", CHART % ".cards .card")
-                await tap("open Compare", "t.view('Compare')", CHART % ".compare circle, .compare .sums")
+                await tap("open Compare", "t.view('Compare')", CHART % ".compare .sums, .compare .empty")
             runs.append(out)
             await ctx.close()
         await browser.close()

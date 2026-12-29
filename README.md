@@ -135,14 +135,18 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - **Areas people draw** (#86, #124, #125, asked for by a tester): up to two, each with a name people
   can change. One list (`src/lib/drawn.svelte.js`) serves the map and the chart pages, so an area
   stays until it is removed; `DrawnAreas.svelte` is the same block in Map Options and Chart Options.
-  Drawing from a chart page goes back to that page, with its dates and filters as they were. Compare
-  and Vehicle show Citywide, then the drawn areas, then the picked ones; Trend gives each one its own
+  Drawing from a chart page goes back to that page, with its dates and filters as they were. Vehicle, and
+  Compare for two time periods, show Citywide, then the drawn areas, then the picked ones; Trend gives each one its own
   line (dashed, dotted). The map adds the two together and counts a crash in both once. Links:
   `lngLats` (the original's key) and `area1`, `lngLats2` and `area2`; old one-shape links still open.
   **Rank** lists a drawn area's top 20 from `nyc_highcrash_intersections_all.csv`
   (`pick_intersections.py`, step 7: every place with a counted crash, worst first), which `build.py`
   writes as `ix_all.json` (1.5 MB, about 0.3 MB sent), loaded only on Rank with a drawn area. A place is in the
   area when its corner is inside the shape.
+- **Compare: two areas, or two time periods** (#156, a tester saw no easy way to compare two areas). Two buttons on top of the page.
+  "Two areas, same dates" is what Compare opens on: one date bar (Period A's dates) and the areas side by side, picked or drawn,
+  with no citywide numbers. "Two time periods" is the original page, unchanged. The link says which: `compare=areas` or
+  `compare=periods`. A link to Compare without it is from before, and opens on two time periods. `tests/browser/compare.py` goes through it start to end.
 - **Trend shows one set of dates** (#125): one chart, Period A's dates. Period B stays in the link for
   Compare and Vehicle. Its axes now say "People injured", "killed" or both; the original said
   "Crashes", but the numbers add up people.

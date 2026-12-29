@@ -96,17 +96,18 @@ async def one(browser, a, name, link, w, h, touch):
         if await p.locator(X).count():
             bad.append(f"dot at {x}, {y}: the X did not close it")
             await p.evaluate("(x) => document.querySelector(x).click()", X)
-    if w > 767 and spots:  # Tab from the text to the X, and Enter
-        await p.mouse.click(*spots[0])
-        await p.wait_for_timeout(500)
-        for _ in range(4):
-            if await p.evaluate("(x) => document.activeElement.matches(x)", X):
-                break
-            await p.keyboard.press("Tab")
-        await p.keyboard.press("Enter")
-        await p.wait_for_timeout(200)
-        if await p.locator(X).count():
-            bad.append("the keyboard did not close it")
+        elif w > 767 and n == 1:  # the same again, before the map moves: Tab from the text to the X, and Enter
+            await p.mouse.click(x, y)
+            await p.wait_for_selector(X, timeout=5000)
+            for _ in range(4):
+                if await p.evaluate("(x) => document.activeElement.matches(x)", X):
+                    break
+                await p.keyboard.press("Tab")
+            await p.keyboard.press("Enter")
+            await p.wait_for_timeout(200)
+            if await p.locator(X).count():
+                bad.append("the keyboard did not close it")
+                await p.evaluate("(x) => document.querySelector(x).click()", X)
     if not n:
         bad.append("nothing opened")
     print(f"{'ok ' if not bad else 'BAD'} {name} {w}x{h}{' touch' if touch else ''}: {n} opened, {scrolled} long enough to scroll" + "".join(f"\n      {b}" for b in bad), flush=True)

@@ -96,6 +96,8 @@
 			<li>BetaNYC keeps each address, its ZIP code and its point, and leaves out the rest.</li>
 			<li>Street names are matched on one short spelling, so “Street” and “St” find the same place.</li>
 			<li>The borough, community board and City Council district of each address come from the same lines as the crashes.</li>
+			<li>New on December 29, 2026: the map's link keeps the address you pick. Opening the link looks it up in this file again, so an
+				address that is not in the file shows nothing.</li>
 		</ul>
 		{@render up()}
 	</section>

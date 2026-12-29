@@ -233,7 +233,7 @@
 			<li>whether a program is running the browser, as in a test;</li>
 			<li>your browser's and system's name and version, and your language.</li>
 		</ul>
-		<p>The map's view and filters are in the part of the address after the ? or #, so they are not sent to GoatCounter.</p>
+		<p>The map's view, its filters and any street address you pick are in the part of the page's address after the ? or #, so they are not sent to GoatCounter.</p>
 		<p>What GoatCounter does with it:</p>
 		<ul>
 			<li>It works out your country from your IP address. It does not store your IP address.</li>
@@ -253,6 +253,8 @@
 		<p>Each of these servers can see your IP address, as any website can.</p>
 		<p>The address search runs in your browser. What you type is not sent. The page loads one file of addresses from GitHub Pages,
 			picked by the house number.</p>
+		<p>If you pick an address, the map's link keeps it, after the #. Anyone you give the link to sees that address. Clear the search, and it
+			is gone from the link.</p>
 		{@render up()}
 	</section>
 

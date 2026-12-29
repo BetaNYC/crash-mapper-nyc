@@ -190,6 +190,10 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   writes (it reads Planning Labs' `geosearch-data/<release>/` folder, never `latest`, and both
   stop if the file's version is not the district release)
   (4.4 million addresses, 40 MB; the browser reads only the parts it needs).
+- **The link keeps the address** (#159): `address=250 BROADWAY, Manhattan`, after the `#` like everything else. Opening it
+  looks the address up in the address file again (`address.js` `findAddress`) and puts back the pin, the address and its
+  chips; the map stays where the link put it. The street and borough must match, or the map opens without an address.
+  Clearing the search takes it out. `tests/browser/address.py` goes through it.
 - Check: 250 Broadway → Manhattan, CB 101, Council District 1. CB 101, Dec 2025 to Nov 2026:
   724 crashes here, 721 on the live site (3 newer November crashes).
 

@@ -3,6 +3,7 @@
 import { tick, untrack } from 'svelte';
 import { askCsv, askMap, readAhead } from './data/ask.js';
 import { getOne, onNewData } from './data/store.js';
+import { addressFile, addressName, findAddress, parse } from './address.js';
 import { areaLabel } from './areas.js';
 import { boardId, boardRows, loadBoardIx, ringPopup } from './boardix.js';
 import { drawn } from './drawn.svelte.js';
@@ -106,7 +107,7 @@ export function createCrashMap() {
 	}
 
 	const mapHash = () => mapLink({ f: s.f, drawn: drawn.list, panels: s.panels, compact, center: map.getCenter(), zoom: map.getZoom(),
-		pitch: map.getPitch(), bearing: map.getBearing(), top: s.top,
+		pitch: map.getPitch(), bearing: map.getBearing(), top: s.top, address: s.picked ? addressName(s.picked) : link.address,
 		...Object.fromEntries(Object.entries({ parking: pk, summons: sm, disks: ij }).map(([k, o]) => [k, o.s.on || (!mapStarted && link[k])])) }); // the link's layers go on when the map starts
 	function writeLink() {
 		if (!ready) return;
@@ -302,11 +303,27 @@ export function createCrashMap() {
 		map.flyTo({ center: [r.lon, r.lat], zoom: 17 });
 		if (s.phone) s.sheetOpen = false;
 	}
-	function pickAddress(r) {
+	/** The address found and its pin; null takes both away. */
+	function showAddress(r) {
 		s.picked = r;
+		link.address = ''; // the link's own is found, replaced or cleared
+		delete s.failed.address;
 		marker?.remove();
-		marker = pin(map, [r.lon, r.lat]);
-		map.flyTo({ center: [r.lon, r.lat], zoom: 15 });
+		marker = r && pin(map, [r.lon, r.lat]);
+		writeLink();
+	}
+	function pickAddress(r) {
+		showAddress(r);
+		if (r) map.flyTo({ center: [r.lon, r.lat], zoom: 15 });
+	}
+	/** #159: the address in the link, from the City's address file again. The map stays where the link put it. */
+	async function openAddress() {
+		const asked = link.address, p = parse(asked);
+		if (!asked) return;
+		let r;
+		try { r = p && findAddress(await getOne(addressFile(p.num)), p); }
+		catch (e) { if (link.address === asked) fails('address', 'The City’s address file did not load.', openAddress)(e); return; }
+		if (link.address === asked) showAddress(r ?? null); // not after a newer search
 	}
 
 	// ---- clicks
@@ -382,6 +399,7 @@ export function createCrashMap() {
 		if (link.parking) pk.toggle();
 		if (link.summons) sm.toggle();
 		if (link.disks) ij.toggle();
+		openAddress();
 		// the area picked by now: the link's, or a newer choice
 		if (s.f.geo === 'custom') { if (drawn.list.length) showCustom(); else setArea('citywide'); }
 		else if (s.f.geo !== 'citywide') await setArea(s.f.geo, s.f.identifier);

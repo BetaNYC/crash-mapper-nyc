@@ -13,7 +13,7 @@ import { boardsFor, monthName, monthNumber, needsIndex, plan } from '../src/lib/
 import { areaMonths, blame, rankMonths } from '../src/lib/data/months.js';
 import { askCsv, askMap, openParking } from '../src/lib/data/ask.js';
 import { NewData, getOne, isHere, onNewData } from '../src/lib/data/store.js';
-import { addressFile, parse, searchAddresses, typedNumber } from '../src/lib/address.js';
+import { addressFile, addressName, findAddress, parse, searchAddresses, typedNumber } from '../src/lib/address.js';
 
 const each = (v) => ({ cyclist: v, motorist: v, pedestrian: v });
 const ALL = { injury: each(true), fatality: each(true), noInjuryFatality: false };
@@ -202,6 +202,13 @@ test('build_packs: an address is in the file its number names', () => {
 	assert.equal(searchAddresses(file, parse('250 1st Ave'))[0].label, '250 1 AVENUE');
 	assert.deepEqual(searchAddresses(file, parse('251 Broadway')), []);
 	assert.equal(searchAddresses(read(addressFile('37-12')), parse('37-12 35th Avenue'))[0].label, '37-12 35 AVENUE');
+});
+
+test('an address in a link (#159): the one the City has, by its whole street and borough, or none', () => {
+	const find = (text) => { const p = parse(text); return p ? findAddress(read(addressFile(p.num === '251' ? '250' : p.num)), p) : undefined; }; // the made-up data has no file for 251
+	for (const r of [...searchAddresses(read(addressFile('250')), parse('250 broadw')), searchAddresses(read(addressFile('250')), parse('250 1st Ave'))[0], searchAddresses(read(addressFile('37-12')), parse('37-12 35th Avenue'))[0]])
+		assert.deepEqual(find(addressName(r)), r);
+	for (const no of ['', 'Home', '250 BROADW, Manhattan', '250 BROADWAY', '250 BROADWAY, Queens', '250 BROADWAY, Nowhere', '251 BROADWAY, Manhattan', '<b>250</b> BROADWAY, Manhattan']) assert.equal(find(no), undefined, no);
 });
 
 test('no license plate in the packs (pipeline/check_no_plates.py reads them too)', () => {

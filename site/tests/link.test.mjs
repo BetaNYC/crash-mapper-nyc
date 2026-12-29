@@ -64,6 +64,14 @@ test('the map\'s link reads back the same, and only says what differs', () => {
 	assert.doesNotMatch(mapLink({ ...m, drawn: [{ name: 'A', ring: [[0, 0], [1, 0], [1, 1]] }] }), /lngLats/, 'a drawn area is in the link only while it is the area');
 });
 
+test('the address picked goes in the link and comes back; an old link, a chart page and a query string have none (#159)', () => {
+	const m = { f: mapDefaults(), drawn: [], panels: defaults(), compact: false, center: { lat: 40.71, lng: -73.96 }, zoom: 11, pitch: 0, bearing: 0, parking: false, summons: false, disks: false, top: false };
+	assert.equal(read(mapLink({ ...m, address: '37-12 35 AVENUE, Queens' })).address, '37-12 35 AVENUE, Queens');
+	for (const address of ['', undefined]) assert.equal(mapLink({ ...m, address }), mapLink(m));
+	assert.doesNotMatch(mapLink(m), /address/);
+	for (const old of ['', '#/?lat=40.7&lng=-73.95&zoom=12', '?view=trend&geo=borough', '?address=250 BROADWAY, Manhattan']) assert.equal(read(old).address, '', old);
+});
+
 test('the zoom goes out and comes back: two decimals at most, a whole number stays whole', () => {
 	const f = { ...mapDefaults(), startDate: '2026-10', endDate: '2026-11' };
 	const out = (zoom) => mapLink({ f, drawn: [], panels: defaults(), compact: false, center: { lat: 40.71, lng: -73.96 }, zoom, pitch: 0, bearing: 0, parking: false, summons: false, disks: false, top: false });

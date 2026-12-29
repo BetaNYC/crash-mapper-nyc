@@ -43,6 +43,9 @@ export function parse(text) {
 	return { num: m[1].toUpperCase(), key, boro: BOROS[p] ?? null };
 }
 
+/** An address as the search field and the link say it: "250 BROADWAY, Manhattan". */
+export const addressName = (/** @type {{ label: string, boro: string }} */ r) => `${r.label}, ${BORO_NAME[r.boro]}`;
+
 /** Which address file a house number is in: the twin of bucket() in pipeline/build_packs.py. */
 export function addressFile(/** @type {string} */ num) {
 	let h = 0;
@@ -71,3 +74,7 @@ export function searchAddresses(file, p, limit = 6) {
 	}
 	return out.sort((a, b) => Number(b.skey === p.key) - Number(a.skey === p.key) || a.skey.length - b.skey.length || +a.boro - +b.boro).slice(0, limit);
 }
+
+/** The one address a link names (#159): the whole street and the borough must match, so a link shows no address the City does not have. */
+export const findAddress = (/** @type {any} */ file, /** @type {NonNullable<ReturnType<typeof parse>>} */ p) =>
+	(p.boro ? searchAddresses(file, p, Infinity).find((r) => r.skey === p.key) : undefined);

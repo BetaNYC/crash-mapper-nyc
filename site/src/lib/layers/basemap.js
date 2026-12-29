@@ -69,7 +69,7 @@ export function makeMap(container, at, { phone, panels, piles, onclick, ondblcli
  * @param {{ top: number, right: number, bottom: number, left: number }} padding what covers the map's edges, in px
  */
 export function popup(map, at, html, width, padding) {
-	const room = (map.getContainer().clientHeight - padding.top - padding.bottom) / 2 - 10; // above or below the spot, less the tip
+	const room = (map.getContainer().clientHeight - padding.top - padding.bottom) / 2 - 26; // above or below the spot, less the tip and the box's own edges
 	return new maplibregl.Popup({ maxWidth: `${width}px`, className: 'crash-pop', padding }).setLngLat(at)
 		.setHTML(`<div class="pop-text" role="region" aria-label="Details" tabindex="0" style="max-height:${Math.min(320, room)}px">${html}</div>`).addTo(map);
 }

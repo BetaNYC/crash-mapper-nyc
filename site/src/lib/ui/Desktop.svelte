@@ -40,7 +40,7 @@
 
 <style>
 	/* ===== desktop: the original layout and sizes (scss/_variables.scss, components/*.scss) ===== */
-	.zoom-controls { position: absolute; z-index: 4; left: 10px; top: 66px; width: 30px; display: flex; flex-direction: column; }
+	.zoom-controls { position: absolute; z-index: 2; left: 10px; top: 66px; width: 30px; display: flex; flex-direction: column; }
 	.zoom-controls button { width: 30px; height: 35px; padding: 0; border: 1px solid var(--marine-light); background: var(--off-white);
 		color: var(--marine-light); font-size: 20px; line-height: 25px; cursor: pointer; }
 	.zoom-controls button:first-child { border-bottom: none; border-radius: 4px 4px 0 0; }

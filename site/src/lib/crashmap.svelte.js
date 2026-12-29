@@ -84,13 +84,8 @@ export function createCrashMap() {
 	const params = () => ({ ...$state.snapshot(s.f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const pad = () => (s.phone ? 12 : 3); // taps get a bigger target on phones
 
-	/** A desktop's popup, clear of the bar, the panels and the layer legend. On a narrow screen the legend counts only as far
-	 * as a popup beside the spot still ends before Map Options. */
-	function popup(at, html, width) {
-		const c = covered(false, s.panels), legend = document.querySelector('.pk-key')?.getBoundingClientRect().right ?? 0;
-		const left = Math.max(0, Math.min(legend, map.getContainer().clientWidth - c.right - 1.5 * width));
-		return popupAt(map, at, html, width, { ...c, left });
-	}
+	/** A desktop's popup, clear of the bar and the panels (it opens over the layer legend). */
+	const popup = (at, html, width) => popupAt(map, at, html, width, covered(false, s.panels));
 
 	const piles = createPiles({ map: () => map, popup, params, ready: () => ready && s.mapReady, onMap: () => s.view === 'map', phone: () => s.phone, visibleHeight }, {
 		months: () => [s.minMonth, s.maxMonth],

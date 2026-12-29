@@ -43,7 +43,7 @@
 
 <style>
 	/* #36 legend on the map */
-	.pk-key { position: absolute; z-index: 4; left: 50px; top: 66px; max-width: 250px; background: var(--ui-grey); color: var(--off-white);
+	.pk-key { position: absolute; z-index: 2; left: 50px; top: 66px; max-width: 250px; background: var(--ui-grey); color: var(--off-white);
 		border-radius: 4px; box-shadow: var(--shadow); padding: 6px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
 	.pk-key strong { display: flex; align-items: center; gap: 6px; }
 	.pk-key i.sq { border-radius: 0; background: var(--marine); }
@@ -61,7 +61,7 @@
 	.key-groups { list-style: none; margin: 0 0 2px 15px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
 	.key-groups li { display: flex; align-items: center; gap: 5px; font-size: 11px; }
 	.pk-key i.sq, .pk-key-btn i.sq { box-shadow: 0 0 0 1px var(--off-white); }
-	.pk-key-btn { position: absolute; z-index: 4; left: 50px; top: 66px; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+	.pk-key-btn { position: absolute; z-index: 2; left: 50px; top: 66px; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
 		border: 0; border-radius: 4px; background: var(--ui-grey); color: var(--off-white); font: 500 12px var(--roboto); box-shadow: var(--shadow); cursor: pointer; }
 	.pk-key-btn i { width: 9px; height: 9px; border-radius: 50%; background: var(--parking); box-shadow: 0 0 0 1px var(--white); }
 	.pk-key-btn i.sq { border-radius: 0; }

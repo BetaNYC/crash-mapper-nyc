@@ -11,9 +11,9 @@ import pathlib
 
 from playwright.async_api import async_playwright
 
-SIZES = [(360, 740), (820, 1180), (1280, 720), (1366, 768), (1440, 900)]
+SIZES = [(360, 740), (820, 600), (820, 1180), (1280, 720), (1366, 768), (1440, 900)]
 AT = "#/?lat=40.72&lng=-73.99&zoom=15&startDate=2025-01&endDate=2026-09"
-OPENS = {"dots": AT, "rings": AT + "&geo=community_board&identifier=103&top=1", "summonses": AT + "&summons=true&zoom=17"}
+OPENS = {"dots": AT, "rings": AT + "&geo=community_board&identifier=103&top=1", "summonses": AT + "&summons=true&zoom=17", "every layer": AT.replace("zoom=15", "zoom=16") + "&summons=true&parking=true&inj=1"}
 # Chromium draws scroll bars this wide when a mouse is plugged in
 BARS = "::-webkit-scrollbar { width: 15px; } ::-webkit-scrollbar-thumb { background: #999; } ::-webkit-scrollbar-track { background: #ddd; }"
 CARD, X = ".crash-pop .maplibregl-popup-content, .crash-card", ".crash-pop .maplibregl-popup-close-button, .crash-card [aria-label=Close]"
@@ -24,6 +24,8 @@ SEEN = """([card, x]) => { const e = document.querySelector(x), r = e.getBoundin
     if (!e.contains(t)) out.push(`${t?.className || t?.tagName || 'the edge of the screen'} is over the X at ${i}, ${j}`); }
   for (const b of [document.querySelector(card), ...document.querySelectorAll(`:is(${card}) *`)]) { const w = b.offsetWidth - b.clientWidth - 2 * b.clientLeft, q = b.getBoundingClientRect();
     if (w > 4 && b.scrollHeight > b.clientHeight && getComputedStyle(b).overflowY !== 'visible' && r.right > q.right - w && r.left < q.right && r.bottom > q.top && r.top < q.bottom) out.push('the X is under the scroll bar'); }
+  const pop = document.querySelector('.crash-pop .maplibregl-popup-content')?.getBoundingClientRect(), bar = document.querySelector('.app-stats-legend')?.getBoundingClientRect();
+  if (pop && bar && pop.top < bar.top && pop.bottom > bar.top + 1) out.push(`its last ${Math.round(pop.bottom - bar.top)} px are behind the stats bar`);
   return out; }"""
 SCROLL = "(card) => { let far = 0; for (const b of [document.querySelector(card), ...document.querySelectorAll(`:is(${card}) *`)]) { b.scrollTop = 9999; far = Math.max(far, b.scrollTop); } return far; }"
 
@@ -36,7 +38,7 @@ async def dots(p, areas):
             for y in range(int(y0), int(y1), 9):
                 for x in range(int(x0), int(x1), 9):
                     await p.mouse.move(x, y)
-                    if await p.evaluate("([x, y]) => document.elementFromPoint(x, y)?.className.includes('canvas') && document.querySelector('.maplibregl-canvas').style.cursor === 'pointer'", [x, y]):
+                    if await p.evaluate("([x, y]) => document.elementFromPoint(x, y)?.classList.contains('maplibregl-canvas') && document.querySelector('.maplibregl-canvas').style.cursor === 'pointer'", [x, y]):
                         return x, y
         if at := await find():
             out.append(at)
@@ -49,7 +51,7 @@ async def rings(p, w, h):
     lon, lat, px = d["cols"].index("lon"), d["cols"].index("lat"), 512 * 2 ** 15
     y = lambda v: -math.asinh(math.tan(math.radians(v))) / (2 * math.pi) * px
     at = [(w / 2 + (r[lon] + 73.99) / 360 * px, h / 2 + y(r[lat]) - y(40.72)) for r in d["boards"]["103"]]
-    free = "([x, y]) => document.elementFromPoint(x, y)?.className.includes('canvas') ?? false"
+    free = "([x, y]) => document.elementFromPoint(x, y)?.classList.contains('maplibregl-canvas') ?? false"
     return [s for s in at if await p.evaluate(free, list(s))][:7]
 
 
@@ -63,7 +65,7 @@ async def one(browser, a, name, link, w, h, touch):
     await p.wait_for_function("() => /[\\d,]{3,} total crashes/i.test(document.body.innerText)", timeout=30000)
     await p.wait_for_timeout(4000)
     m = w - (340 if w > 767 else 0)  # the map beside the panel
-    spots = await rings(p, w, h) if name == "rings" else await dots(p, [(m * i, h * j, m * i + 90, h * j + 60) for i, j in [(.45, .4), (.3, .6), (.45, .12), (.85, .15), (.85, .45), (.03, .3), (.88, .7)]])
+    spots = await rings(p, w, h) if name == "rings" else await dots(p, [(m * i, h * j, m * i + 90, h * j + 60) for i, j in [(0, .16), (.45, .4), (.3, .6), (.45, .12), (.85, .15), (.85, .45), (.03, .3), (.03, .38), (.2, .45), (.88, .7)]])
     for k, (x, y) in enumerate(spots):
         await (p.touchscreen.tap(x, y) if touch else p.mouse.click(x, y))
         await p.wait_for_timeout(700)

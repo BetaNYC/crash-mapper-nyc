@@ -103,6 +103,7 @@
 	.crash-card a { color: var(--yellow-orange); }
 	.crash-card button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--yellow-orange); text-decoration: underline; cursor: pointer; }
  /* #106 */
+	.crash-card .ph:has(.iconbtn) { position: sticky; top: 0; z-index: 1; background: var(--grey); } /* the X stays while the card scrolls (#156) */
 	.crash-card .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.draw-help p { margin: 8px 8px 10px 0; font-size: 15px; line-height: 1.4; }
 	.draw-help button { height: 44px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--off-white); color: var(--marine); font: 500 14px var(--roboto); cursor: pointer; }

@@ -9,7 +9,6 @@
 // layer: a pile mixing two sources would read as one count, and its height would be the sum of
 // two different things; side by side, each pile is its own count, and a spot with only one kind
 // shows only one pile. Grid circles are offset the same way.
-import * as maplibregl from 'maplibre-gl';
 import * as P from '../parking.js';
 import * as PL from '../piles.js';
 
@@ -43,8 +42,9 @@ function squareImage(fill, edge, px = 7, ratio = 2) {
  * their count, on ONE height scale shared by every overlay on (piles.js sharedMax, 2026-12-06).
  * open: load what the dates, area and types need and count it (data/points.js); words: load what only
  * a pile's card says.
- * @param {{ map: () => maplibregl.Map, params: () => any, ready: () => boolean, onMap: () => boolean,
- *   phone: () => boolean, others: () => any[], onCard: (r: any) => void, onToggle: () => void }} dep
+ * @param {{ map: () => import('maplibre-gl').Map, params: () => any, ready: () => boolean, onMap: () => boolean,
+ *   phone: () => boolean, others: () => any[], onCard: (r: any) => void, onToggle: () => void,
+ *   popup: (at: [number, number], html: string, width: number) => void }} dep
  */
 export function createOverlay(cfg, dep) {
 	const s = $state({ on: false, meta: /** @type {any} */ (null), off: /** @type {string[]} */ ([]), line: '', busy: false, failed: false, progress: 0 });
@@ -57,7 +57,7 @@ export function createOverlay(cfg, dep) {
 	let cache = { key: '', data: /** @type {any} */ (null), gridMax: /** @type {Record<number, number>} */ ({}) };
 	let rows = /** @type {any[]} */ ([]);
 	const stats = /** @type {any} */ ({});
-	const set = (src, fc) => /** @type {maplibregl.GeoJSONSource} */ (dep.map().getSource(id(src))).setData(/** @type {any} */ (fc));
+	const set = (src, fc) => /** @type {import('maplibre-gl').GeoJSONSource} */ (dep.map().getSource(id(src))).setData(/** @type {any} */ (fc));
 
 	/** Add the sources and layers, under `before` (the crash dots). */
 	function addLayers(before, font) {
@@ -361,7 +361,7 @@ export function createOverlay(cfg, dep) {
 		const r = rows[hit.properties.k];
 		if (!r) return false;
 		if (dep.phone()) dep.onCard(r);
-		else new maplibregl.Popup({ maxWidth: '260px', className: 'crash-pop' }).setLngLat([r.lon, r.lat]).setHTML(cfg.popup(r)).addTo(map);
+		else dep.popup([r.lon, r.lat], cfg.popup(r), 286);
 		return true;
 	}
 

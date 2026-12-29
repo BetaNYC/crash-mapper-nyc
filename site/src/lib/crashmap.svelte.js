@@ -9,12 +9,13 @@ import { drawn } from './drawn.svelte.js';
 import { crashDotsVisibility } from './injuries.js';
 import { ix } from './ixstate.svelte.js';
 import * as areas from './layers/areas.js';
-import { STREETS, makeMap, pin, popup } from './layers/basemap.js';
+import { STREETS, makeMap, pin, popup as popupAt } from './layers/basemap.js';
 import * as dots from './layers/dots.js';
 import * as drawing from './layers/drawing.js';
 import * as houses from './layers/houses.js';
 import * as rings from './layers/rings.js';
 import { createPiles, nearest } from './layers/piles.svelte.js';
+import { covered } from './opening.js';
 import { SHORT_PX, defaults } from './panels.js';
 import { TILT_3D, TILT_OFF } from './parking.js';
 import { GEOS } from './range.js';
@@ -83,7 +84,15 @@ export function createCrashMap() {
 	const params = () => ({ ...$state.snapshot(s.f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const pad = () => (s.phone ? 12 : 3); // taps get a bigger target on phones
 
-	const piles = createPiles({ map: () => map, params, ready: () => ready && s.mapReady, onMap: () => s.view === 'map', phone: () => s.phone, visibleHeight }, {
+	/** A desktop's popup, clear of the bar, the panels and the layer legend. On a narrow screen the legend counts only as far
+	 * as a popup beside the spot still ends before Map Options. */
+	function popup(at, html, width) {
+		const c = covered(false, s.panels), legend = document.querySelector('.pk-key')?.getBoundingClientRect().right ?? 0;
+		const left = Math.max(0, Math.min(legend, map.getContainer().clientWidth - c.right - 1.5 * width));
+		return popupAt(map, at, html, width, { ...c, left });
+	}
+
+	const piles = createPiles({ map: () => map, popup, params, ready: () => ready && s.mapReady, onMap: () => s.view === 'map', phone: () => s.phone, visibleHeight }, {
 		months: () => [s.minMonth, s.maxMonth],
 		onCard: (kind, r) => { s.card = r ? { kind: /** @type {any} */ (kind), r } : null; if (r) s.crash = null; },
 		onToggle: (kind, on) => {
@@ -330,7 +339,7 @@ export function createCrashMap() {
 		if (groups) {
 			// an open pile or ring card draws over the crash card, so it closes (#106)
 			if (s.phone) { s.crash = groups; s.card = null; }
-			else popup(map, [groups[0].longitude, groups[0].latitude], crashHTML(groups), '190px');
+			else popup([groups[0].longitude, groups[0].latitude], crashHTML(groups), 216);
 			return;
 		}
 		if (nearest(piles.all, e)?.click(e)) return;
@@ -342,7 +351,7 @@ export function createCrashMap() {
 		if (!house) return false;
 		s.crash = null;
 		if (s.phone) s.card = { kind: 'sh', r: house.properties };
-		else popup(map, house.geometry.coordinates, housePopup(house.properties), '240px');
+		else popup(house.geometry.coordinates, housePopup(house.properties), 266);
 		return true;
 	}
 	/** #106: a ring opens its rank, corner and counts. Crash dots under it still show: below in the popup, a button away on a phone. */
@@ -350,7 +359,7 @@ export function createCrashMap() {
 		const groups = dots.groupsAt(map, e.point, pad());
 		s.crash = null;
 		if (s.phone) s.card = { kind: 'bix', r: hit.properties, groups };
-		else ringPop = popup(map, hit.geometry.coordinates, ringPopup(hit.properties, ix.m) + (groups ? crashHTML(groups) : ''), '240px');
+		else ringPop = popup(hit.geometry.coordinates, ringPopup(hit.properties, ix.m) + (groups ? crashHTML(groups) : ''), 266);
 	}
 
 	// ---- the map itself

@@ -83,8 +83,9 @@
 	/* popup: the original's dark infowindow */
 	:global(.crash-pop) { z-index: 3; } /* over the layer legend and the zoom buttons, so its X is never under them (#156) */
 	:global(.crash-pop .maplibregl-popup-content) { background: var(--ui-grey); color: var(--off-white); border-radius: 4px; padding: 10px 44px 6px 10px; min-height: 44px; font-family: var(--roboto); }
-	:global(.crash-pop .pop-text) { overflow-y: auto; }
-	:global(.crash-pop .maplibregl-popup-tip) { border-top-color: var(--ui-grey) !important; border-bottom-color: var(--ui-grey) !important; }
+	:global(.crash-pop .pop-text) { overflow-y: auto; overflow-wrap: anywhere; }
+	:global(.crash-pop[class*='anchor-top'] .maplibregl-popup-tip) { border-bottom-color: var(--ui-grey); }
+	:global(.crash-pop[class*='anchor-bottom'] .maplibregl-popup-tip) { border-top-color: var(--ui-grey); }
 	:global(.crash-pop.maplibregl-popup-anchor-left .maplibregl-popup-tip) { border-right-color: var(--ui-grey); }
 	:global(.crash-pop.maplibregl-popup-anchor-right .maplibregl-popup-tip) { border-left-color: var(--ui-grey); }
 	:global(.crash-pop .maplibregl-popup-close-button) { width: 44px; height: 44px; padding: 0; color: var(--off-white); font-size: 26px; }

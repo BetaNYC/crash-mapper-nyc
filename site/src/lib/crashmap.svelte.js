@@ -84,8 +84,8 @@ export function createCrashMap() {
 	const params = () => ({ ...$state.snapshot(s.f), lngLats: $state.snapshot(drawn.list).map((a) => a.ring) });
 	const pad = () => (s.phone ? 12 : 3); // taps get a bigger target on phones
 
-	/** A desktop's popup, clear of the bar and the panels (it opens over the layer legend). */
-	const popup = (at, html, width) => popupAt(map, at, html, width, covered(false, s.panels));
+	/** A desktop's popup, clear of the bar, the panels and the 24px "Hide stats" tab (it opens over the layer legend). */
+	const popup = (at, html, width) => { const c = covered(false, s.panels); return popupAt(map, at, html, width, { ...c, bottom: c.bottom && c.bottom + 24 }); };
 
 	const piles = createPiles({ map: () => map, popup, params, ready: () => ready && s.mapReady, onMap: () => s.view === 'map', phone: () => s.phone, visibleHeight }, {
 		months: () => [s.minMonth, s.maxMonth],

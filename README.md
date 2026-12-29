@@ -135,14 +135,18 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 - **Areas people draw** (#86, #124, #125, asked for by a tester): up to two, each with a name people
   can change. One list (`src/lib/drawn.svelte.js`) serves the map and the chart pages, so an area
   stays until it is removed; `DrawnAreas.svelte` is the same block in Map Options and Chart Options.
-  Drawing from a chart page goes back to that page, with its dates and filters as they were. Compare
-  and Vehicle show Citywide, then the drawn areas, then the picked ones; Trend gives each one its own
+  Drawing from a chart page goes back to that page, with its dates and filters as they were. Vehicle, and
+  Compare for two time periods, show Citywide, then the drawn areas, then the picked ones; Trend gives each one its own
   line (dashed, dotted). The map adds the two together and counts a crash in both once. Links:
   `lngLats` (the original's key) and `area1`, `lngLats2` and `area2`; old one-shape links still open.
   **Rank** lists a drawn area's top 20 from `nyc_highcrash_intersections_all.csv`
   (`pick_intersections.py`, step 7: every place with a counted crash, worst first), which `build.py`
   writes as `ix_all.json` (1.5 MB, about 0.3 MB sent), loaded only on Rank with a drawn area. A place is in the
   area when its corner is inside the shape.
+- **Compare: two areas, or two time periods** (#156, a tester saw no easy way to compare two areas). Two buttons on top of the page.
+  "Two areas, same dates" is what Compare opens on: one date bar (Period A's dates) and the areas side by side, picked or drawn,
+  with no citywide numbers. "Two time periods" is the original page, unchanged. The link says which: `compare=areas` or
+  `compare=periods`. A link to Compare without it is from before, and opens on two time periods.
 - **Trend shows one set of dates** (#125): one chart, Period A's dates. Period B stays in the link for
   Compare and Vehicle. Its axes now say "People injured", "killed" or both; the original said
   "Crashes", but the numbers add up people.
@@ -365,7 +369,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
     number, #47; labels match the map's menus, e.g. "Queens 1 (QN01)"), and area search, which
     takes the usual short forms ("District 22", "AD 36", "114th", "QN1"; #50).
   - `tests/`: unit tests and the parity smoke test; `tests/old/` is the original SQL, the answer key;
-    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, and checks About and the bar and look of every page (run by hand); `tests/fixtures/council22.parquet` is
+    `tests/browser/` compares two builds link by link, blocks each file, times a slow phone, opens the page on the nights around New Year, opens 1.0's old page on the new site, compares two areas start to end, and checks About and the bar and look of every page (run by hand); `tests/fixtures/council22.parquet` is
     City Council 22's crashes, Nov 2025 to Oct 2026, plus a sample from elsewhere (84 KB).
 
 ## Illegal parking layer (311)

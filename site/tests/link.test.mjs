@@ -74,6 +74,13 @@ test('the zoom goes out and comes back: two decimals at most, a whole number sta
 	assert.equal(read('#/?lat=40.7&lng=-73.95&zoom=11').zoom, 11, 'an old link');
 });
 
+test('Compare (#156): two areas at first; a link from before the choice still shows two time periods', () => {
+	assert.equal(read('').c.compare, 'areas');
+	for (const old of ['?view=compare&geo=borough&primary=Queens&p1start=2015-01', '#/?view=compare', '#/?view=compare&compare=nonsense']) assert.equal(read(old).c.compare, 'periods', old);
+	assert.equal(read('#/?view=trend').c.compare, 'areas', 'a link to another page: Compare opens on two areas');
+	for (const compare of ['areas', 'periods']) for (const view of ['compare', 'trend']) assert.equal(read(chartLink({ ...chartDefaults('2026-12'), view, compare }, [])).c.compare, compare);
+});
+
 test('a chart page\'s link reads back the same', () => {
 	const c = { ...chartDefaults('2026-12'), view: 'vehicle', geo: 'borough', primary: 'Queens', secondary: 'Bronx', reference: 'queens', trendAggMonths: 6 };
 	c.filterType.fatality.unknown = true;

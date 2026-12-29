@@ -92,10 +92,12 @@
 	let choices = $derived(names.filter((n) => n !== c.primary && n !== c.secondary).map((n) => ({ id: n, label: label(c.geo, n) })));
 	let fields = $derived(typeFields(c.filterType));
 	let anyType = $derived(Object.values(c.filterType.injury).some(Boolean) || Object.values(c.filterType.fatality).some(Boolean));
+	/** Compare, two time periods (#156); else it is areas side by side, for one set of dates. */
+	let periods = $derived(c.view === 'compare' && c.compare === 'periods');
 	let ctx = $derived({
 		loading, entities: data.entities, citywide: data.citywide, fields,
 		drawn: drawn.list.map((_, i) => ({ name: areaName(drawn.list, i), color: COLORS.drawn[i], rows: data.drawn[i] ?? [] })), colors: COLORS, names,
-		primary: data.primary, secondary: data.secondary, reference: data.reference, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle,
+		primary: data.primary, secondary: data.secondary, reference: data.reference, referenceName: REFERENCE_NAMES[c.reference] ?? c.reference, minMonth, maxMonth, toggle, ondraw, onstate,
 		covered: phone && optionsOpen
 	});
 
@@ -145,7 +147,7 @@
 	</details>
 	<div class="areas">
 		<h6 class="sec">Select Areas (Up to Two)</h6>
-		{#if areaHint(c.view, c.geo)}<p class="pick-note">{areaHint(c.view, c.geo)}</p>{/if}
+		{#if areaHint(periods ? 'periods' : c.view, c.geo)}<p class="pick-note">{areaHint(periods ? 'periods' : c.view, c.geo)}</p>{/if}
 		{#if c.primary || c.secondary}
 			<ul class="chips">
 				{#each [c.primary, c.secondary].filter(Boolean) as n (n)}
@@ -168,7 +170,7 @@
 			{#if c.view === 'rank'}
 				{@render chart?.({ ...ctx, slot: 'controls' })}
 			{:else}
-				<Timeline {minMonth} {maxMonth} {c} one={c.view === 'trend'} onchange={onstate} />
+				<Timeline {minMonth} {maxMonth} {c} one={c.view === 'trend' || (c.view === 'compare' && !periods)} onchange={onstate} />
 			{/if}
 		</div>
 		<div class="detailchart">
@@ -187,7 +189,7 @@
 		</div>
 		<footer class="legend" bind:clientHeight={legendH}>
 			<div class="selections">
-				{#if c.view !== 'rank'}
+				{#if c.view !== 'rank' && (c.view !== 'compare' || periods)}
 					<div class="entity"><i class="key line" style="background:{COLORS.reference}"></i><h6>{c.view === 'trend' ? (REFERENCE_NAMES[c.reference] ?? c.reference) : 'Citywide'}</h6></div>
 				{/if}
 				{#each c.view === 'rank' ? [] : ctx.drawn as a, i}

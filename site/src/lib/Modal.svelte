@@ -83,7 +83,11 @@
 			</div>
 			<div class="added" id="help-drawn">
 				<h6>Areas you draw</h6>
-				<p>Under Filter by Boundary, choose <strong>Custom</strong> and click the corners of your area. You can draw two, name them, draw them again or remove them, on the map or in Chart Options. Trend, Vehicle and Compare show each one on its own, next to the citywide numbers. A shared link keeps your areas and their names.</p>
+				<p>Under Filter by Boundary, choose <strong>Custom</strong> and click the corners of your area. You can draw two, name them, draw them again or remove them, on the map or in Chart Options. Trend, Vehicle and Compare show each one on its own. A shared link keeps your areas and their names.</p>
+			</div>
+			<div class="added" id="help-compare">
+				<h6>Compare two areas, or two time periods</h6>
+				<p>On the Compare page, <strong>Two areas, same dates</strong> puts two areas side by side. Pick them by name in Chart Options, or draw your own. <strong>Two time periods</strong> shows the same place in Period A and in Period B, with the change between them.</p>
 			</div>
 			<div class="added" id="help-fullscreen">
 				<h6>Full-screen map</h6>

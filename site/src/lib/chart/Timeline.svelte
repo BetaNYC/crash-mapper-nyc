@@ -6,7 +6,7 @@
 	import { monthsBetween } from './data.js';
 
 	/** @type {{ minMonth: string, maxMonth: string, c: any, onchange: () => void, one?: boolean }} */
-	// one: Trend has a single set of dates (#125); Period B stays in the link for Compare and Vehicle.
+	// one: Trend has a single set of dates (#125), and so has Compare for two areas (#156); Period B stays in the link.
 	let { minMonth, maxMonth, c, onchange, one = false } = $props();
 
 	let width = $state(900);

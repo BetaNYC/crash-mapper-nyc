@@ -13,7 +13,8 @@ from playwright.async_api import async_playwright
 SIZES = [(377, 580), (390, 844), (466, 678), (669, 820), (820, 1180), (951, 537), (1440, 900)]
 BARS = [(768, 1024), (880, 700), (1024, 768), (1180, 820)]  # and the stats bar at the widths between
 PAGES = {"map": "", "layers": "#/?startDate=2026-08&endDate=2026-08&lat=40.72&lng=-73.99&zoom=12&parking=true&summons=true", "trend": "#/?view=trend&geo=city_council&primary=City%20Council%2022",
-         "compare": "#/?view=compare&geo=community_board&primary=Brooklyn,%20Community%20Board%20306", "vehicle": "#/?view=vehicle", "rank": "#/?view=rank&geo=borough"}
+         "compare": "#/?view=compare&geo=community_board&primary=Brooklyn,%20Community%20Board%20306",
+         "compare, two areas": "#/?view=compare&compare=areas&geo=community_board&primary=Brooklyn,%20Community%20Board%20306&secondary=Manhattan,%20Community%20Board%20103", "compare, none yet": "#/?view=compare&compare=areas", "vehicle": "#/?view=vehicle", "rank": "#/?view=rank&geo=borough"}
 OVERLAP = """() => { // fixed controls a person can press: none may sit on another (the stats bar's fold button is meant to)
   const r = [...document.querySelectorAll('.app > button, .app > .zoom-controls, .app-header, .appbar, .app-options-filters, .app-stats-legend, .statsbar, .fab, .notes p')]
     .filter((e) => e.offsetParent !== null && !e.closest('.chart-app') && getComputedStyle(e).visibility === 'visible').map((e) => [e.className.toString().slice(0, 30), e.getBoundingClientRect()]).filter(([, b]) => b.width && b.height);

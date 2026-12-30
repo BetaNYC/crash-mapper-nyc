@@ -127,7 +127,7 @@ async def night(browser, base, name, say):
 
     # Trend as it opens: a year, ending at a month that has crashes
     end = min(f"{today:%Y-%m}", top)
-    page, t = await text("#/?view=trend", r"People injured citywide", "Trend")
+    page, t = await text("#/?view=trend", r"People injured or killed citywide", "Trend")
     if f"{nice(before(end, 12))} — {nice(end)} (13 months)".lower() not in t.lower():
         say(f"Trend opens with {re.findall(r'[A-Za-z]{3} 20.. — [^)]*.', t)[:1]}, not up to {nice(end)}")
     box = await page.locator(".trend .overlay").bounding_box()
@@ -137,7 +137,7 @@ async def night(browser, base, name, say):
         say(f"Trend's last point: {tip}, not {nice(end)}, {hurt(end, end, newest)}")
     await page.close()
     # a link made for the newest month there will ever be: no false 0 after the data ends
-    page, t = await text(f"#/?view=trend&p1start=2026-10&p1end=2027-06", r"People injured citywide", "Trend, a late link")
+    page, t = await text(f"#/?view=trend&p1start=2026-10&p1end=2027-06", r"People injured or killed citywide", "Trend, a late link")
     box = await page.locator(".trend .overlay").bounding_box()
     await page.mouse.move(box["x"] + box["width"] - 2, box["y"] + 40)
     if (tip := await page.locator(".trend .tip-t").all_text_contents()) != [nice(top), f"Citywide: {hurt(top, top, newest):,}"]:

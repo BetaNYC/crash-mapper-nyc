@@ -29,11 +29,11 @@ export const mapDefaults = () => ({ startDate: '', endDate: '', geo: 'citywide',
 	filterType: { injury: { cyclist: true, motorist: true, pedestrian: true }, fatality: { cyclist: true, motorist: true, pedestrian: true }, noInjuryFatality: false },
 	filterVehicle: everyVehicle() });
 
-/** The chart pages' settings at first (reduxHydrateState.js): City Council, against the whole city, injuries on and
- * deaths off, Period A the past year, Period B the year before. @param {string} month this month, 'YYYY-MM' */
+/** The chart pages' settings at first (reduxHydrateState.js): City Council, against the whole city, injuries and
+ * deaths on (deaths were off there, so Rank read "0 fatalities"; Noel, 2026-12-30), Period A the past year, Period B the year before. @param {string} month this month, 'YYYY-MM' */
 export const chartDefaults = (month) => ({ view: 'trend', geo: 'city_council', primary: '', secondary: '', pendingId: '', reference: 'citywide',
 	p1start: addMonths(month, -12), p1end: month, p2start: addMonths(month, -24), p2end: addMonths(month, -12), trendAggMonths: 1, compare: 'areas',
-	filterType: { injury: { cyclist: true, motorist: true, pedestrian: true, unknown: true }, fatality: { cyclist: false, motorist: false, pedestrian: false, unknown: false }, noInjuryFatality: false },
+	filterType: { injury: { cyclist: true, motorist: true, pedestrian: true, unknown: true }, fatality: { cyclist: true, motorist: true, pedestrian: true, unknown: true }, noInjuryFatality: false },
 	filterVehicle: everyVehicle() });
 
 const bool = (q, k) => (q.get(k) === 'true' ? true : q.get(k) === 'false' ? false : undefined);
@@ -65,7 +65,7 @@ export function readLink({ hash, search }, thisMonth, compact = false) {
 	const f = mapDefaults(), c = chartDefaults(thisMonth);
 	let view = 'map', drawn = [];
 	const asked = q.get('view') ?? old.get('view');
-	// A chart link's filters are the charts' own (deaths start off there): the map opened from it starts with everyone (#149).
+	// A chart link's filters are the charts' own (an old one often has deaths off): the map opened from it starts with everyone (#149).
 	if (!CHART_VIEWS.includes(q.get('view') ?? '')) {
 		for (const [k, g, t] of TYPE_KEYS) if (bool(q, k) !== undefined) f.filterType[g][t] = bool(q, k);
 		if (bool(q, 'noInjFat') !== undefined) f.filterType.noInjuryFatality = bool(q, 'noInjFat');

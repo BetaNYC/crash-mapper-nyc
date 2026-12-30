@@ -1,6 +1,6 @@
 <script>
-	// About, its own page (#154): who makes Crash Mapper, then two equal parts. "From CHEKPEDS" is CHEKPEDS's text word for word
-	// (nyc-crash-mapper AboutCopy.js; new wording waits for #128). "From BetaNYC" is BetaNYC's: it names BetaNYC and CHEKPEDS the
+	// About, its own page (#154): who makes Crash Mapper, then two equal parts. "From CHEKPEDS" is CHEKPEDS's text
+	// (its new wording of December 2026, #128, with BetaNYC's small corrections). "From BetaNYC" is BetaNYC's: it names BetaNYC and CHEKPEDS the
 	// same way, and never says "we" or "our", since the page has two voices.
 	// Help (Modal.svelte) has the videos and the how-to steps; what was done to the data is on changes/.
 	import { ABOUT } from '#lib/state/place.js';
@@ -30,11 +30,12 @@
 <AboutShell title="About NYC Crash Mapper" meta={data.meta} toc={TOC}>
 	<section aria-labelledby="who">
 		<h2 id="who"><span id="prototype">Who makes Crash Mapper</span></h2>
+		<p>NYC Crash Mapper is a partnership between CHEKPEDS and BetaNYC.</p>
 		<ul class="who">
-			<li><p><strong><a href="https://chekpeds.com">CHEKPEDS</a></strong> owns and runs NYC Crash Mapper.</p>
-				<p>CHEKPEDS is a nonprofit, founded in 2005, that works for pedestrian safety, mostly on the west side of Manhattan.</p></li>
-			<li><p><strong><a href="https://beta.nyc">BetaNYC</a></strong> is the development team helping CHEKPEDS.</p>
-				<p>In 2026, BetaNYC rebuilt the tool so that it keeps running without CARTO, and helps CHEKPEDS maintain it.</p></li>
+			<li><p><strong><a href="https://chekpeds.com">CHEKPEDS</a></strong> owns NYC Crash Mapper and created it.</p>
+				<p>CHEKPEDS is a nonprofit, founded in 2005, that works for pedestrian safety in New York City.</p></li>
+			<li><p><strong><a href="https://beta.nyc">BetaNYC</a></strong> builds and runs it with CHEKPEDS.</p>
+				<p>In 2026, BetaNYC rebuilt the tool as version 2.0, so that it keeps running without CARTO. BetaNYC hosts and maintains it.</p></li>
 		</ul>
 		<p>Crash Mapper is open source. Every night it reads the crashes from NYC Open Data:
 			<a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>, from NYPD.</p>
@@ -49,10 +50,10 @@
 		{@render up()}
 	</section>
 
-	<!-- CHEKPEDS's own words. Do not edit them: tests/about.test.mjs compares every one. -->
+	<!-- CHEKPEDS's text. Change it only with CHEKPEDS's or Noel's yes: tests/about.test.mjs compares every word. -->
 	<section aria-labelledby="chekpeds">
 		<h2 id="chekpeds">From CHEKPEDS</h2>
-		<p class="by">The words in this part are CHEKPEDS's, from crashmapper.org.</p>
+		<p class="by">This part is CHEKPEDS's text, updated in December 2026, with small corrections by BetaNYC.</p>
 <h3 id="take-action">TAKE ACTION</h3>
 		<ul>
 			<li><p>Start a <a href="https://campaigns.transalt.org/new"><strong>PETITION</strong></a> to raise the profile of your traffic problems</p></li>
@@ -71,21 +72,21 @@
 		</ul>
 		{@render up()}
 		<h3 id="about-crash-mapper">ABOUT CRASH MAPPER</h3>
-		<p class="start"><strong>MAPPING WITH CUSTOMIZED FILTERING</strong>: The map allows a user to create a customized filter of any area and track it over time. This is particularly helpful to see the impact of Vision Zero improvements on a corridor, a slow zone, a school zone, etc. This is in addition to other more traditional filters like Borough, Community Boards, NYPD Precincts and more. Any active filters may easily be shared with others using the website's URL.</p>
-		<p class="start"><strong>ANALYZING:</strong> TREND allows you to compare two selected areas’ performance against each other and to a citywide or borough-wide reference, while filtering by date range or type of crash. COMPARE lets you compare two time periods for a given area. RANK shows where one area or intersection ranks in terms of safety in the context of all similar areas over the most recent two-year period.</p>
-		<p class="start"><strong>ENHANCED DATA</strong>: Collision data is updated from the NYC Open Data Portal daily or as soon as new data becomes available, with a sweep back one month to catch recently updated data. NYC Crash Mapper uses vehicle collision data for New York City from August 2011 to the present. The data was aggregated and normalized from the NYC Open Data Portal <a href="https://data.cityofnewyork.us/Public-Safety/NYPD-Motor-Vehicle-Collisions/h9gi-nx95"><strong>NYPD Motor Vehicle Collisions</strong></a> and <a href="https://github.com/talos/nypd-crash-data-bandaid"><strong>John Krauss's NYPD Crash Data Bandaid</strong></a>.</p>
-		<p>As a result of some of the source data not being geocoded, the statistics (total crashes, fatalities, and injuries) displayed in the bottom of the map view may differ from what is shown on the map when Filter By Boundary is set to "Citywide." When a Filter By Boundary other than "Citywide" is used, such as a "Community Board", the stats will only display counts for crashes that have been geocoded and are located within a selected boundary.</p>
-		<p>In the NYPD motor vehicles collisions dataset, some injuries and fatalities do not have a role/vehicle ascribed to them. “Other” includes crashes in the source data that are not labeled by category (pedestrian, cyclists or motorists). In our experience they include mostly crashes where the victims are e-bike users.</p>
-		<p>NYPD captures up to five (5) vehicles included in a crash. As long as any one of these vehicles matches the filter selected, the related injuries and fatalities will be counted – even if the vehicle is potentially not directly responsible for the fatalities/injuries.</p>
-		<p class="start"><strong>NYC CRASH MAPPER</strong> was made possible by <a href="https://carto.com/"><strong>CARTO</strong></a> for hosting the data and making the creation of this tool possible through their Grants For Good program; by The Lily Auchincloss and PEPSI foundations, the Manhattan Borough President and the New York City Council. The <a href="https://lilynyc.org/"><strong>LILY AUCHINCLOSS FOUNDATION</strong></a> generous grant helped to write the vehicular analysis modules.</p>
-		<p>This application is the result of four iterations of a mapping initiative started by Transportation Alternatives in 2006 and continued by John Kraus.The current version of the application with charts was built in 2017 by Chris Henrick and <a href="https://greeninfo.org"><strong>GreenInfo Network</strong></a>.</p>
-		<p><a href="http://chekpeds.com/"><strong>CHECKPEDS</strong>{' '}</a>is a 501(c)(3) non-profit organization founded in 2005 that advocates for pedestrian safety, primarily focusing on the west side of Manhattan. Data has played a critical role in the coalition's success in highlighting the concentration of fatalities and injuries to the authorities. This resulted in the DOT installing traffic calming features in the area, including bike lanes, protected pedestrian crossings and traffic calming measures. It is CHEKPEDS’ hope that this easy-to-use tool will empower many other activists and individuals in New York City to gain an understanding of how dangerous their streets are and obtain the installation of safety features.</p>
-		<p>You may <a href="mailto:excom@chekpeds.com?subject=NYC%20Crash%20Mapper"><strong>email CHEKPEDS</strong></a> regarding any questions or concerns about NYC Crash Mapper.</p>
+		<p class="start">Crash Mapper visualizes traffic crashes and summonses to inform activists, press, agencies and elected officials in the fight to reach the goal of zero fatalities.</p>
+		<p class="start"><strong>MAPPING WITH CUSTOMIZED FILTERING</strong>: The mapping feature tracks various data: fatalities and injuries by type of street user and by type of vehicle, traffic summonses, and illegal parking complaints.</p>
+		<p>The map allows a user to create up to two customized filters of any area and track them over time. This is in addition to other more traditional filters like Borough, Community Boards, City Council districts, NYPD Precincts and more. Any active filters may easily be shared with others using the customized link.</p>
+		<p class="start"><strong>ANALYZING:</strong> TREND allows you to compare two selected areas’ performance against each other and to a citywide or borough-wide reference, while filtering by date range or type of crash. COMPARE lets you compare two time periods for a given area, including two custom areas. RANK shows where one area or intersection ranks in terms of safety in the context of all similar areas over the most recent two-year period.</p>
+		<p class="start"><strong>ENHANCED DATA</strong>: Collision data is updated from the NYC Open Data Portal daily or as soon as new data becomes available, with a sweep back to November 2023 to catch recently updated data. NYC Crash Mapper uses vehicle collision data for New York City from July 2012 to the present. The data is aggregated and normalized from the NYC Open Data Portal <a href="https://data.cityofnewyork.us/Public-Safety/NYPD-Motor-Vehicle-Collisions/h9gi-nx95"><strong>NYPD Motor Vehicle Collisions</strong></a>. Traffic summonses are from NYPD's Moving Violation B Summons data, <a href="https://data.cityofnewyork.us/d/57p3-pdcj"><strong>Year to Date</strong></a> and <a href="https://data.cityofnewyork.us/d/bme5-7ty4"><strong>Historic</strong></a>. Illegal parking complaints are from NYC 311's <a href="https://data.cityofnewyork.us/d/erm2-nwe9"><strong>311 Service Requests</strong></a>.</p>
+		<p class="start"><strong>CAVEAT</strong>: As a result of some of the source data not being geocoded, the statistics (total crashes, fatalities, and injuries) displayed in the bottom of the map view may differ from what is shown on the map when the boundary is "Citywide." The stats filtered by boundary will only display counts for crashes that have been geocoded and are located within a selected boundary.</p>
+		<p>“Other” includes crashes in the source data that are not labeled by category (pedestrian, cyclist or motorist). In our experience they include mostly crashes where the victims are e-bike users.</p>
+		<p class="start"><strong>NYC CRASH MAPPER v 2.0</strong> is made possible by <a href="https://beta.nyc"><strong>BetaNYC</strong></a> for hosting the data and developing the code for version 2. Previous versions were made possible by The Lily Auchincloss and PEPSI foundations, the Manhattan Borough President and the New York City Council. The <a href="https://lilynyc.org/"><strong>LILY AUCHINCLOSS FOUNDATION</strong></a>'s generous grant helped to write the vehicular analysis modules.</p>
+		<p>This application is the result of four iterations of a mapping initiative started by Transportation Alternatives in 2006 and continued by <a href="https://github.com/talos/nypd-crash-data-bandaid">John Krauss</a>. The previous version of the application with charts was built in 2017 by Chris Henrick and <a href="https://greeninfo.org"><strong>GreenInfo Network</strong></a> with CARTO. The current version was developed by BetaNYC and Noel Hidalgo.</p>
+		<p><a href="http://chekpeds.com/"><strong>CHEKPEDS</strong>{' '}</a>is a 501(c)(3) non-profit organization founded in 2005 that advocates for pedestrian safety, primarily focusing on the west side of Manhattan. Data has played a critical role in the coalition's success in highlighting the concentration of fatalities and injuries to the authorities. You may <a href="mailto:excom@chekpeds.com?subject=NYC%20Crash%20Mapper"><strong>email CHEKPEDS</strong></a> regarding any questions or concerns about NYC Crash Mapper.</p>
 		{@render up()}
 		<h3 id="disclaimer">Disclaimer</h3>
 		<p>Crash Mapper has no legal bearing and is intended for informational purposes only.</p>
 		<h3 id="copyright">Copyright</h3>
-		<p>NYC Crash Mapper &copy; CHECKPEDS {new Date().getFullYear()}</p>
+		<p>NYC Crash Mapper &copy; CHEKPEDS {new Date().getFullYear()}</p>
 		{@render up()}
 	</section>
 
@@ -268,7 +269,8 @@
 			<li><strong>The AI tool</strong> read the original Crash Mapper's open source code, drafted the code, tests and documentation
 				(including BetaNYC's words on this page), and checked the site in a headless browser (one with no window).</li>
 		</ul>
-		<p>Changes were checked by automated tests. CHEKPEDS's text was copied word for word.</p>
+		<p>Changes were checked by automated tests. The AI tool also suggested the small
+			corrections to CHEKPEDS's text.</p>
 		<p>The site itself uses no AI. Ordinary code adds up the numbers from the data.</p>
 		{@render up()}
 	</section>

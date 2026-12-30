@@ -8,11 +8,12 @@ tags: [crash-mapper, chekpeds]
 
 # NYC Crash Mapper
 
-CHEKPEDS owns and runs NYC Crash Mapper (crashmapper.org). BetaNYC is the development team helping CHEKPEDS: in 2026 it
-rebuilt the tool with no CARTO and no paid services, and it helps CHEKPEDS maintain it. This is that rebuild. Every crash the City has published, 2012-07-01 to the latest City data (#33).
+NYC Crash Mapper is a partnership between [CHEKPEDS](https://chekpeds.com) and [BetaNYC](https://beta.nyc). CHEKPEDS owns it
+and created it (crashmapper.org). BetaNYC builds and runs it with CHEKPEDS: in 2026 it rebuilt the tool with no CARTO and no
+paid services, and it hosts and maintains it. This is that rebuild, version 2.0. Every crash the City has published, 2012-07-01 to the latest City data (#33).
 
 **Report generated:** 2026-11-18
-**Last revised:** 2026-12-06 (summonses, station houses, district release 26d, NYSDS; epic #102)
+**Last revised:** 2026-12-30 (the partnership, and CHEKPEDS's new About text; #128)
 **Data current as of:** 2026-11-18 (NYC Open Data pull; latest crash 2026-11-15)
 
 ## What it proves
@@ -162,8 +163,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
 
 ## Phone layout and address search (added 2026-11-18)
 
-- **Phone layout** (under 768px), built from the approved mockups
-  (`people/noel/work/2026-11-18-crash-mapper-mobile-templates.html` in the BetaNYC workspace):
+- **Phone layout** (under 768px):
   full-screen map, menu behind a button, Map Options in a bottom sheet with folded sections,
   a stats bar that opens the full stats, a card when you tap a dot (taps look 12px around the
   finger). Checked at 320, 375 and 1400px: no sideways scroll at 320.
@@ -352,7 +352,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
-  - `src/routes/about/`: About, a page of its own (#154): CHEKPEDS's text word for word (`tests/about.test.mjs` compares it), and
+  - `src/routes/about/`: About, a page of its own (#154): CHEKPEDS's text of December 2026 (`tests/about.test.mjs` compares every word), and
     the one glossary, what is counted about visits (**name any new server the site asks for files there**), and how AI tools were
     used. The crash dates under the title come from `meta.json`. `about/changes/`: **what BetaNYC changed**, by dataset; when a pipeline script changes what it does to
     the data, change that page too. `src/lib/ui/AboutShell.svelte` is their frame. `src/lib/state/place.js` keeps the way back and

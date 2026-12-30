@@ -8,11 +8,14 @@ tags: [crash-mapper, chekpeds]
 
 # NYC Crash Mapper
 
-CHEKPEDS owns and runs NYC Crash Mapper (crashmapper.org). BetaNYC is the development team helping CHEKPEDS: in 2026 it
-rebuilt the tool with no CARTO and no paid services, and it helps CHEKPEDS maintain it. This is that rebuild. Every crash the City has published, 2012-07-01 to the latest City data (#33).
+NYC Crash Mapper is a partnership between [CHEKPEDS](https://chekpeds.com) and [BetaNYC](https://beta.nyc). CHEKPEDS owns it
+and created it (crashmapper.org). BetaNYC builds, hosts and maintains it with CHEKPEDS. This is version 2.0, rebuilt in 2026 with
+open source tools and NYC Open Data. It maps every crash the City has published, 2012-07-01 to the latest City data (#33).
+
+**Open the map:** https://crashmapper.nyc/
 
 **Report generated:** 2026-11-18
-**Last revised:** 2026-12-06 (summonses, station houses, district release 26d, NYSDS; epic #102)
+**Last revised:** 2026-12-30 (the partnership, and the address crashmapper.nyc)
 **Data current as of:** 2026-11-18 (NYC Open Data pull; latest crash 2026-11-15)
 
 ## What it proves
@@ -23,9 +26,9 @@ rebuilt the tool with no CARTO and no paid services, and it helps CHEKPEDS maint
 2. **Same answers.** The site counts in plain JavaScript (`site/src/lib/data/`). The original app's
    SQL (`sql_queries.js`), ported to DuckDB, is the answer key (`site/tests/old/`): thousands of random
    questions get the same numbers from both. Community Board 306 with "pedestrian injury," Dec 2025 to Nov 2026, returns
-   73 crashes, 74 pedestrians injured, 80 people injured: the same as the live site's query.
+   73 crashes, 74 pedestrians injured, 80 people injured: the same as crashmapper.org's query.
    (Checked with CHEKPEDS's district lines. Since #82 the districts are NYC Planning's lines (26d since #101),
-   so district numbers can differ from the live site's; see Known gaps.)
+   so district numbers can differ from crashmapper.org's; see Known gaps.)
 3. **No server, no database in the browser.** The site loads the few small files a question needs
    (one month of crashes is about 55 KB) and adds them up in milliseconds.
 
@@ -37,14 +40,14 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   board or precinct.
 - 2026-10: 7,810 of 7,810 rows match. 72 rows (0.9%) differ because the City edited the record
   after CARTO loaded it. The rebuild reads today's data. Example: the City now counts **25** deaths in
-  October 2026; the live site shows **21**.
+  October 2026; crashmapper.org shows **21**.
 - Where every City field is the same, only 7 rows (2026-10) and 13 rows (2024-03) differ. All
   are places where two polygons in CHEKPEDS's own district tables overlap, and the database
   picked the other one. The rebuild picks the lowest `cartodb_id`, which matches most of the time.
 
 ## Known gaps
 
-- `businessdistrict` is empty: CARTO refuses to share the `nyc_businessdistrict` table
+- `businessdistrict` is empty: the original `nyc_businessdistrict` table is not public
   (permission denied). Needs an export from CHEKPEDS.
 - `cartodb_id` is the rebuild's own row number, not CARTO's.
 - `city_council_2015` and `assembly_2015` are empty (legacy columns, also empty in recent CARTO rows).
@@ -195,7 +198,7 @@ See `data/validation/report-2026-10.md` and `report-2024-03.md`.
   chips; the map stays where the link put it. The street and borough must match, or the map opens without an address.
   Clearing the search takes it out. `tests/browser/address.py` goes through it.
 - Check: 250 Broadway → Manhattan, CB 101, Council District 1. CB 101, Dec 2025 to Nov 2026:
-  724 crashes here, 721 on the live site (3 newer November crashes).
+  724 crashes here, 721 on crashmapper.org (3 newer November crashes).
 
 ## Run it
 
@@ -223,7 +226,7 @@ Tests (also run on every pull request by `.github/workflows/pr-check.yml`):
 
 ```bash
 cd site && npm test          # unit tests
-uv run tests/parity.py       # the counting, new and old, on a sample of real crashes vs the live site's numbers
+uv run tests/parity.py       # the counting, new and old, on a sample of real crashes vs crashmapper.org's numbers
 ```
 
 ## Where it runs
@@ -266,7 +269,7 @@ run that by hand on the branch before merging.
 
 Ported from [GreenInfo-Network/nyc-crash-mapper-chart-view](https://github.com/GreenInfo-Network/nyc-crash-mapper-chart-view)
 (vis.crashmapper.org). Its links (`?view=trend&geo=...&primary=...&p1start=...`) open here, and so do
-crashmapper.org map links. Checked against the live site on 2026-11-18: Rank, City Council, injuries,
+crashmapper.org map links. Checked against crashmapper.org on 2026-11-18: Rank, City Council, injuries,
 top four areas 2,894 / 2,830 / 2,609 / 2,531 here against 2,893 / 2,830 / 2,609 / 2,530 there.
 That check used CHEKPEDS's council lines; since #33 the site uses the current lines, so council numbers differ.
 

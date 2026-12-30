@@ -78,11 +78,12 @@ test('focus: a 3px ring, with a light gap so it shows on the dark panels too', (
 
 test('head: description and social tags; visits counted with BetaNYC\'s script, host and path only', () => {
 	assert.match(html, /<meta name="description" content="[^"]{40,}"/);
-	assert.match(html, /property="og:url" content="https:\/\/betanyc\.github\.io\/crash-mapper-nyc\/"/);
+	assert.match(html, /property="og:url" content="https:\/\/crashmapper\.nyc\/"/);
 	assert.match(html, /src="%sveltekit\.assets%\/js\/betanyc-count\.js"/);
 	assert.doesNotMatch(html, /gc\.zgo\.at\/count\.js/);
 	const js = readFileSync('static/js/betanyc-count.js', 'utf8');
 	assert.match(js, /never the \?query or the #hash/);
+	assert.match(js, /crashmapper\\\.nyc/, 'counts on crashmapper.nyc');
 });
 
 test('links on the dark phone cards are readable (4.5:1), not the browser blue', () => {

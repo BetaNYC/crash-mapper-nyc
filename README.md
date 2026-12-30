@@ -228,7 +228,7 @@ uv run tests/parity.py       # the counting, new and old, on a sample of real cr
 
 ## Where it runs
 
-GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site go out apart (#142):
+https://crashmapper.nyc/, on GitHub Pages (old betanyc.github.io/crash-mapper-nyc links go there). The data and the site go out apart (#142):
 
 - **The data** (`.github/workflows/data.yml`, "Refresh the data") is built every night and when run by hand,
   then kept in the GitHub release `data` (the last four, `scripts/data_store.sh`), never committed. It then
@@ -249,8 +249,8 @@ GitHub Pages: https://betanyc.github.io/crash-mapper-nyc/. The data and the site
   publishes, and stops its runs. "Refresh the data" keeps running but cannot publish until someone turns the other on again.
 
 **Not in Google, on purpose.** Every page carries a `noindex` tag (`site/src/app.html`), which asks search engines to
-leave the site out. It stays on after launch: BetaNYC wants the site kept out of Google. Do not remove it. There is no
-custom domain (a new domain's certificate is logged publicly). Anyone with the link can open the site.
+leave the site out. It stays on after launch: BetaNYC wants the site kept out of Google. Do not remove it.
+Anyone with the link can open the site.
 
 **Every year, the top 500 intersections, the top 50 per community board and the top 20 per area are rebuilt**
 (`.github/workflows/rebuild-intersections.yml`, #64, #83; every two years until #83). It checks on the

@@ -130,3 +130,12 @@ test("About's menu goes where the menu on the page the person came from would (#
 	assert.deepEqual(['trend', 'vehicle', 'compare', 'rank'].map((v) => ({ ...read(k[v]).c, view: 'trend' })), [was, was, was, was]);
 	assert.equal(k.map, map);
 });
+
+test('a chart link gives the map no filters: the map opened from it shows everyone (#149)', () => {
+	const c = chartDefaults('2026-12');
+	c.filterVehicle.car = false;
+	const l = read(chartLink(c, []));
+	assert.deepEqual([l.f.filterType, l.f.filterVehicle], [mapDefaults().filterType, mapDefaults().filterVehicle]);
+	assert.deepEqual([l.c.filterType.fatality.cyclist, l.c.filterVehicle.car], [false, false], 'the chart keeps its own');
+	assert.equal(read('#/?cfat=false').f.filterType.fatality.cyclist, false, 'a map link keeps its own');
+});

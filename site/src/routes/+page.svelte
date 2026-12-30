@@ -43,6 +43,7 @@
 		s.menuOpen = false;
 		if (!ModalCmp) code(() => import('#lib/Modal.svelte'), (x) => (ModalCmp = x));
 	}
+	$effect(() => { s.view; modal = ''; }); // Back with a pop-up page open closes it too (#148)
 	const toRank = () => { if (s.phone) s.sheetOpen = false; m.go('rank'); };
 	const note = $derived(`${s.status} · ${s.ms} ms in your browser, no server`);
 </script>

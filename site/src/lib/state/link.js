@@ -63,11 +63,14 @@ function readChart(q, c) {
 export function readLink({ hash, search }, thisMonth, compact = false) {
 	const q = new URLSearchParams(hash.replace(/^#\/?\??/, '')), old = new URLSearchParams(search);
 	const f = mapDefaults(), c = chartDefaults(thisMonth);
-	for (const [k, g, t] of TYPE_KEYS) if (bool(q, k) !== undefined) f.filterType[g][t] = bool(q, k);
-	if (bool(q, 'noInjFat') !== undefined) f.filterType.noInjuryFatality = bool(q, 'noInjFat');
-	readVehicles(q, f.filterVehicle);
 	let view = 'map', drawn = [];
 	const asked = q.get('view') ?? old.get('view');
+	// A chart link's filters are the charts' own (deaths start off there): the map opened from it starts with everyone (#149).
+	if (!CHART_VIEWS.includes(q.get('view') ?? '')) {
+		for (const [k, g, t] of TYPE_KEYS) if (bool(q, k) !== undefined) f.filterType[g][t] = bool(q, k);
+		if (bool(q, 'noInjFat') !== undefined) f.filterType.noInjuryFatality = bool(q, 'noInjFat');
+		readVehicles(q, f.filterVehicle);
+	}
 	if (asked && CHART_VIEWS.includes(asked)) {
 		// Read the one the view came from, so a tag such as ?utm_source=... cannot replace the hash (#52).
 		const from = q.get('view') ? q : old;

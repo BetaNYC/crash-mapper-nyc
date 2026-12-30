@@ -89,16 +89,15 @@
 		const by = new Map();
 		for (const d of ctx.entities) {
 			if (d.year_month < start || d.year_month >= end) continue;
-			let total = 0, inj = 0, kil = 0;
+			let inj = 0, kil = 0;
 			for (const k of ctx.fields) {
 				const v = d[k] ?? 0;
-				total += v;
 				if (!k.includes('_by')) { if (k.includes('injured')) inj += v; if (k.includes('killed')) kil += v; }
 			}
 			const key = d[c.geo];
 			if (!by.has(key)) by.set(key, { key, values: [], totalInjured: 0, totalKilled: 0 });
 			const e = by.get(key);
-			e.values.push({ year_month: d.year_month, total });
+			e.values.push({ year_month: d.year_month, total: inj + kil }); // each person once: the _by fields are the same people again (#147)
 			e.totalInjured += inj;
 			e.totalKilled += kil;
 		}

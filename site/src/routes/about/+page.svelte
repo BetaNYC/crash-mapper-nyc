@@ -35,7 +35,7 @@
 			<li><p><strong><a href="https://chekpeds.com">CHEKPEDS</a></strong> owns NYC Crash Mapper and created it.</p>
 				<p>CHEKPEDS is a nonprofit, founded in 2005, that works for pedestrian safety in New York City.</p></li>
 			<li><p><strong><a href="https://beta.nyc">BetaNYC</a></strong> builds and runs it with CHEKPEDS.</p>
-				<p>In 2026, BetaNYC rebuilt the tool as version 2.0, so that it keeps running without CARTO. BetaNYC hosts and maintains it.</p></li>
+				<p>In 2026, BetaNYC rebuilt the tool as version 2.0, with open source software. BetaNYC hosts and maintains it.</p></li>
 		</ul>
 		<p>Crash Mapper is open source. Every night it reads the crashes from NYC Open Data:
 			<a href="https://data.cityofnewyork.us/d/h9gi-nx95">Motor Vehicle Collisions – Crashes</a>, from NYPD.</p>

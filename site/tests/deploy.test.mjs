@@ -305,3 +305,13 @@ process.exit(code);
 	assert.ok(flow.indexOf(', and stop its runs') < flow.indexOf('actions/deploy-pages'));
 	assert.match(flow, /group: put-back/, 'a push cannot push it out of the queue');
 });
+
+test('put-back makes a page saved for github.io/crash-mapper-nyc work at the root of crashmapper.nyc', () => {
+	const at = mkdtempSync(join(tmpdir(), 'saved-'));
+	mkdirSync(join(at, 'saved/about'), { recursive: true });
+	for (const f of ['saved/index.html', 'saved/about/index.html']) writeFileSync(join(at, f), 'version: "1",\n\t\tassets: "/crash-mapper-nyc"\n');
+	const r = spawnSync('bash', ['-e', '-c', step('put-back.yml', 'Point the saved pages at crashmapper.nyc')], { cwd: at, encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stderr);
+	for (const f of ['saved/index.html', 'saved/about/index.html']) assert.equal(readFileSync(join(at, f), 'utf8'), 'version: "1",\n\t\tassets: ""\n');
+	assert.ok(!does('deploy.yml').includes('BASE_PATH'), 'built for the root');
+});

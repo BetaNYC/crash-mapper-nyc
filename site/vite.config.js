@@ -14,7 +14,7 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
-			// GitHub Pages serves the site from /crash-mapper-nyc; set BASE_PATH there. Local runs use ''.
+			// crashmapper.nyc serves the site from its root. Set BASE_PATH only to try it in a folder.
 			paths: { base: process.env.BASE_PATH ?? '' }
 		})
 	]

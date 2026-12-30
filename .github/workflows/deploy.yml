@@ -6,8 +6,8 @@
 # stops, the live site stays as it is, and data.yml starts this again when the data is ready.
 #
 # This is the one workflow that publishes. put-back.yml turns it off by this file name.
-# Published at the plain github.io address (no custom domain) with a noindex tag
-# (site/src/app.html). Anyone with the link can open it.
+# Published at https://crashmapper.nyc/ (Settings > Pages > Custom domain; no CNAME file is needed) with a
+# noindex tag (site/src/app.html). GitHub sends old betanyc.github.io/crash-mapper-nyc links there.
 name: Build and deploy
 
 on:
@@ -72,8 +72,6 @@ jobs:
       - name: Build site
         if: steps.data.outputs.ready == 'true'
         working-directory: site
-        env:
-          BASE_PATH: /${{ github.event.repository.name }}
         run: |
           npm ci
           npm run build

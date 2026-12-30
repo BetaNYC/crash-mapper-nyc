@@ -49,6 +49,10 @@ jobs:
           mkdir saved
           tar xzf site.tar.gz -C saved
           test -f saved/index.html
+      # 1.0 and 2.0 were built for betanyc.github.io/crash-mapper-nyc; without this their pages find no data on crashmapper.nyc.
+      - name: Point the saved pages at crashmapper.nyc
+        run: |
+          find saved -name '*.html' -exec perl -pi -e 's|assets: "/crash-mapper-nyc"|assets: ""|' {} +
       - name: Turn off the build workflow, and stop its runs
         run: |
           gh workflow disable deploy.yml

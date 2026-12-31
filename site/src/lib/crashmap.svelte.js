@@ -69,8 +69,11 @@ export function createCrashMap() {
 	/** What did not load, by what it was; "Try again" runs `retry`. */
 	const fails = (key, text, retry) => (e) => { console.error(e); s.failed[key] = { text, retry: () => { delete s.failed[key]; retry(); } }; };
 	/** Load the page again once the site answers, so nobody lands on the browser's own error page. */
-	const loadAgain = (url, ifNot) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => {
+	const loadAgain = (url, ifNot) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(async (r) => {
 		if (!r.ok) throw new Error(`HTTP ${r.status}`);
+		// Safari remembers a code or style file that failed, over a reload too, until something asks for it again
+		const files = /** @type {HTMLLinkElement[]} */ ([...document.querySelectorAll('head link[rel=modulepreload], head link[rel=stylesheet]')]).map((l) => l.href);
+		await Promise.all(files.filter((f) => f.startsWith(location.origin)).map((f) => fetch(f, { signal: AbortSignal.timeout(15000) })));
 		writeLink();
 		location.reload();
 	}).catch(ifNot);

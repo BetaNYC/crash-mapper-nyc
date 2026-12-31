@@ -85,7 +85,7 @@ async def night(browser, base, name, say):
         say(f"the year menu has {years}")
     # the newest year, then a month it does not have yet: the menu never shows one over the newest month's numbers
     await page.get_by_label("End Year").select_option(top[:4])
-    if top[5:] != "12" and await page.get_by_label("End Month").locator("option", has_text="December").is_enabled():
+    if top[5:] != "12" and await page.get_by_label("End Month").locator("option", has_text="December").evaluate("(o) => !o.disabled"):  # not is_enabled(): it can say yes to a grey one
         await page.get_by_label("End Month").select_option("12")
         await page.wait_for_timeout(1500)
         if (p := await picked(page))[2:] != [top[:4], str(int(top[5:]))]:

@@ -160,7 +160,7 @@ test('data store: a month that is gone or far smaller than in the last data is n
 	assert.equal(save(change('crashes', { '2026-11': 5001 }), 2_200_001).status, 0);
 	assert.equal(save(change('crashes', { '2026-11': 2000 }), 2_197_000).status, 1, 'the next time it stops again');
 	assert.match(flow('data.yml'), /fewer_ok:[^]*type: boolean[^]*data_store\.sh save site\/static\/data \$\{\{ inputs\.fewer_ok && '--fewer-ok' \|\| '' \}\}/);
-	assert.match(readFileSync(join(root, 'README.md'), 'utf8'), /gh workflow run data\.yml -f fewer_ok=true/);
+	assert.match(readFileSync(join(root, 'docs/build-notes.md'), 'utf8'), /gh workflow run data\.yml -f fewer_ok=true/);
 });
 
 test('data store: a month of summonses the last data had never goes by itself, a person can let it go; one it never had is NYPD\'s gap', () => {

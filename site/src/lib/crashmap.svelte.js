@@ -61,6 +61,7 @@ export function createCrashMap() {
 	let map;
 	let el = /** @type {HTMLElement | undefined} */ (undefined);
 	let ready = false; // the dates are known
+	const loadId = Math.random(); // this load of the site, in its history steps
 	let compact = false; // a phone or a short screen: the legend starts folded
 	let link = /** @type {ReturnType<typeof readLink>} */ (/** @type {unknown} */ (null));
 	let marker = /** @type {any} */ (null), ringPop = /** @type {any} */ (null);
@@ -68,8 +69,11 @@ export function createCrashMap() {
 	/** What did not load, by what it was; "Try again" runs `retry`. */
 	const fails = (key, text, retry) => (e) => { console.error(e); s.failed[key] = { text, retry: () => { delete s.failed[key]; retry(); } }; };
 	/** Load the page again once the site answers, so nobody lands on the browser's own error page. */
-	const loadAgain = (url, ifNot) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => {
+	const loadAgain = (url, ifNot) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(async (r) => {
 		if (!r.ok) throw new Error(`HTTP ${r.status}`);
+		// Safari remembers a code or style file that failed, over a reload too, until something asks for it again
+		const files = /** @type {HTMLLinkElement[]} */ ([...document.querySelectorAll('head link[rel=modulepreload], head link[rel=stylesheet]')]).map((l) => l.href);
+		await Promise.all(files.filter((f) => f.startsWith(location.origin)).map((f) => fetch(f, { signal: AbortSignal.timeout(15000) })));
 		writeLink();
 		location.reload();
 	}).catch(ifNot);
@@ -109,11 +113,13 @@ export function createCrashMap() {
 	const mapHash = () => mapLink({ f: s.f, drawn: drawn.list, panels: s.panels, compact, center: map.getCenter(), zoom: map.getZoom(),
 		pitch: map.getPitch(), bearing: map.getBearing(), top: s.top, address: s.picked ? addressName(s.picked) : link.address,
 		...Object.fromEntries(Object.entries({ parking: pk, summons: sm, disks: ij }).map(([k, o]) => [k, o.s.on || (!mapStarted && link[k])])) }); // the link's layers go on when the map starts
+	/** Kept with each step in the browser's history (#148): its page, the charts' choices there, and which load of the site made it. */
+	const mark = () => ({ at: s.view, by: loadId, c: $state.snapshot(s.c) });
 	function writeLink() {
 		if (!ready) return;
-		if (s.view !== 'map') return history.replaceState(null, '', location.pathname + chartLink(s.c, drawn.list));
+		if (s.view !== 'map') return history.replaceState(mark(), '', location.pathname + chartLink(s.c, drawn.list));
 		if (!s.mapReady) return;
-		history.replaceState(null, '', mapHash());
+		history.replaceState(mark(), '', mapHash());
 	}
 	/** About is a page of its own (#154): before it opens, put every choice in the link, so Back returns to it. The street
 	 * map may still be loading, and one page's link does not hold another's choices, so every page's link is kept beside it. */
@@ -121,7 +127,7 @@ export function createCrashMap() {
 	function leave() {
 		if (map && ready) mapPlace = mapHash();
 		const links = ready ? menuLinks(s.view, mapPlace, s.view === 'map' && !drawFrom ? $state.snapshot(s.f) : null, $state.snapshot(s.c), $state.snapshot(drawn.list)) : undefined;
-		if (links) history.replaceState(null, '', location.pathname + links[s.view]);
+		if (links) history.replaceState(mark(), '', location.pathname + links[s.view]);
 		keepPlace({ here: location.search + location.hash, links });
 		s.menuOpen = false;
 	}
@@ -421,12 +427,16 @@ export function createCrashMap() {
 	}
 
 	// ---- pages
-	/** Go to another page of the site. */
-	function go(v) {
+	/** Go to another page of the site. `back`: the browser's Back or Forward goes there, to that step's choices (#148). */
+	function go(v, back = /** @type {ReturnType<typeof mark> | null} */ (null)) {
+		const step = !back && v !== s.view;
+		if (step) history.replaceState(mark(), '', location.href);
 		// Not after drawing for a chart page: that page keeps the dates and filters it had (#86).
-		if (s.view === 'map' && CHART_VIEWS.includes(v) && !drawFrom) carryToChart($state.snapshot(s.f), s.c);
+		if (back) { if (CHART_VIEWS.includes(v)) s.c = back.c; }
+		else if (s.view === 'map' && CHART_VIEWS.includes(v) && !drawFrom) carryToChart($state.snapshot(s.f), s.c);
 		if (CHART_VIEWS.includes(v)) s.c.view = v;
 		s.view = v;
+		if (step) history.pushState(mark(), '', location.href); // one step for a page, none for a filter; writeLink() gives it its link
 		s.turns++;
 		delete s.failed.code; // a page that did not load is asked for again when it is opened again
 		drawFrom = '';
@@ -464,8 +474,10 @@ export function createCrashMap() {
 		drawn.list = link.drawn;
 		// A link to another view on this page (a board's link, an edited address) only changes the hash, so the
 		// browser does not load the page again. Load it, so the link opens what it names. writeLink() uses
-		// replaceState, which does not fire this event.
-		addEventListener('hashchange', () => location.reload());
+		// replaceState, which does not fire this event. Back and Forward do: a step this load made only changes
+		// the page (#148); any other opens from its link.
+		addEventListener('popstate', ({ state }) => { if (state?.by === loadId && state.at !== s.view) go(state.at, state); });
+		addEventListener('hashchange', () => { if (history.state?.by !== loadId) location.reload(); });
 		start();
 	}
 	/** Read what the data covers, then show the numbers and the street map, whichever is ready first. */

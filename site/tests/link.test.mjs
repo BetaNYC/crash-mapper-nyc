@@ -130,3 +130,19 @@ test("About's menu goes where the menu on the page the person came from would (#
 	assert.deepEqual(['trend', 'vehicle', 'compare', 'rank'].map((v) => ({ ...read(k[v]).c, view: 'trend' })), [was, was, was, was]);
 	assert.equal(k.map, map);
 });
+
+test('a chart link gives the map no filters: the map opened from it shows everyone (#149)', () => {
+	const c = chartDefaults('2026-12');
+	c.filterType.fatality.cyclist = false;
+	c.filterVehicle.car = false;
+	const l = read(chartLink(c, []));
+	assert.deepEqual([l.f.filterType, l.f.filterVehicle], [mapDefaults().filterType, mapDefaults().filterVehicle]);
+	assert.deepEqual([l.c.filterType.fatality.cyclist, l.c.filterVehicle.car], [false, false], 'the chart keeps its own');
+	assert.equal(read('#/?cfat=false').f.filterType.fatality.cyclist, false, 'a map link keeps its own');
+});
+
+test('the chart pages open with deaths on; a link that turns them off keeps them off', () => {
+	const deaths = (link) => Object.values(read(link).c.filterType.fatality);
+	for (const link of ['', '#/?view=rank&geo=borough', '?view=trend&geo=borough&primary=Queens']) assert.deepEqual(deaths(link), [true, true, true, true], link);
+	assert.deepEqual(deaths('#/?view=rank&cinj=true&minj=true&pinj=true&cfat=false&mfat=false&pfat=false'), [false, false, false, false]);
+});

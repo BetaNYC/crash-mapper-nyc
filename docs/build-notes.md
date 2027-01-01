@@ -348,7 +348,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
   - `src/lib/address.js`, `AddressSearch.svelte`: address search.
   - `src/lib/boardix.js`, `BoardIx.svelte`: the top 50 per community board (#83), in Map Options; `boardix.js` also reads the top 20 lists for Rank (#123).
   - `src/lib/Filters.svelte`, `Stats.svelte`, `StatsBar.svelte`: Map Options and stats.
-  - `src/routes/about/`: About, a page of its own (#154): CHEKPEDS's text word for word (`tests/about.test.mjs` compares it), and
+  - `src/routes/about/`: About, a page of its own (#154): CHEKPEDS's text of December 2026 (`tests/about.test.mjs` compares every word), and
     the one glossary, what is counted about visits (**name any new server the site asks for files there**), and how AI tools were
     used. The crash dates under the title come from `meta.json`. `about/changes/`: **what BetaNYC changed**, by dataset; when a pipeline script changes what it does to
     the data, change that page too. `src/lib/ui/AboutShell.svelte` is their frame. `src/lib/state/place.js` keeps the way back and

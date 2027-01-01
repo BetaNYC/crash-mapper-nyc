@@ -9,7 +9,7 @@ It is a partnership between two New York City organizations:
 - **[CHEKPEDS](https://chekpeds.com)** owns NYC Crash Mapper and created it. CHEKPEDS is a nonprofit, founded in 2005, that works for pedestrian safety in New York City.
 - **[BetaNYC](https://beta.nyc)** builds, hosts and maintains it with CHEKPEDS. In 2026, BetaNYC rebuilt the tool as version 2.0, with open source tools and NYC Open Data.
 
-People use it to see where crashes happen, who gets hurt, and whether a street gets safer over time. It is made for neighbors, advocates, community boards, journalists, agencies and elected officials.
+Use it to see where crashes happen, who gets hurt, and whether a street gets safer over time. It is made for neighbors, advocates, community boards, journalists, agencies, and elected officials.
 
 ## What you can do with it
 
@@ -17,13 +17,13 @@ People use it to see where crashes happen, who gets hurt, and whether a street g
 - **Trend:** follow injuries and deaths month by month, and set an area against the whole city or a borough.
 - **Vehicle:** see which types of vehicles were in the crashes that hurt people.
 - **Compare:** put two areas, or two time periods, side by side.
-- **Rank:** see how areas of the same kind rank, and the 20 worst intersections in each one.
+- **Rank:** see how areas of the same kind rank, and up to 20 of the worst intersections in each one.
 - **More layers:** illegal parking complaints made to 311, and NYPD traffic summonses.
-- **Share and download:** a link keeps your dates, filters and areas, and you can download the crashes you picked as a spreadsheet (CSV).
+- **Share and download:** a link keeps your dates, filters, and areas, and you can download the crashes you picked as a spreadsheet (CSV).
 
 Districts include boroughs, community boards, City Council districts, neighborhoods, police precincts, and State Senate and Assembly districts. Every page works on a phone.
 
-## Questions, bugs and ideas
+## Questions, bugs, and ideas
 
 - Found a bug, or want something new? [Open an issue](https://github.com/BetaNYC/crash-mapper-nyc/issues).
 - Want to help with the code? Open a pull request against `main`. Tests run on every one.
@@ -43,7 +43,7 @@ The site is rebuilt every night. BetaNYC modified the data to put it on the map,
 | Police station houses | NYPD, [Precincts](https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page) |
 | District lines | NYC Department of City Planning, [Bytes of the Big Apple](https://www.nyc.gov/content/planning/pages/resources/datasets) |
 | Street corners | NYC Department of City Planning, [LION](https://www.nyc.gov/content/planning/pages/resources/datasets/lion) |
-| Addresses | NYC Department of City Planning, Property Address Directory (PAD), as prepared by NYC Planning Labs |
+| Addresses | NYC Department of City Planning, Property Address Directory (PAD), as prepared by [NYC Planning Labs](https://geosearch.planninglabs.nyc/) |
 | Borough outlines and the table that sorts vehicle types | CHEKPEDS, from the original Crash Mapper |
 | Street map | [OpenFreeMap](https://openfreemap.org/), from [OpenStreetMap](https://www.openstreetmap.org/copyright) data |
 
@@ -84,9 +84,9 @@ Run the tests with `npm test` in `site/`.
 
 ## History and thanks
 
-Transportation Alternatives started mapping the city's crashes in 2006, and John Krauss carried the work on. In 2017, Chris Henrick and [GreenInfo Network](https://greeninfo.org) built the version of Crash Mapper that CHEKPEDS ran at crashmapper.org. Version 2.0 is based on their open source code, and most links from the older site still open here.
+Transportation Alternatives started mapping the city's crashes in 2006, and John Krauss carried the work on. In 2017, Chris Henrick and [GreenInfo Network](https://greeninfo.org) built, with CARTO, the version of Crash Mapper that CHEKPEDS ran at crashmapper.org. Version 2.0 is based on their open source code, and most links from the older site still open here.
 
-Earlier versions were made possible by the Lily Auchincloss and Pepsi foundations, the Manhattan Borough President, the New York City Council and CARTO.
+Earlier versions were made possible by the Lily Auchincloss and Pepsi foundations, the Manhattan Borough President, and the New York City Council.
 
 ## How BetaNYC used AI tools
 
@@ -94,6 +94,6 @@ BetaNYC staff rebuilt Crash Mapper with the help of Claude, an AI coding assista
 
 ## License
 
-The code is under the [MIT License](LICENSE), the same as the original [nyc-crash-mapper](https://github.com/GreenInfo-Network/nyc-crash-mapper) (© 2017 Chris Henrick) and [nyc-crash-mapper-chart-view](https://github.com/GreenInfo-Network/nyc-crash-mapper-chart-view) (© 2017 CHEKPEDS). The illegal parking files come from BoardStat, under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The code is under the [MIT License](LICENSE), the same as the original [nyc-crash-mapper](https://github.com/GreenInfo-Network/nyc-crash-mapper) (© 2017 Chris Henrick) and [nyc-crash-mapper-chart-view](https://github.com/GreenInfo-Network/nyc-crash-mapper-chart-view) (© 2017 CHEKPEDS). The illegal parking files are modified by BetaNYC from BoardStat's data and carry the same license, the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 Crash Mapper is for information only and has no legal bearing. It is not an official City of New York product.

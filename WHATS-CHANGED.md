@@ -13,6 +13,12 @@ To report a bug, or to ask for a new feature, [open an issue on GitHub](https://
 - **What changed:** Crash Mapper's code is now public on GitHub, with a new front page that says what the site is, where its data comes from, and how to run it. This page is new too: it lists every change a reader would notice since the rebuild began.
 - **More detail:** [The code on GitHub](https://github.com/BetaNYC/crash-mapper-nyc)
 
+## 2027-01-01: About says who makes Crash Mapper, with new text from CHEKPEDS
+
+- **Tags:** Site
+- **What changed:** The About page now says that NYC Crash Mapper is a partnership: CHEKPEDS owns it and created it, and BetaNYC builds and runs it with CHEKPEDS. CHEKPEDS also updated its text about the tool. It now says the crashes start in July 2012, not August 2011, and it names the sources for traffic summonses and illegal parking complaints.
+- **More detail:** [Pull request 161](https://github.com/BetaNYC/crash-mapper-nyc/pull/161)
+
 ## 2026-12-30: Rank said 0 fatalities when deaths were only switched off
 
 - **Tags:** Site, Correction

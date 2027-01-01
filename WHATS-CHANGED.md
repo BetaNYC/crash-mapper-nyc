@@ -7,6 +7,12 @@ This page lists the changes to NYC Crash Mapper that a reader would notice: new 
 
 To report a bug, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/crash-mapper-nyc/issues).
 
+## 2027-01-01: Older crashes are checked again every month
+
+- **Tags:** Data
+- **What changed:** NYPD sometimes goes back and corrects old crashes. The site already reads every crash since November 2023 again each night. Now it also reads the older ones, from July 2012 to October 2023, again once a month, and records how many the City added, removed, or edited. In the first check, on January 1, 2027, the City had added 2 older crashes and edited 3 since November 19, 2026. No injury or death counts changed.
+- **More detail:** [Pull request 169](https://github.com/BetaNYC/crash-mapper-nyc/pull/169)
+
 ## 2027-01-01: The code is open to everyone, and changes are listed here
 
 - **Tags:** Site

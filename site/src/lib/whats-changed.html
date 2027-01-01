@@ -1,0 +1,245 @@
+<div class="whats-changed" data-whats-changed>
+<div class="wc-intro">
+<p>This page lists the changes to NYC Crash Mapper that a reader would notice: new pages and layers, new data, data fixes, and corrections when the site showed something wrong. Newest first. Routine data updates are not listed. It covers the site BetaNYC rebuilt with CHEKPEDS, which began in November 2026, not the earlier crashmapper.org.</p>
+<ul><li><strong>History begins:</strong> 2026-11-18, the day the first version of the rebuilt site went online. Until December 27, 2026 it was a prototype, tested in the open.</li><li><strong>Data refresh:</strong> nightly from NYC Open Data</li></ul>
+<p>To report a bug, or to ask for a new feature, <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues">open an issue on GitHub</a>.</p>
+</div>
+<div class="wc-filters" hidden>
+<fieldset>
+<legend>Show changes to</legend>
+<label class="wc-option"><input type="checkbox" name="wc-tag" value="Site" checked> Site</label>
+<label class="wc-option"><input type="checkbox" name="wc-tag" value="Data" checked> Data</label>
+<label class="wc-option"><input type="checkbox" name="wc-corrections" value="Correction"> Corrections only</label>
+</fieldset>
+</div>
+<p class="wc-status" role="status" aria-live="polite" aria-atomic="true">Showing all 22 changes.</p>
+<article class="wc-entry" id="2027-01-01-the-code-is-open-to-everyone-and-changes-are-listed-here" data-tags="Site" aria-labelledby="2027-01-01-the-code-is-open-to-everyone-and-changes-are-listed-here-title">
+<h2 id="2027-01-01-the-code-is-open-to-everyone-and-changes-are-listed-here-title">The code is open to everyone, and changes are listed here</h2>
+<p class="wc-meta"><time datetime="2027-01-01">January 1, 2027</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>Crash Mapper&#x27;s code is now public on GitHub, with a new front page that says what the site is, where its data comes from, and how to run it. This page is new too: it lists every change a reader would notice since the rebuild began.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc">The code on GitHub</a></p>
+<p class="wc-permalink"><a href="#2027-01-01-the-code-is-open-to-everyone-and-changes-are-listed-here">Link to this change<span class="wc-visually-hidden">: The code is open to everyone, and changes are listed here</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-30-rank-said-0-fatalities-when-deaths-were-only-switched-off" data-tags="Site Correction" aria-labelledby="2026-12-30-rank-said-0-fatalities-when-deaths-were-only-switched-off-title">
+<h2 id="2026-12-30-rank-said-0-fatalities-when-deaths-were-only-switched-off-title">Rank said 0 fatalities when deaths were only switched off</h2>
+<p class="wc-meta"><time datetime="2026-12-30">December 30, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>The chart pages used to open with deaths switched off, as on the older site. When a link did not say to count deaths, Rank showed &quot;0 fatalities&quot; for every area, which read as if no one had died. For example, it showed 0 for Brooklyn, where the count is 124 for the two years Rank covered that day. The chart pages now open with deaths on, and Trend counts people injured or killed.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> If you wrote down &quot;0 fatalities&quot; from Rank between November 19 and December 30, 2026, look again with the four Fatality buttons on. A chart link copied before then can still have deaths off, so check the buttons when you open one. Trend left out deaths too, unless they were on. Injury counts did not change. On Rank, areas with the same number of injuries can now be in a different order, because deaths break the tie.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/164">Pull request 164</a></p>
+<p class="wc-permalink"><a href="#2026-12-30-rank-said-0-fatalities-when-deaths-were-only-switched-off">Link to this change<span class="wc-visually-hidden">: Rank said 0 fatalities when deaths were only switched off</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-30-the-map-left-out-deaths-after-a-shared-chart-link" data-tags="Site Correction" aria-labelledby="2026-12-30-the-map-left-out-deaths-after-a-shared-chart-link-title">
+<h2 id="2026-12-30-the-map-left-out-deaths-after-a-shared-chart-link-title">The map left out deaths after a shared chart link</h2>
+<p class="wc-meta"><time datetime="2026-12-30">December 30, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>If you opened a shared chart link and then pressed Map, the chart&#x27;s filters came along, and nothing said so. Chart pages started with deaths off, so the map often left them out. The map now starts with everyone and every vehicle counted, whatever the chart link says.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> If you went from a chart link to the map between November 19 and December 30, 2026, look again with every Injury, Fatality, and vehicle button on. Any that were off left people or crashes out of the map and its numbers.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/149">Issue 149</a></p>
+<p class="wc-permalink"><a href="#2026-12-30-the-map-left-out-deaths-after-a-shared-chart-link">Link to this change<span class="wc-visually-hidden">: The map left out deaths after a shared chart link</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-30-the-small-lines-on-rank-counted-most-people-twice" data-tags="Site Correction" aria-labelledby="2026-12-30-the-small-lines-on-rank-counted-most-people-twice-title">
+<h2 id="2026-12-30-the-small-lines-on-rank-counted-most-people-twice-title">The small lines on Rank counted most people twice</h2>
+<p class="wc-meta"><time datetime="2026-12-30">December 30, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>Each card on Rank has a small line that shows the trend over two years. It added most people twice, so its shape was a little off in areas with many people of no stated type. Each person now counts once.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> This mistake was only in the shape of the small line, between November 19 and December 30, 2026. It did not touch the numbers on the cards or the order of the areas.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/147">Issue 147</a></p>
+<p class="wc-permalink"><a href="#2026-12-30-the-small-lines-on-rank-counted-most-people-twice">Link to this change<span class="wc-visually-hidden">: The small lines on Rank counted most people twice</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-30-crash-mapper-has-its-own-address-crashmappernyc" data-tags="Site" aria-labelledby="2026-12-30-crash-mapper-has-its-own-address-crashmappernyc-title">
+<h2 id="2026-12-30-crash-mapper-has-its-own-address-crashmappernyc-title">Crash Mapper has its own address, crashmapper.nyc</h2>
+<p class="wc-meta"><time datetime="2026-12-30">December 30, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>The site is now at crashmapper.nyc. Links to its first address, on betanyc.github.io, still work and go to the new one.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/162">Pull request 162</a></p>
+<p class="wc-permalink"><a href="#2026-12-30-crash-mapper-has-its-own-address-crashmappernyc">Link to this change<span class="wc-visually-hidden">: Crash Mapper has its own address, crashmapper.nyc</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-30-back-goes-to-the-page-you-were-on" data-tags="Site" aria-labelledby="2026-12-30-back-goes-to-the-page-you-were-on-title">
+<h2 id="2026-12-30-back-goes-to-the-page-you-were-on-title">Back goes to the page you were on</h2>
+<p class="wc-meta"><time datetime="2026-12-30">December 30, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>Your browser&#x27;s Back button now goes from a chart page to the page before it, with your choices kept. Before, it left the site. In Safari, &quot;Try again&quot; now brings a chart page back after your connection drops.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/148">Issue 148</a> · <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/165">Pull request 165</a></p>
+<p class="wc-permalink"><a href="#2026-12-30-back-goes-to-the-page-you-were-on">Link to this change<span class="wc-visually-hidden">: Back goes to the page you were on</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-29-compare-puts-two-areas-side-by-side" data-tags="Site" aria-labelledby="2026-12-29-compare-puts-two-areas-side-by-side-title">
+<h2 id="2026-12-29-compare-puts-two-areas-side-by-side-title">Compare puts two areas side by side</h2>
+<p class="wc-meta"><time datetime="2026-12-29">December 29, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>Compare now opens on two areas for the same dates, side by side. Two time periods is its own choice, with a button on top of the page. Older links to Compare still open on two time periods. Pop-ups on the map have a bigger X that stays in sight while you scroll.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/156">Issue 156</a></p>
+<p class="wc-permalink"><a href="#2026-12-29-compare-puts-two-areas-side-by-side">Link to this change<span class="wc-visually-hidden">: Compare puts two areas side by side</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-29-a-link-keeps-the-address-you-looked-up" data-tags="Site" aria-labelledby="2026-12-29-a-link-keeps-the-address-you-looked-up-title">
+<h2 id="2026-12-29-a-link-keeps-the-address-you-looked-up-title">A link keeps the address you looked up</h2>
+<p class="wc-meta"><time datetime="2026-12-29">December 29, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>When you search for an address, the page&#x27;s link now has that address in it. Anyone who opens the link sees the same pin and the same district buttons. Clear the search to take it out.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/159">Issue 159</a></p>
+<p class="wc-permalink"><a href="#2026-12-29-a-link-keeps-the-address-you-looked-up">Link to this change<span class="wc-visually-hidden">: A link keeps the address you looked up</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-27-version-20-much-faster-on-a-phone" data-tags="Site" aria-labelledby="2026-12-27-version-20-much-faster-on-a-phone-title">
+<h2 id="2026-12-27-version-20-much-faster-on-a-phone-title">Version 2.0, much faster on a phone</h2>
+<p class="wc-meta"><time datetime="2026-12-27">December 27, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>In a test on a slow phone connection, the first numbers showed in about 5 seconds, down from 74. Every page now has the same menu and the same look. About is a page of its own, with a glossary and a page on how BetaNYC changed the data. If something does not load, the site says so and has a &quot;Try again&quot; button.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/146">Pull request 146</a></p>
+<p class="wc-permalink"><a href="#2026-12-27-version-20-much-faster-on-a-phone">Link to this change<span class="wc-visually-hidden">: Version 2.0, much faster on a phone</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-27-trend-could-fall-to-0-at-the-start-of-a-month" data-tags="Site Correction" aria-labelledby="2026-12-27-trend-could-fall-to-0-at-the-start-of-a-month-title">
+<h2 id="2026-12-27-trend-could-fall-to-0-at-the-start-of-a-month-title">Trend could fall to 0 at the start of a month</h2>
+<p class="wc-meta"><time datetime="2026-12-27">December 27, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>In the first days of a month, before the City had published any crashes for it, Trend&#x27;s line could drop to 0. That was a month with no data yet, not a month with no crashes. The line now ends at the newest month that has crashes.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> If Trend showed 0 for December 2026 in the first days of that month, ignore it and look again.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/146">Pull request 146</a></p>
+<p class="wc-permalink"><a href="#2026-12-27-trend-could-fall-to-0-at-the-start-of-a-month">Link to this change<span class="wc-visually-hidden">: Trend could fall to 0 at the start of a month</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-25-draw-two-areas-and-see-the-20-worst-intersections-in-any-area" data-tags="Site Data" aria-labelledby="2026-12-25-draw-two-areas-and-see-the-20-worst-intersections-in-any-area-title">
+<h2 id="2026-12-25-draw-two-areas-and-see-the-20-worst-intersections-in-any-area-title">Draw two areas, and see the 20 worst intersections in any area</h2>
+<p class="wc-meta"><time datetime="2026-12-25">December 25, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag">Data</span></p>
+<p>You can draw two areas of your own, name them, and see both on every chart page. On Rank, pick or draw an area to see up to 20 of its worst intersections. Trend now has one chart with one set of dates. The lists of intersections were counted again, because NYPD had corrected some records: about 13 counts changed, and one place in the top 500 was replaced.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/139">Pull request 139</a> · <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/137">Pull request 137</a></p>
+<p class="wc-permalink"><a href="#2026-12-25-draw-two-areas-and-see-the-20-worst-intersections-in-any-area">Link to this change<span class="wc-visually-hidden">: Draw two areas, and see the 20 worst intersections in any area</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-25-trend-said-crashes-where-the-numbers-were-people" data-tags="Site Correction" aria-labelledby="2026-12-25-trend-said-crashes-where-the-numbers-were-people-title">
+<h2 id="2026-12-25-trend-said-crashes-where-the-numbers-were-people-title">Trend said crashes where the numbers were people</h2>
+<p class="wc-meta"><time datetime="2026-12-25">December 25, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>Trend&#x27;s axes said &quot;Crashes&quot;, but the numbers were people injured or killed. Compare and Vehicle said &quot;0 killed&quot; when deaths were only switched off; they now say &quot;turned off&quot;. Compare also said &quot;&lt;1% change&quot; when a count went up from 0.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> If you quoted Trend between November 19 and December 25, 2026, its numbers were people, not crashes, and only people injured unless deaths were on. If you wrote down &quot;0 killed&quot; from Compare or Vehicle, look again with the Fatality buttons on. If Compare said &quot;&lt;1% change&quot;, check whether the earlier count was 0.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/139">Pull request 139</a></p>
+<p class="wc-permalink"><a href="#2026-12-25-trend-said-crashes-where-the-numbers-were-people">Link to this change<span class="wc-visually-hidden">: Trend said crashes where the numbers were people</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-23-clearer-disks-a-3d-button-and-violation-codes-in-plain-english" data-tags="Site" aria-labelledby="2026-12-23-clearer-disks-a-3d-button-and-violation-codes-in-plain-english-title">
+<h2 id="2026-12-23-clearer-disks-a-3d-button-and-violation-codes-in-plain-english-title">Clearer disks, a 3D button, and violation codes in plain English</h2>
+<p class="wc-meta"><time datetime="2026-12-23">December 23, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>With &quot;Show as disks&quot; on, each disk is one person: orange for injured, red for killed, with a mark for who it was. The top intersections in a community board have their own switch, and a 3D button tilts the map. Traffic summonses now show what a violation code means, in the words of New York State&#x27;s Department of Motor Vehicles.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/133">Pull request 133</a> · <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/122">Issue 122</a></p>
+<p class="wc-permalink"><a href="#2026-12-23-clearer-disks-a-3d-button-and-violation-codes-in-plain-english">Link to this change<span class="wc-visually-hidden">: Clearer disks, a 3D button, and violation codes in plain English</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-10-picking-an-area-is-easier-and-deaths-are-bright-red" data-tags="Site" aria-labelledby="2026-12-10-picking-an-area-is-easier-and-deaths-are-bright-red-title">
+<h2 id="2026-12-10-picking-an-area-is-easier-and-deaths-are-bright-red-title">Picking an area is easier, and deaths are bright red</h2>
+<p class="wc-meta"><time datetime="2026-12-10">December 10, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>One box now finds an area: type part of its name or number, or pick it from the list. Deaths are a brighter red, easier to tell from the orange of injuries. Pressing a numbered ring on the map shows its counts and keeps your community board picked.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/107">Issue 107</a> · <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/110">Issue 110</a></p>
+<p class="wc-permalink"><a href="#2026-12-10-picking-an-area-is-easier-and-deaths-are-bright-red">Link to this change<span class="wc-visually-hidden">: Picking an area is easier, and deaths are bright red</span></a></p>
+</article>
+<article class="wc-entry" id="2026-12-06-nypd-traffic-summonses-police-station-houses-and-disks" data-tags="Site Data" aria-labelledby="2026-12-06-nypd-traffic-summonses-police-station-houses-and-disks-title">
+<h2 id="2026-12-06-nypd-traffic-summonses-police-station-houses-and-disks-title">NYPD traffic summonses, police station houses, and disks</h2>
+<p class="wc-meta"><time datetime="2026-12-06">December 6, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag">Data</span></p>
+<p>Two new layers show the traffic summonses NYPD wrote since 2018, and where its station houses are. &quot;Show as disks&quot; stacks the crashes at each spot, and the map can fill the whole screen. District lines moved to NYC Planning&#x27;s newer release, 26D.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> The new lines moved very few crashes: 1 to another City Council district, 8 to another neighborhood, and 8 to another State Senate district, out of about 2 million.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/103">Pull request 103</a> · <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/104">Pull request 104</a></p>
+<p class="wc-permalink"><a href="#2026-12-06-nypd-traffic-summonses-police-station-houses-and-disks">Link to this change<span class="wc-visually-hidden">: NYPD traffic summonses, police station houses, and disks</span></a></p>
+</article>
+<article class="wc-entry" id="2026-11-21-todays-district-lines-and-the-50-worst-intersections-in-each-community-board" data-tags="Site Data" aria-labelledby="2026-11-21-todays-district-lines-and-the-50-worst-intersections-in-each-community-board-title">
+<h2 id="2026-11-21-todays-district-lines-and-the-50-worst-intersections-in-each-community-board-title">Today&#x27;s district lines, and the 50 worst intersections in each community board</h2>
+<p class="wc-meta"><time datetime="2026-11-21">November 21, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag">Data</span></p>
+<p>Every kind of district now uses NYC Planning&#x27;s current lines. Before, most came from the older Crash Mapper: for example, it had 26 State Senate districts, and there are 28. Pick a community board on the map to see up to 50 of its worst intersections.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> A district&#x27;s count can differ from crashmapper.org&#x27;s, and from this site&#x27;s before November 21, 2026, because its lines changed. City Council lines changed two days earlier, on November 19. Neighborhoods are now the City&#x27;s 2020 ones, so an old link to a neighborhood may find nothing.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/82">Issue 82</a> · <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/83">Issue 83</a></p>
+<p class="wc-permalink"><a href="#2026-11-21-todays-district-lines-and-the-50-worst-intersections-in-each-community-board">Link to this change<span class="wc-visually-hidden">: Today&#x27;s district lines, and the 50 worst intersections in each community board</span></a></p>
+</article>
+<article class="wc-entry" id="2026-11-20-illegal-parking-complaints-and-a-new-list-of-the-worst-intersections" data-tags="Site Data" aria-labelledby="2026-11-20-illegal-parking-complaints-and-a-new-list-of-the-worst-intersections-title">
+<h2 id="2026-11-20-illegal-parking-complaints-and-a-new-list-of-the-worst-intersections-title">Illegal parking complaints, and a new list of the worst intersections</h2>
+<p class="wc-meta"><time datetime="2026-11-20">November 20, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag">Data</span></p>
+<p>A new layer shows complaints to 311 about illegal parking. The 500 worst intersections are now picked from the City&#x27;s own street map, with the original Crash Mapper&#x27;s method, and cover November 2024 to October 2026. The chart pages now work on a phone.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/77">Pull request 77</a> · <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/63">Issue 63</a></p>
+<p class="wc-permalink"><a href="#2026-11-20-illegal-parking-complaints-and-a-new-list-of-the-worst-intersections">Link to this change<span class="wc-visually-hidden">: Illegal parking complaints, and a new list of the worst intersections</span></a></p>
+</article>
+<article class="wc-entry" id="2026-11-20-the-chart-pages-left-out-people-nypd-lists-without-a-type" data-tags="Site Correction" aria-labelledby="2026-11-20-the-chart-pages-left-out-people-nypd-lists-without-a-type-title">
+<h2 id="2026-11-20-the-chart-pages-left-out-people-nypd-lists-without-a-type-title">The chart pages left out people NYPD lists without a type</h2>
+<p class="wc-meta"><time datetime="2026-11-20">November 20, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>NYPD lists some people as injured or killed without saying if they were walking, cycling, or in a car. The map counted them, and the chart pages did not. Now both do, as &quot;Unknown&quot;. For example, in City Council District 22, from November 2025 to October 2026, 76 of the 695 people injured are Unknown.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> Injury and death counts taken from the chart pages on November 19 and 20, 2026 can be too low, and the order on Rank can be off. Look them up again.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/76">Pull request 76</a></p>
+<p class="wc-permalink"><a href="#2026-11-20-the-chart-pages-left-out-people-nypd-lists-without-a-type">Link to this change<span class="wc-visually-hidden">: The chart pages left out people NYPD lists without a type</span></a></p>
+</article>
+<article class="wc-entry" id="2026-11-20-some-intersections-were-missing-crashes" data-tags="Data Correction" aria-labelledby="2026-11-20-some-intersections-were-missing-crashes-title">
+<h2 id="2026-11-20-some-intersections-were-missing-crashes-title">Some intersections were missing crashes</h2>
+<p class="wc-meta"><time datetime="2026-11-20">November 20, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Data</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>An intersection&#x27;s count is every crash inside a circle around it. Where two circles overlap, a crash inside both was counted for only one of them. It now counts for both, as on the original Crash Mapper.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> Counts for an intersection taken on November 18, 19, or 20, 2026 can be too low. Look them up again.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/pull/71">Pull request 71</a></p>
+<p class="wc-permalink"><a href="#2026-11-20-some-intersections-were-missing-crashes">Link to this change<span class="wc-visually-hidden">: Some intersections were missing crashes</span></a></p>
+</article>
+<article class="wc-entry" id="2026-11-19-every-crash-since-july-2012-and-four-chart-pages" data-tags="Site Data" aria-labelledby="2026-11-19-every-crash-since-july-2012-and-four-chart-pages-title">
+<h2 id="2026-11-19-every-crash-since-july-2012-and-four-chart-pages-title">Every crash since July 2012, and four chart pages</h2>
+<p class="wc-meta"><time datetime="2026-11-19">November 19, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag">Data</span></p>
+<p>The site now has every crash the City has published since July 2012. Before, it began in November 2023. Trend, Vehicle, Compare, and Rank are new, and so are Help and Share, and drawing an area of your own.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/33">Issue 33</a></p>
+<p class="wc-permalink"><a href="#2026-11-19-every-crash-since-july-2012-and-four-chart-pages">Link to this change<span class="wc-visually-hidden">: Every crash since July 2012, and four chart pages</span></a></p>
+</article>
+<article class="wc-entry" id="2026-11-19-some-boards-and-precincts-were-under-the-wrong-borough-on-the-charts" data-tags="Site Correction" aria-labelledby="2026-11-19-some-boards-and-precincts-were-under-the-wrong-borough-on-the-charts-title">
+<h2 id="2026-11-19-some-boards-and-precincts-were-under-the-wrong-borough-on-the-charts-title">Some boards and precincts were under the wrong borough on the charts</h2>
+<p class="wc-meta"><time datetime="2026-11-19">November 19, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag wc-tag-correction">Correction</span></p>
+<p>The chart pages split a few community boards and precincts in two, one of them under the wrong borough. For example, Community Board 401 is in Queens, but the list also had it in the Bronx, and that copy could show 0: Compare showed no one injured there, where the count was 781. Each one now has a single name.</p>
+<div class="wc-old-numbers"><p><strong>If you used the old numbers:</strong> Counts for the split areas could be too low. The chart pages were online for less than a day before this fix. If you used one on November 19, 2026, look the count up again.</p></div>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/47">Issue 47</a></p>
+<p class="wc-permalink"><a href="#2026-11-19-some-boards-and-precincts-were-under-the-wrong-borough-on-the-charts">Link to this change<span class="wc-visually-hidden">: Some boards and precincts were under the wrong borough on the charts</span></a></p>
+</article>
+<article class="wc-entry" id="2026-11-18-the-first-version-of-the-rebuilt-crash-mapper" data-tags="Site Data" aria-labelledby="2026-11-18-the-first-version-of-the-rebuilt-crash-mapper-title">
+<h2 id="2026-11-18-the-first-version-of-the-rebuilt-crash-mapper-title">The first version of the rebuilt Crash Mapper</h2>
+<p class="wc-meta"><time datetime="2026-11-18">November 18, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span><span class="wc-visually-hidden">, </span><span class="wc-tag">Data</span></p>
+<p>BetaNYC put the first version online: CHEKPEDS&#x27;s map, rebuilt with open source tools and NYC Open Data. It had the map, its filters, the address search, and crashes from November 2023 on.</p>
+<p><strong>More detail:</strong> <a href="https://github.com/BetaNYC/crash-mapper-nyc/issues/1">Issue 1</a></p>
+<p class="wc-permalink"><a href="#2026-11-18-the-first-version-of-the-rebuilt-crash-mapper">Link to this change<span class="wc-visually-hidden">: The first version of the rebuilt Crash Mapper</span></a></p>
+</article>
+<script>
+(function () {
+  var roots = document.querySelectorAll("[data-whats-changed]");
+  Array.prototype.forEach.call(roots, function (root) {
+    var box = root.querySelector(".wc-filters");
+    var status = root.querySelector(".wc-status");
+    var entries = root.querySelectorAll(".wc-entry");
+    if (!box || !status || !entries.length) return;
+    var tagBoxes = box.querySelectorAll("input[name='wc-tag']");
+    var corrBox = box.querySelector("input[name='wc-corrections']");
+    var total = entries.length;
+    var noun = total === 1 ? "change" : "changes";
+    function apply() {
+      var on = {};
+      Array.prototype.forEach.call(tagBoxes, function (b) { on[b.value] = b.checked; });
+      var shown = 0;
+      Array.prototype.forEach.call(entries, function (el) {
+        var tags = (el.getAttribute("data-tags") || "").split(" ");
+        var ok = tags.some(function (t) { return on[t]; });
+        if (corrBox && corrBox.checked && tags.indexOf("Correction") < 0) ok = false;
+        el.hidden = !ok;
+        if (ok) shown++;
+      });
+      status.textContent = shown === total
+        ? "Showing all " + total + " " + noun + "."
+        : "Showing " + shown + " of " + total + " " + noun + ".";
+    }
+    function reveal() {
+      var id = decodeURIComponent(location.hash.slice(1));
+      var el = id && document.getElementById(id);
+      if (el && root.contains(el) && el.closest(".wc-entry[hidden]")) {
+        Array.prototype.forEach.call(tagBoxes, function (b) { b.checked = true; });
+        if (corrBox) corrBox.checked = false;
+        apply();
+        el.scrollIntoView();
+      }
+    }
+    box.addEventListener("change", apply);
+    window.addEventListener("hashchange", reveal);
+    box.hidden = false;
+  });
+})();
+</script>
+</div>

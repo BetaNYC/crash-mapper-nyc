@@ -27,6 +27,7 @@
 				<ul class="dropmenu" role="menu">
 					<li><a role="menuitem" href={ABOUT} data-sveltekit-reload>About</a></li>
 					<li><button role="menuitem" onclick={() => { open = false; openModal('help'); }}>Help</button></li>
+					<li><a role="menuitem" href="{ABOUT}whats-changed/" data-sveltekit-reload>What's changed</a></li>
 					<li><a role="menuitem" href="{ABOUT}#disclaimer" data-sveltekit-reload>Disclaimer</a></li>
 					<li><a role="menuitem" href="{ABOUT}#copyright" data-sveltekit-reload>Copyright</a></li>
 				</ul>

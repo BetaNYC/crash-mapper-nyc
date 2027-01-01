@@ -32,6 +32,7 @@
 		{/each}
 		<li class="sep"></li>
 		<li><a class:active={here.startsWith('about')} aria-current={here === 'about' ? 'page' : undefined} href={ABOUT} onclick={onclose} data-sveltekit-reload>About</a></li>
+		<li><a href="{ABOUT}whats-changed/" onclick={onclose} data-sveltekit-reload>What's changed</a></li>
 		<li><a href="{ABOUT}#disclaimer" onclick={onclose} data-sveltekit-reload>Disclaimer</a></li>
 		<li><a href="{ABOUT}#copyright" onclick={onclose} data-sveltekit-reload>Copyright</a></li>
 		<li><button onclick={() => openModal('help')}>Help</button></li>

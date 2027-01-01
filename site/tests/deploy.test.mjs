@@ -43,8 +43,8 @@ test('the site does not go out without one of its pages (#154)', () => {
 	const deploy = does('deploy.yml'), line = deploy.split('\n').find((l) => l.includes('for page in'))?.trim() ?? '';
 	assert.ok(deploy.indexOf('for page in') > deploy.indexOf('npm run build') && deploy.indexOf('for page in') < deploy.indexOf('upload-pages-artifact'));
 	const at = mkdtempSync(join(tmpdir(), 'pages-')), run = () => spawnSync('bash', ['-e', '-c', line], { cwd: at }).status;
-	mkdirSync(join(at, 'build/about/changes'), { recursive: true });
-	for (const page of ['index.html', 'about/index.html', 'about/changes/index.html']) {
+	for (const under of ['changes', 'whats-changed']) mkdirSync(join(at, 'build/about', under), { recursive: true });
+	for (const page of ['index.html', 'about/index.html', 'about/changes/index.html', 'about/whats-changed/index.html']) {
 		assert.notEqual(run(), 0, `without ${page}`);
 		writeFileSync(join(at, 'build', page), 'x');
 	}

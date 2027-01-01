@@ -4,7 +4,9 @@ NYC Crash Mapper is a free, open source map of every traffic crash New York City
 
 **Open the map: [crashmapper.nyc](https://crashmapper.nyc/)**
 
-It is a partnership between two New York City organizations:
+[What's changed](WHATS-CHANGED.md) lists every change to the site, newest first. It is also [a page on the site](https://crashmapper.nyc/about/whats-changed/).
+
+NYC Crash Mapper is a partnership between two New York City organizations:
 
 - **[CHEKPEDS](https://chekpeds.com)** owns NYC Crash Mapper and created it. CHEKPEDS is a nonprofit, founded in 2005, that works for pedestrian safety in New York City.
 - **[BetaNYC](https://beta.nyc)** builds, hosts and maintains it with CHEKPEDS. In 2026, BetaNYC rebuilt the tool as version 2.0, with open source tools and NYC Open Data.
@@ -26,7 +28,7 @@ Districts include boroughs, community boards, City Council districts, neighborho
 ## Questions, bugs, and ideas
 
 - Found a bug, or want something new? [Open an issue](https://github.com/BetaNYC/crash-mapper-nyc/issues).
-- Want to help with the code? Open a pull request against `main`. Tests run on every one.
+- Want to help with the code? Open a pull request against `main`. Tests run on every one. If a reader would notice the change, add it on top of [WHATS-CHANGED.md](WHATS-CHANGED.md).
 - Questions about the site or the code: [lab@beta.nyc](mailto:lab@beta.nyc).
 - Questions for CHEKPEDS: [excom@chekpeds.com](mailto:excom@chekpeds.com).
 

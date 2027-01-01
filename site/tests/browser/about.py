@@ -280,7 +280,7 @@ async def one_look(page, a, phone):
       return [e.innerText || e.alt, Math.round(r.x), Math.round(r.y + r.height / 2), c.color, c.fontFamily, c.fontSize]; }).map((x) => (/NYC/i.test(x[0]) ? x.slice(1) : x))"""
     open_one = "[...document.querySelectorAll('.menu [aria-current], .drawer [aria-current]')].filter((e) => !e.closest('[inert]')).map((e) => e.innerText + ' ' + getComputedStyle(e).fontWeight)"
     seen = {}
-    for link, name in (("", "Map"), ("#/?view=trend", "Trend"), ("#/?view=rank", "Rank"), ("about/", "About"), ("about/changes/", "About")):
+    for link, name in (("", "Map"), ("#/?view=trend", "Trend"), ("#/?view=rank", "Rank"), ("about/", "About"), ("about/changes/", "About"), ("about/whats-changed/", "About")):
         await page.goto("about:blank")
         await page.goto(a.url + link)
         await page.locator(".chart-app" if "view" in link else ".appbar" if phone else ".menu").first.wait_for()
@@ -290,9 +290,9 @@ async def one_look(page, a, phone):
         seen[link] = await page.evaluate(look, bar)
         if phone:
             await page.locator('button[aria-label="Menu"]').last.click()
-            assert await page.locator(".drawer li").all_inner_texts() == [*VIEWS, "", "About", "Disclaimer", "Copyright", "Help", "Share"]
+            assert await page.locator(".drawer li").all_inner_texts() == [*VIEWS, "", "About", "What's changed", "Disclaimer", "Copyright", "Help", "Share"]
         now = await page.evaluate(open_one)
-        assert (now or phone and "changes" in link) and all(re.fullmatch(name + r"( ▾)? 700", x) for x in now), f"{link}: open is {now}"
+        assert (now or phone and "change" in link) and all(re.fullmatch(name + r"( ▾)? 700", x) for x in now), f"{link}: open is {now}"
     for link, got in seen.items():
         near = len(got) == len(seen[""]) and all([v if isinstance(v, str) else 0 for v in x] == [v if isinstance(v, str) else 0 for v in y] and all(abs(p - q) <= 3 for p, q in zip([v for v in x if isinstance(v, int)], [v for v in y if isinstance(v, int)])) for x, y in zip(got, seen[""]))
         assert near, f"{link}: {got}\n not {seen['']}"  # 3 px: the open page's name is bold, so a little wider

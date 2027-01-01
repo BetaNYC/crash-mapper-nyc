@@ -65,7 +65,7 @@ async def page_ok(page, a, path, w, h, touch):
     if path.endswith("about/"):  # CHEKPEDS's words as a person sees them, spaces too; then the code list
         want = re.sub(r"<[^>]+>", " ", pathlib.Path(__file__).parent.parent.joinpath("fixtures/chekpeds-about.html").read_text().replace("{new Date().getFullYear()}", str(datetime.date.today().year)).replace("><", "> <"))
         got = await page.evaluate("(() => { const s = document.getElementById('chekpeds').closest('section').cloneNode(true); s.querySelectorAll('h2, .by, .to-top').forEach((e) => e.remove()); s.querySelectorAll('h3, p, li').forEach((e) => e.append(' ')); return s.textContent; })()")
-        flat = lambda t: re.sub(r"\s+([.,:;)])", r"\1", re.sub(r"\s+", " ", html.unescape(t))).strip()  # noqa: E731
+        flat = lambda t: re.sub(r"\s+([.,:;)]|'s\b)", r"\1", re.sub(r"\s+", " ", html.unescape(t))).strip()  # noqa: E731
         assert flat(got) == flat(want), "CHEKPEDS's words are not the same"
         await page.get_by_label("Find a code or word").fill("helmet")
         assert await page.locator(".codes li:visible").count() > 0

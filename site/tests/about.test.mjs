@@ -8,11 +8,13 @@ const read = (f) => readFileSync(f, 'utf8');
 const about = read('src/routes/about/+page.svelte'), changes = read('src/routes/about/changes/+page.svelte');
 const ids = (page) => [...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
 
-test("CHEKPEDS's text is word for word, links too (tests/fixtures/chekpeds-about.html: the pop-ups before #154)", () => {
+test("CHEKPEDS's text is as agreed, links too (tests/fixtures/chekpeds-about.html: December 2026, #128)", () => {
+	const LEAD = 'with small corrections by BetaNYC.</p>';
 	const words = (html) => html.replace(/<a [^>]*?href="([^"]*)"[^>]*>/g, ' [$1] ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-	const part = about.slice(about.indexOf('from crashmapper.org.</p>') + 'from crashmapper.org.</p>'.length, about.indexOf('</section>', about.indexOf('id="copyright"'))).replaceAll('{@render up()}', '').replaceAll("{' '}", ' ');
+	const part = about.slice(about.indexOf(LEAD) + LEAD.length, about.indexOf('</section>', about.indexOf('id="copyright"'))).replaceAll('{@render up()}', '').replaceAll("{' '}", ' ');
 	assert.equal(words(part), words(read('tests/fixtures/chekpeds-about.html')));
-	assert.match(about, /The words in this part are CHEKPEDS's, from crashmapper\.org\./);
+	assert.match(about, /CHEKPEDS and BetaNYC\.<\/p>[\s\S]*owns NYC Crash Mapper/);
+	assert.doesNotMatch(about, /x{4}|2011/i);
 	assert.match(about, /The words in this part are BetaNYC's\./);
 });
 
@@ -62,5 +64,5 @@ test('two organizations, each by its name: no "we", "us" or "our" in BetaNYC\'s 
 	assert.ok(!ours.includes('In our experience') && ours.includes('From BetaNYC'));
 	for (const page of [ours, said(changes), said(read('src/lib/Modal.svelte')), said(read('src/lib/Filters.svelte')), read('src/app.html').match(/<meta name="description"[^>]*>/)[0]])
 		assert.doesNotMatch(page, /\b(we|us|our|ours)\b/i);
-	assert.doesNotMatch(ours + said(changes), /BetaNYC (owns|runs)|partner|BetaNYC's (version|tool|site)|by BetaNYC with CHEKPEDS/i);
+	assert.doesNotMatch(ours + said(changes), /BetaNYC (owns|assumed)|BetaNYC's (version|tool|site)|by BetaNYC with CHEKPEDS/i);
 });

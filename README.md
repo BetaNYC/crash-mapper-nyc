@@ -51,7 +51,7 @@ The site is rebuilt every night. BetaNYC modified the data to put it on the map,
 
 **Good to know**
 
-- Crashes from November 2023 on are read again every night, so NYPD's corrections show up. Older ones come from a copy saved on November 19, 2026.
+- Crashes from November 2023 on are read again every night, so NYPD's corrections show up. Older ones are read again once a month.
 - Some crashes have no location. They count in the citywide numbers, but they are not on the map or in any district.
 - The lists of worst intersections are BetaNYC's, made from City data. They are not an official City list.
 

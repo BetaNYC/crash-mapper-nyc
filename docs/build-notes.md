@@ -312,7 +312,7 @@ Icons in `site/static/img/icons/` come from the original (MIT, © 2017 CHEKPEDS)
 - `pipeline/build_stations.py`: NYPD station houses (#99); see below.
 - `pipeline/check_no_plates.py`: the last guard against license plate columns, before the data is kept and before it goes out.
 - `pipeline/check_data.py`: is a built data folder whole? Asked before data is kept and after it is read back.
-- `pipeline/pack_history.py`: packs the one-time 2012-2023 download into the `history` release file;
+- `pipeline/pack_history.py`: packs the 2012-2023 crashes into the `history` release file, and says what the City changed since the last one. `.github/workflows/refresh-history.yml` runs it on the 4th of each month;
   the nightly job fetches only crashes after it. Report: `data/raw/history/README.md` (local).
 - `pipeline/fetch_boundaries.py`: the district lines from NYC Planning's Bytes of the Big Apple
   files (#82, #101). Run by hand; it stops if a file is on another release. `--check` reports a

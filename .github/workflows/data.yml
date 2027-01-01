@@ -48,8 +48,8 @@ jobs:
           key: pad-${{ github.run_id }}
           restore-keys: pad-
 
-      # The full history (2012-07 on) is a one-time download kept as a release file, so the
-      # nightly job asks the City only for crashes after it (pipeline/pack_history.py).
+      # The older crashes (2012-07 to 2023-10) are a release file, read again from the City once a month
+      # (refresh-history.yml), so the nightly job asks only for crashes after them (pipeline/pack_history.py).
       - name: Download crash history (release "history")
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,7 +70,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/cache/joined
-          key: joined-${{ hashFiles('pipeline/build.py', 'data/reference/**') }}
+          key: joined-${{ hashFiles('pipeline/build.py', 'data/reference/**', 'data/raw/history/history.json') }}
 
       - name: Build crash data
         run: uv run pipeline/build.py

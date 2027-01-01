@@ -20,7 +20,8 @@ folder and are swapped in whole, so a failed run never leaves half a pull.
 Writes OUT_DIR/part-NNN.csv, as fetch_soda.sh did.
 
 Usage: uv run pipeline/fetch_crashes.py SINCE_DATE OUT_DIR [--through DATE]    (e.g. 2023-11-01 data/raw/crashes)
-  --through: the last crash date to ask for, for the older crashes reread once a month (pack_history.py)
+  --through: the last crash date to ask for, for the older crashes reread once a month (pack_history.py).
+  Asked a year at a time: past $offset=1000000 the City's server answers HTTP 500 (2027-01-01).
 """
 import argparse
 import csv
@@ -63,16 +64,20 @@ def fetch(portal: soda.Portal, since: str, out: pathlib.Path, today: dt.date | N
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     got, i = 0, 0
-    while True:
-        body = portal.get(f"/resource/{DATASET}.csv", {"$where": where, "$order": "collision_id",
-                                                        "$limit": LIMIT, "$offset": got})
-        n = rows_in(body)
-        (tmp / f"part-{i:03d}.csv").write_bytes(body)
-        log("page", page=i, offset=got, rows=n)
-        got += n
-        i += 1
-        if n < LIMIT:
-            break
+    years = range(int(since[:4]), through.year + 1) if through else []
+    for part in [f"{where} AND crash_date >= '{y}-01-01' AND crash_date <= '{y}-12-31'" for y in years] or [where]:
+        offset = 0
+        while True:
+            body = portal.get(f"/resource/{DATASET}.csv", {"$where": part, "$order": "collision_id",
+                                                            "$limit": LIMIT, "$offset": offset})
+            n = rows_in(body)
+            (tmp / f"part-{i:03d}.csv").write_bytes(body)
+            log("page", page=i, offset=offset, rows=n)
+            got += n
+            offset += n
+            i += 1
+            if n < LIMIT:
+                break
     if got < total:
         # Rows added while paging can make got > total; fewer means a page came back short.
         shutil.rmtree(tmp, ignore_errors=True)

@@ -1,6 +1,6 @@
 # Once a month: read the older crashes (July 2012 to October 2023) again from NYC Open Data. NYPD goes back and
 # corrects them, and the nightly data.yml reads only the newer ones again. The run's summary says what changed.
-# The next nightly run puts it on the site. About 42 requests, 2 s apart (soda.py), about 15 minutes.
+# The next nightly run puts it on the site. About 50 requests, 2 s apart (soda.py), about 15 minutes.
 #  - Crashes missing (pack_history.py's limits): nothing is replaced and the run fails. If the City really took
 #    them out: gh workflow run refresh-history.yml -f fewer_ok=true
 #  - The copy before this one stays in the release "history" as crashes-history-last.parquet.
@@ -49,7 +49,7 @@ jobs:
       - name: Compare, and pack
         env:
           FEWER: ${{ inputs.fewer_ok && '--fewer-ok' || '' }}
-        run: uv run pipeline/pack_history.py --last last/crashes-history.parquet $FEWER | tee -a "$GITHUB_STEP_SUMMARY"
+        run: uv run pipeline/pack_history.py --last last/crashes-history.parquet ${FEWER:+"$FEWER"} | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Put it in the release
         run: |

@@ -1,0 +1,58 @@
+# Once a month: read the older crashes (July 2012 to October 2023) again from NYC Open Data. NYPD goes back and
+# corrects them, and the nightly data.yml reads only the newer ones again. The run's summary says what changed.
+# The next nightly run puts it on the site. About 42 requests, 2 s apart (soda.py), about 15 minutes.
+#  - Crashes missing (pack_history.py's limits): nothing is replaced and the run fails. If the City really took
+#    them out: gh workflow run refresh-history.yml -f fewer_ok=true
+#  - The copy before this one stays in the release "history" as crashes-history-last.parquet.
+name: Reread the older crashes
+
+on:
+  workflow_dispatch:
+    inputs:
+      fewer_ok:
+        description: "This once: keep the new copy also when it has far fewer crashes"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 8 4 * *" # the 4th of each month, 08:17 UTC, hours before the nightly data run
+
+permissions:
+  contents: write # the release "history"
+
+concurrency:
+  group: refresh-history
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with pipefail, so a failed script in front of `tee` stops the job
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Get the copy in use
+        run: gh release download history -p crashes-history.parquet -p history.json -D last
+
+      - name: Read the older crashes again
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: uv run pipeline/fetch_crashes.py 2012-07-01 data/raw/history/socrata --through "$(jq -r .through last/history.json)"
+
+      - name: Compare, and pack
+        env:
+          FEWER: ${{ inputs.fewer_ok && '--fewer-ok' || '' }}
+        run: uv run pipeline/pack_history.py --last last/crashes-history.parquet $FEWER | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Put it in the release
+        run: |
+          mv last/crashes-history.parquet last/crashes-history-last.parquet
+          gh release upload history last/crashes-history-last.parquet --clobber
+          gh release upload history data/raw/history/crashes-history.parquet data/raw/history/history.json --clobber

@@ -19,7 +19,8 @@ folder and are swapped in whole, so a failed run never leaves half a pull.
 
 Writes OUT_DIR/part-NNN.csv, as fetch_soda.sh did.
 
-Usage: uv run pipeline/fetch_crashes.py SINCE_DATE OUT_DIR    (e.g. 2023-11-01 data/raw/crashes)
+Usage: uv run pipeline/fetch_crashes.py SINCE_DATE OUT_DIR [--through DATE]    (e.g. 2023-11-01 data/raw/crashes)
+  --through: the last crash date to ask for, for the older crashes reread once a month (pack_history.py)
 """
 import argparse
 import csv
@@ -50,12 +51,12 @@ def rows_in(body: bytes) -> int:
     return sum(1 for _ in reader)
 
 
-def fetch(portal: soda.Portal, since: str, out: pathlib.Path, today: dt.date | None = None) -> dict:
+def fetch(portal: soda.Portal, since: str, out: pathlib.Path, today: dt.date | None = None, through: dt.date | None = None) -> dict:
     meta = portal.meta(DATASET)
     if NAME.lower() not in (meta.get("name") or "").lower():
         raise SystemExit(f"{DATASET} is now named {meta.get('name')!r}, expected {NAME!r}; check the portal")
     # never a date that has not come yet (a wrong year, typed around New Year): one would make it the newest month
-    where = f"crash_date >= '{since}' AND crash_date <= '{today or dt.date.today()}'"
+    where = f"crash_date >= '{since}' AND crash_date <= '{through or today or dt.date.today()}'"
     total = int(json.loads(portal.get(f"/resource/{DATASET}.json", {"$select": "count(*) AS n", "$where": where}))[0]["n"])
     log("count", since=since, rows=total)
     tmp = out.parent / f".{out.name}.tmp"
@@ -87,12 +88,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("since", help="first crash date, YYYY-MM-DD")
     ap.add_argument("out", type=pathlib.Path, help="folder for part-NNN.csv")
+    ap.add_argument("--through", type=dt.date.fromisoformat, help="last crash date, YYYY-MM-DD (default: today)")
     args = ap.parse_args()
     dt.date.fromisoformat(args.since)  # stops on a malformed date before asking the portal
     token = soda.token_from_env()
     log("start", app_token="set" if token else "unset")
     portal = soda.Portal(token, "fetch_crashes")
-    fetch(portal, args.since, args.out)
+    fetch(portal, args.since, args.out, through=args.through)
     log("done", requests=portal.requests)
 
 

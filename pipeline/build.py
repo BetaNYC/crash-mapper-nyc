@@ -262,7 +262,7 @@ def join_places(con: duckdb.DuckDBPyConnection, raw: str) -> None:
 
 
 def joined_history(con: duckdb.DuckDBPyConnection) -> pathlib.Path:
-    """The crashes up to the history's cutoff, joined once and kept (#142): they do not change, and
+    """The crashes up to the history's cutoff, joined once and kept (#142): they change once a month at most (refresh-history.yml), and
     joining two million of them was most of the nightly build. The file's name holds a checksum of
     everything that decides its contents, so a change to this script, a boundary, the vehicle table or the
     history makes a new one. Nothing is lost if the file goes: it is made again."""

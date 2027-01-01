@@ -27,8 +27,8 @@
 		<h2 id="crashes">Crashes</h2>
 		<p class="source"><strong>Source:</strong> {@render crashes()}.</p>
 		<ul>
-			<li>Crashes from July 2012 to October 2023 come from a copy BetaNYC saved on November 19, 2026. Newer ones are read again
-				every night, so what NYPD corrects there shows up here.</li>
+			<li>Crashes from November 2023 on are read again every night, and older ones once a month, so what NYPD corrects there
+				shows up here.</li>
 			<li>A crash dated in the future is left out.</li>
 			<li>Each crash is placed in today's district lines, whatever its year, and in one district of each kind. A crash on the water
 				or a bridge can be in none.</li>

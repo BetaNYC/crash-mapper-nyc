@@ -65,7 +65,7 @@ async def page_ok(page, a, path, w, h, touch):
     if path.endswith("about/"):  # CHEKPEDS's words as a person sees them, spaces too; then the code list
         want = re.sub(r"<[^>]+>", " ", pathlib.Path(__file__).parent.parent.joinpath("fixtures/chekpeds-about.html").read_text().replace("{new Date().getFullYear()}", str(datetime.date.today().year)).replace("><", "> <"))
         got = await page.evaluate("(() => { const s = document.getElementById('chekpeds').closest('section').cloneNode(true); s.querySelectorAll('h2, .by, .to-top').forEach((e) => e.remove()); s.querySelectorAll('h3, p, li').forEach((e) => e.append(' ')); return s.textContent; })()")
-        flat = lambda t: re.sub(r"\s+([.,:;)])", r"\1", re.sub(r"\s+", " ", html.unescape(t))).strip()  # noqa: E731
+        flat = lambda t: re.sub(r"\s+([.,:;)]|'s\b)", r"\1", re.sub(r"\s+", " ", html.unescape(t))).strip()  # noqa: E731
         assert flat(got) == flat(want), "CHEKPEDS's words are not the same"
         await page.get_by_label("Find a code or word").fill("helmet")
         assert await page.locator(".codes li:visible").count() > 0
@@ -280,7 +280,7 @@ async def one_look(page, a, phone):
       return [e.innerText || e.alt, Math.round(r.x), Math.round(r.y + r.height / 2), c.color, c.fontFamily, c.fontSize]; }).map((x) => (/NYC/i.test(x[0]) ? x.slice(1) : x))"""
     open_one = "[...document.querySelectorAll('.menu [aria-current], .drawer [aria-current]')].filter((e) => !e.closest('[inert]')).map((e) => e.innerText + ' ' + getComputedStyle(e).fontWeight)"
     seen = {}
-    for link, name in (("", "Map"), ("#/?view=trend", "Trend"), ("#/?view=rank", "Rank"), ("about/", "About"), ("about/changes/", "About")):
+    for link, name in (("", "Map"), ("#/?view=trend", "Trend"), ("#/?view=rank", "Rank"), ("about/", "About"), ("about/changes/", "About"), ("about/whats-changed/", "About")):
         await page.goto("about:blank")
         await page.goto(a.url + link)
         await page.locator(".chart-app" if "view" in link else ".appbar" if phone else ".menu").first.wait_for()
@@ -290,9 +290,9 @@ async def one_look(page, a, phone):
         seen[link] = await page.evaluate(look, bar)
         if phone:
             await page.locator('button[aria-label="Menu"]').last.click()
-            assert await page.locator(".drawer li").all_inner_texts() == [*VIEWS, "", "About", "Disclaimer", "Copyright", "Help", "Share"]
+            assert await page.locator(".drawer li").all_inner_texts() == [*VIEWS, "", "About", "What's changed", "Disclaimer", "Copyright", "Help", "Share"]
         now = await page.evaluate(open_one)
-        assert (now or phone and "changes" in link) and all(re.fullmatch(name + r"( ▾)? 700", x) for x in now), f"{link}: open is {now}"
+        assert (now or phone and "change" in link) and all(re.fullmatch(name + r"( ▾)? 700", x) for x in now), f"{link}: open is {now}"
     for link, got in seen.items():
         near = len(got) == len(seen[""]) and all([v if isinstance(v, str) else 0 for v in x] == [v if isinstance(v, str) else 0 for v in y] and all(abs(p - q) <= 3 for p, q in zip([v for v in x if isinstance(v, int)], [v for v in y if isinstance(v, int)])) for x, y in zip(got, seen[""]))
         assert near, f"{link}: {got}\n not {seen['']}"  # 3 px: the open page's name is bold, so a little wider
